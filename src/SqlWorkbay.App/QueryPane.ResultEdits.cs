@@ -5,7 +5,6 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using SqlWorkbay.Core;
-using SqlWorkbay.SqlServer;
 
 namespace SqlWorkbay.App;
 
@@ -261,9 +260,9 @@ public partial class QueryPane
                 for (int Ordinal = 0; Ordinal < Update.Changes.Count; Ordinal++)
                 {
                     var Change = Update.Changes[Ordinal];
-                    StoredCells[Change] = Row is null && Update is SqlServerResultUpdate ? null :
+                    StoredCells[Change] = Row is null && Update.RequiresReadBack ? null :
                         Row is null ? new(Change.Value, false) : new(Row[Ordinal], Row.IsTruncated(Ordinal));
-                    if (Update is SqlServerResultUpdate { RowVersion: { } Revision } && Row is not null)
+                    if (Update.ConcurrencyColumn is { } Revision && Row is not null)
                     {
                         RowVersions[Change] = (Revision, Row[Update.Changes.Count]);
                     }

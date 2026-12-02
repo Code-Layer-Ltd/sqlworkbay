@@ -191,7 +191,7 @@ internal static partial class WindowChecks
             Database = "remembered-database",
             TlsMode = MySqlTlsMode.RequireEncryption
         };
-        var Preferences = ConnectionPreferences.FromConnection(Sample);
+        var Preferences = MySqlPreferences(Sample);
         await FileValue.SaveAsync(Preferences, CancellationToken.None);
         Program.Check(FileValue.Load() == Preferences, "Connection details must survive a JSON round trip.");
         CheckSavedFile(SettingsPath, Sample);
@@ -426,7 +426,7 @@ internal static partial class WindowChecks
             await CloseAsync(Window);
         }
 
-        await CheckSavedDialogAsync(SettingsPath, ConnectionPreferences.FromConnection(Options) with { Database = ReconnectedDatabase });
+        await CheckSavedDialogAsync(SettingsPath, MySqlPreferences(Options) with { Database = ReconnectedDatabase });
         Console.WriteLine("PASS Windows workspace tabs, result editing, visual EXPLAIN, Object Explorer, and live Process List");
     }
 
@@ -531,7 +531,7 @@ internal static partial class WindowChecks
 
             Editor.Text = "SELECT CONCAT('literal', 42) FROM example;\r\n-- colored comment";
             Editor.CaretIndex = 0;
-            Program.Check(Editor.HighlightTokens.Count(Token => Token.Kind is MySqlTokenKind.String or MySqlTokenKind.Comment) == 2,
+            Program.Check(Editor.HighlightTokens.Count(Token => Token.Kind is SqlTokenKind.String or SqlTokenKind.Comment) == 2,
                 "Short queries must retain their highlights immediately after a text change.");
             await Dispatcher.Yield(DispatcherPriority.Input);
             Window.UpdateLayout();
@@ -1389,7 +1389,7 @@ internal static partial class WindowChecks
                     Find<TextBox>(Dialog!, "UserInput").Text == Options.User &&
                     Find<TextBox>(Dialog!, "DatabaseInput").Text == Options.Database &&
                     Find<TextBox>(Dialog!, "CaInput").Text == Options.CaCertificateFile &&
-                    Find<ComboBox>(Dialog!, "TlsInput").SelectedIndex == (Options.TlsMode == MySqlTlsMode.VerifyIdentity ? 0 : 1),
+                    Find<ComboBox>(Dialog!, "TlsInput").SelectedIndex == (Options.TlsMode == ConnectionTlsMode.VerifyIdentity ? 0 : 1),
                     "The connection dialog must restore all saved non-password fields.");
                 var Password = Find<PasswordBox>(Dialog!, "PasswordInput");
                 Program.Check(Password.Password.Length == 0 && ReferenceEquals(FocusManager.GetFocusedElement(Dialog!), Password),

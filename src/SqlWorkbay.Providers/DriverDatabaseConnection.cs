@@ -3,7 +3,7 @@ using SqlWorkbay.Core;
 using SqlWorkbay.Drivers;
 using SqlWorkbay.SqlServer;
 
-namespace SqlWorkbay.App;
+namespace SqlWorkbay.Providers;
 
 internal sealed class DriverDatabaseConnection(Func<DbConnection> Create) : DatabaseConnection
 {

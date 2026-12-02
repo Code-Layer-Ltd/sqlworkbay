@@ -120,8 +120,6 @@ internal static partial class WindowChecks
             return GetChildContainer(Window, Parent, Parent.Items.IndexOf(Node));
         }
 
-        Task DdlAsync(string Sql, CancellationToken Token) => Catalog.SqlServer is { } SqlServer
-            ? SqlServer.ExecuteDdlAsync(Database, Sql, Token)
-            : Catalog.MySql!.ExecuteDdlAsync(Sql, Token);
+        Task DdlAsync(string Sql, CancellationToken Token) => Catalog.Connection.ExecuteDdlAsync(Database, Sql, Token);
     }
 }

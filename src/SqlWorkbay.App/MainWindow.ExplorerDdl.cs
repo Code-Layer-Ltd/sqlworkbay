@@ -1,39 +1,25 @@
 using System.Windows;
 using System.Windows.Controls;
 using SqlWorkbay.Core;
-using SqlWorkbay.MySql;
-using SqlWorkbay.SqlServer;
 
 namespace SqlWorkbay.App;
 
 public partial class MainWindow
 {
-    private static string? BuildRenameSql(ExplorerNode Node, string Name) => Node.Server?.Supports(DatabaseFeatures.ObjectChanges) != true ||
-        Node is { Item.Kind: DatabaseObjectKind.View, Member: not null }
-        ? null : Node.Server.Engine == DatabaseEngine.SqlServer
-        ? Node.Item is { } SqlItem ? SqlServerStatements.Rename(SqlItem, Name, Node.Member) : null
-        : Node switch
-        {
-            { Kind: ExplorerNodeKind.Table or ExplorerNodeKind.View, Item: { } ItemValue } => MySqlStatements.Rename(ItemValue, Name),
-            { Kind: ExplorerNodeKind.TableMember, Item: { } Table, Member: { } Member } => MySqlStatements.RenameTableMember(Table, MySqlMember(Member), Name),
-            _ => null
-        };
+    private static string? BuildRenameSql(ExplorerNode Node, string Name) =>
+        Node.Server?.Supports(DatabaseFeatures.ObjectChanges) == true && Node.Item is { } Item &&
+            Node is { Kind: ExplorerNodeKind.Table or ExplorerNodeKind.View or ExplorerNodeKind.TableMember } &&
+            (Item.Kind != DatabaseObjectKind.View || Node.Member is null)
+            ? Node.Server.Connection.RenameObjectSql(Item, Node.Member, Name) : null;
 
-    private static string? BuildDropSql(ExplorerNode Node) => Node.Server?.Supports(DatabaseFeatures.ObjectChanges) != true ||
-        Node is { Item.Kind: DatabaseObjectKind.View, Member: not null }
-        ? null : Node.Server.Engine == DatabaseEngine.SqlServer
-        ? Node.Kind == ExplorerNodeKind.Database ? SqlServerStatements.DropDatabase(Node.Name)
-            : Node.Item is { } SqlItem ? SqlServerStatements.Drop(SqlItem, Node.Member) : null
-        : Node switch
+    private static string? BuildDropSql(ExplorerNode Node) =>
+        Node.Server?.Supports(DatabaseFeatures.ObjectChanges) == true ? Node switch
         {
-            { Kind: ExplorerNodeKind.Database } => MySqlStatements.DropDatabase(Node.Name),
-            { Kind: ExplorerNodeKind.Table or ExplorerNodeKind.View, Item: { } ItemValue } => MySqlStatements.Drop(ItemValue),
-            { Kind: ExplorerNodeKind.TableMember, Item: { } Table, Member: { } Member } => MySqlStatements.DropTableMember(Table, MySqlMember(Member)),
+            { Kind: ExplorerNodeKind.Database } => Node.Server.Connection.DropDatabaseSql(Node.Name),
+            { Kind: ExplorerNodeKind.Table or ExplorerNodeKind.View or ExplorerNodeKind.TableMember, Item: { } Item }
+                when Item.Kind != DatabaseObjectKind.View || Node.Member is null => Node.Server.Connection.DropObjectSql(Item, Node.Member),
             _ => null
-        };
-
-    private static MySqlTableMember MySqlMember(CatalogMember Member) =>
-        new(Member.Name, (MySqlTableMemberKind)Member.Kind, Member.Definition);
+        } : null;
 
     private void UpdateExplorerDdlMenu(object Sender, RoutedEventArgs E)
     {
@@ -72,7 +58,8 @@ public partial class MainWindow
             return;
         }
 
-        var Preview = new ExplorerDdlPreview($"{Catalog.Name} · {Catalog.Preferences.TargetName}", Catalog.Engine) { Owner = this };
+        var Preview = new ExplorerDdlPreview($"{Catalog.Name} · {Catalog.Preferences.TargetName}", "", null,
+            Catalog.Connection.CreateDatabaseSql, Catalog.Provider.CreateDatabaseNameRules!, Create: true) { Owner = this };
         if (Preview.ShowDialog() != true || !WorkspaceIdle || !Servers.Contains(Catalog))
         {
             return;
@@ -112,7 +99,7 @@ public partial class MainWindow
             Target += $" · {Catalog.Quote(Name)}";
         }
         var Preview = new ExplorerDdlPreview(Target, Name, Rename ? null : Example,
-            Rename ? Next => BuildRenameSql(Node, Next) : null)
+            Rename ? Next => BuildRenameSql(Node, Next) : null, Catalog.Provider.RenameObjectNameRules)
         { Owner = this };
         if (Preview.ShowDialog() != true || !WorkspaceIdle || !Servers.Contains(Catalog))
         {
@@ -155,14 +142,7 @@ public partial class MainWindow
         {
             try
             {
-                if (Catalog.SqlServer is { } SqlServer)
-                {
-                    await SqlServer.ExecuteDdlAsync(Database ?? "master", Preview.Sql, Token);
-                }
-                else
-                {
-                    await Catalog.MySql!.ExecuteDdlAsync(Preview.Sql, Token);
-                }
+                await Catalog.Connection.ExecuteDdlAsync(Database, Preview.Sql, Token);
             }
             catch (Exception Error) when (Error is not OperationCanceledException)
             {
@@ -181,9 +161,9 @@ public partial class MainWindow
     private static async Task RefreshRenamedExplorerNodeAsync(WorkbayServer Catalog, ExplorerNode Node, string Name, CancellationToken Token)
     {
         Node.ApplyRename(Name);
-        if (Catalog.MySql is { } MySql && Node.Member is null && Node.Item is { } Renamed)
+        if (Node.Member is null && Node.Item is { } Renamed)
         {
-            if (await MySql.FindObjectNameAsync(Renamed, Token) is { } Canonical && Canonical != Name)
+            if (await Catalog.Connection.FindObjectNameAsync(Renamed, Token) is { } Canonical && Canonical != Name)
             {
                 Node.ApplyRename(Canonical);
             }
@@ -206,7 +186,7 @@ public partial class MainWindow
         }
         if (Server.Database == Database)
         {
-            Server.Database = Server.Engine == DatabaseEngine.SqlServer ? "master" : "";
+            Server.Database = Server.Provider.DefaultAdministrationDatabase;
         }
     }
 }

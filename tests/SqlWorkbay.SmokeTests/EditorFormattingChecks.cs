@@ -9,6 +9,12 @@ internal static partial class Program
 {
     private static void CheckEditorFormatting()
     {
+        var Sql = DatabaseProviders.Get(DatabaseEngine.MySql);
+        var Documents = DatabaseProviders.Get(DatabaseEngine.MongoDb);
+        Check(Sql.SupportsSqlFormatting && Sql.FormatSql("select 1;", 0, 0) is not null &&
+            !Documents.SupportsSqlFormatting && Documents.FormatSql("select 1;", 0, 0) is null,
+            "The provider must determine whether the editor can format SQL.");
+
         const string MultiItemQuery = "SELECT T1.A, T1.B FROM T1 INNER JOIN T2 ON T2.Key = T1.Key AND T2.Key2 = T1.Key2 WHERE T1.A1 = 1 AND T1.A2 = 2";
         const string MultiItemLayout = "SELECT\r\n\tT1.A,\r\n\tT1.B\r\nFROM T1\r\nINNER JOIN T2 ON\r\n\tT2.Key = T1.Key\r\n\tAND T2.Key2 = T1.Key2\r\nWHERE\r\n\tT1.A1 = 1\r\n\tAND T1.A2 = 2";
         CheckFormat(DatabaseEngine.MySql, MultiItemQuery, MultiItemLayout);

@@ -1,7 +1,7 @@
 using SqlWorkbay.Core;
 using SqlWorkbay.MongoDb;
 
-namespace SqlWorkbay.App;
+namespace SqlWorkbay.Providers;
 
 internal sealed class MongoDbDatabaseConnection(ConnectionRequest Request) : DatabaseConnection, IDisposable
 {

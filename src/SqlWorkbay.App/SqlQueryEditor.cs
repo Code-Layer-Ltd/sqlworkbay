@@ -7,7 +7,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using SqlWorkbay.Core;
-using SqlWorkbay.Drivers;
 
 namespace SqlWorkbay.App;
 
@@ -158,7 +157,7 @@ public sealed partial class SqlQueryEditor : TextBox
     internal async Task RequestCompletionAsync(bool ExplicitRequest = true)
     {
         ResetCompletion();
-        if (!DatabaseProviders.Get(Engine).UsesSql || !IsLoaded || !IsVisible || IsReadOnly || SelectionLength != 0)
+        if (!DatabaseProviders.Get(Engine).SupportsSqlCompletion || !IsLoaded || !IsVisible || IsReadOnly || SelectionLength != 0)
         {
             return;
         }
@@ -202,8 +201,8 @@ public sealed partial class SqlQueryEditor : TextBox
         catch (OperationCanceledException) when (Token.IsCancellationRequested)
         {
         }
-        catch (Exception Error) when (Error is DriverConnectionException or DbException or IOException or InvalidDataException or
-            UnauthorizedAccessException or NotSupportedException)
+        catch (Exception Error) when (DatabaseProviders.IsDriverConnectionError(Error) ||
+            Error is DbException or IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException)
         {
             // Local completion stays available when catalog metadata cannot be read.
         }

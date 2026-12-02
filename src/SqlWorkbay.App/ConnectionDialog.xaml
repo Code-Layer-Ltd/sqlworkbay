@@ -64,7 +64,7 @@
             <Label x:Name="AuthenticationLabel" Grid.Row="5" Target="{Binding ElementName=AuthenticationInput}" Content="_Authentication" />
             <ComboBox x:Name="AuthenticationInput" Grid.Row="5" Grid.Column="1" MinHeight="28" Margin="0,0,0,7"
                       SelectionChanged="ChangeAuthentication">
-                <ComboBoxItem Content="SQL Server login" />
+                <ComboBoxItem x:Name="AccountAuthenticationItem" />
                 <ComboBoxItem Content="Windows authentication" />
             </ComboBox>
             <Label x:Name="UserLabel" Grid.Row="6" Target="{Binding ElementName=UserInput}" Content="_User" />

@@ -7,5 +7,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/SqlWorkbay.App/SqlWorkbay.App.csproj" />
     <ProjectReference Include="../../src/SqlWorkbay.MySql/SqlWorkbay.MySql.csproj" />
+    <Using Include="SqlWorkbay.Providers" />
   </ItemGroup>
 </Project>

@@ -173,13 +173,7 @@
         "type": "Project",
         "dependencies": {
           "SqlWorkbay.Core": "[0.1.1, )",
-          "SqlWorkbay.Drivers": "[0.1.1, )",
-          "SqlWorkbay.Mdb": "[0.1.1, )",
-          "SqlWorkbay.MongoDb": "[0.1.1, )",
-          "SqlWorkbay.MySql": "[0.1.1, )",
-          "SqlWorkbay.PostgreSql": "[0.1.1, )",
-          "SqlWorkbay.SqlServer": "[0.1.1, )",
-          "SqlWorkbay.Sqlite": "[0.1.1, )"
+          "SqlWorkbay.Providers": "[0.1.1, )"
         }
       },
       "sqlworkbay.core": {
@@ -218,6 +212,19 @@
         "dependencies": {
           "Npgsql": "[11.0.0, )",
           "SqlWorkbay.Core": "[0.1.1, )"
+        }
+      },
+      "sqlworkbay.providers": {
+        "type": "Project",
+        "dependencies": {
+          "SqlWorkbay.Core": "[0.1.1, )",
+          "SqlWorkbay.Drivers": "[0.1.1, )",
+          "SqlWorkbay.Mdb": "[0.1.1, )",
+          "SqlWorkbay.MongoDb": "[0.1.1, )",
+          "SqlWorkbay.MySql": "[0.1.1, )",
+          "SqlWorkbay.PostgreSql": "[0.1.1, )",
+          "SqlWorkbay.SqlServer": "[0.1.1, )",
+          "SqlWorkbay.Sqlite": "[0.1.1, )"
         }
       },
       "sqlworkbay.sqlite": {

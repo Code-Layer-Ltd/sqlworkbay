@@ -6,7 +6,6 @@ using System.Windows.Threading;
 using SqlWorkbay.App;
 using SqlWorkbay.Core;
 using SqlWorkbay.Drivers;
-using SqlWorkbay.MySql;
 
 namespace SqlWorkbay.SmokeTests;
 
@@ -62,7 +61,7 @@ internal static partial class WindowChecks
     {
         const string Input = "DSN=Fixture;PWD=private-driver-fixture;";
         const string MongoUri = "mongodb://user:private-driver-fixture@localhost/fixture";
-        var Previous = new ConnectionPreferences("", 0, "", "", MySqlTlsMode.VerifyIdentity, "",
+        var Previous = new ConnectionPreferences("", 0, "", "", ConnectionTlsMode.VerifyIdentity, "",
             DatabaseEngine.Odbc, DriverConnectionId: Guid.NewGuid());
         var Reopened = await SubmitAsync(DatabaseEngine.Odbc, Previous.Endpoint);
         var Separate = await SubmitAsync(DatabaseEngine.Odbc, null);

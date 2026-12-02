@@ -6,7 +6,7 @@ using SqlWorkbay.Core;
 namespace SqlWorkbay.App;
 
 internal sealed record QueryHistoryEntry(DateTimeOffset SubmittedAt, string Server, string? Database, string Sql,
-    DatabaseEngine Engine = DatabaseEngine.MySql, Guid? ProfileId = null,
+    DatabaseEngine Engine = DatabaseProviders.DefaultEngine, Guid? ProfileId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ConnectionLabel = null)
 {
     public DateTime LocalTime => SubmittedAt.LocalDateTime;
@@ -56,7 +56,7 @@ internal sealed class QueryHistory
     internal event Action? Changed;
     internal Task PendingWrites { get; private set; } = Task.CompletedTask;
 
-    internal void Record(string Server, string? Database, string Sql, DatabaseEngine Engine = DatabaseEngine.MySql,
+    internal void Record(string Server, string? Database, string Sql, DatabaseEngine Engine = DatabaseProviders.DefaultEngine,
         Guid? ProfileId = null, string? ConnectionLabel = null)
     {
         if (Sql.Length > MaxStatementCharacters)

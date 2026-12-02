@@ -1,9 +1,8 @@
 using SqlWorkbay.Core;
-using SqlWorkbay.MySql;
 using SqlWorkbay.PostgreSql;
 using SqlWorkbay.Sqlite;
 
-namespace SqlWorkbay.App;
+namespace SqlWorkbay.Providers;
 
 internal sealed class PostgreSqlDatabaseConnection : DatabaseConnection
 {
@@ -17,7 +16,7 @@ internal sealed class PostgreSqlDatabaseConnection : DatabaseConnection
         {
             Database = Preferences.Database,
             TlsMode = Preferences.DisableTls ? PostgreSqlTlsMode.Disable :
-                Preferences.TlsMode == MySqlTlsMode.VerifyIdentity ? PostgreSqlTlsMode.VerifyFull : PostgreSqlTlsMode.Require,
+                Preferences.TlsMode == ConnectionTlsMode.VerifyIdentity ? PostgreSqlTlsMode.VerifyFull : PostgreSqlTlsMode.Require,
             RootCertificate = Preferences.CaCertificateFile
         };
         Catalog = new PostgreSqlCatalog(Options);

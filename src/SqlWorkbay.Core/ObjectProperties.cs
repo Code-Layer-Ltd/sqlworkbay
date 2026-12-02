@@ -20,7 +20,10 @@ public sealed record ObjectSpace(decimal? EstimatedRows, decimal? DataBytes, dec
 
 public sealed record TableSpace(DatabaseObject Object, ObjectSpace Space);
 
-public sealed record DatabaseStorageFile(string Name, string Type, decimal AllocatedBytes, decimal? UsedBytes);
+public sealed record DatabaseStorageFile(string Name, string Type, decimal AllocatedBytes, decimal? UsedBytes)
+{
+    public string AllocationLabel { get; init; } = Type;
+}
 
 public sealed record DatabaseProperties(
     IReadOnlyList<TableSpace> Tables, IReadOnlyList<DatabaseStorageFile> Files,
@@ -36,7 +39,10 @@ public sealed record ObjectPartition(string Name, ObjectSpace Space, string? Com
 public sealed record ObjectIndex(
     string Name, string Type, bool IsUnique, bool IsPrimary, IReadOnlyList<ObjectIndexColumn> Columns,
     decimal? SizeBytes, decimal? ReservedBytes = null, bool? IsVisible = null, bool IsDisabled = false,
-    string? Filter = null, DateTime? StatisticsUpdated = null, bool? AllowsPageLocks = null);
+    string? Filter = null, DateTime? StatisticsUpdated = null, bool? AllowsPageLocks = null)
+{
+    public bool IsFullText => Type == "FULLTEXT";
+}
 
 public sealed record ObjectIndexColumn(
     string Name, int? KeyPosition, string Role, string? Order, int? PrefixLength = null, decimal? EstimatedDistinct = null);

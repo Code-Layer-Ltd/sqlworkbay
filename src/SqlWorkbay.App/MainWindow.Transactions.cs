@@ -18,7 +18,7 @@ public partial class MainWindow
     private bool CanEndTransaction(QueryPane Query, bool Commit) =>
         WorkspaceIdle && Query.Operation is null && Query.Session is ITransactionSession { IsConnected: true } &&
         (Query.Transaction == TransactionState.Open || (!Commit && Query.Transaction == TransactionState.RollbackOnly) ||
-            (Query.Transaction == TransactionState.Unknown && Query.Engine == DatabaseEngine.MySql));
+            (Query.Transaction == TransactionState.Unknown && Query.Provider.Supports(DatabaseFeatures.EndUnknownTransaction)));
 
     private void CanEndTransaction(object Sender, CanExecuteRoutedEventArgs E) =>
         E.CanExecute = ActiveQuery is { } Query && CanEndTransaction(Query, E.Command == CommitTransactionCommand);

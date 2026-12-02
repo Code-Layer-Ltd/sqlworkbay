@@ -53,10 +53,10 @@ dotnet run --project tests/SqlWorkbay.SmokeTests -c Release --no-build -- --driv
 
 ## Add a database provider
 
-1. Add a provider project that references `SqlWorkbay.Core`. Implement `IDatabaseSession` and use the shared catalog and streaming result types. Keep file or network access and SQL execution in that project.
-2. Add a stable `DatabaseEngine` value and reference the project from the app. Implement the app's `DatabaseConnection` adapter for opening sessions and listing databases, tables, and columns.
-3. Register the adapter in `DatabaseProviders.cs` with its connection fields, SQL dialect, and supported capabilities. The connection picker, SQL editor, and basic Object Explorer use that registration. The MDB provider is an example of a file connection with read-only table browsing and query execution.
-4. Add an engine-specific implementation before enabling optional server tools such as diagnostics, security, design, or plans. Refresh the NuGet lock files when adding a project reference and run the smoke checks.
+1. Add a provider project that references `SqlWorkbay.Core`. Implement `IDatabaseSession` and use the shared catalog and streaming result types. Keep connectivity and query execution in that project.
+2. Add a stable `DatabaseEngine` value and reference the project from `SqlWorkbay.Providers`. Implement a `DatabaseConnection` adapter for opening sessions and reading database metadata.
+3. Register the adapter in `SqlWorkbay.Providers/DatabaseProviders.cs` with its connection fields, query language, and capabilities. The Windows app reads that information to enable its commands and choose the matching controls.
+4. Implement optional operations in the adapter before advertising them. Refresh the NuGet lockfiles and run the smoke checks.
 
 The ODBC and OLE DB providers share `SqlWorkbay.Drivers` for opening sessions, streaming results, and reading metadata through ADO.NET. Their connection-string adapters register the same basic capabilities in the app.
 

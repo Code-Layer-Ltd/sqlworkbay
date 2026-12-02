@@ -29,7 +29,7 @@
                           AutomationProperties.Name="Column design">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Name" Width="140" Binding="{Binding Name}" />
-                        <DataGridComboBoxColumn x:Name="ColumnTypeColumn" Header="MySQL type" Width="143"
+                        <DataGridComboBoxColumn x:Name="ColumnTypeColumn" Header="Type" Width="143"
                                                 SelectedItemBinding="{Binding Type, UpdateSourceTrigger=PropertyChanged}">
                             <DataGridComboBoxColumn.ElementStyle>
                                 <Style TargetType="ComboBox" BasedOn="{StaticResource WorkbayPicker}">
@@ -62,7 +62,7 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Name" Width="150" Binding="{Binding Name}" />
                             <DataGridTextColumn Header="Kind" Width="110" Binding="{Binding Kind}" />
-                            <DataGridTextColumn Header="MySQL definition" Width="*" MinWidth="190" Binding="{Binding Definition}" />
+                            <DataGridTextColumn Header="Definition" Width="*" MinWidth="190" Binding="{Binding Definition}" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>

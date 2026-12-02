@@ -106,7 +106,7 @@ internal static partial class WindowChecks
         string Workspace = Directory.CreateDirectory(Path.Combine(DirectoryPath, "remembered-startup")).FullName;
         string SettingsPath = Path.Combine(Workspace, "connection.json");
         Guid ProfileIdValue = Guid.NewGuid();
-        var Saved = ConnectionPreferences.FromConnection(Options) with
+        var Saved = MySqlPreferences(Options) with
         {
             Name = "Startup smoke fixture",
             ProfileId = ProfileIdValue,

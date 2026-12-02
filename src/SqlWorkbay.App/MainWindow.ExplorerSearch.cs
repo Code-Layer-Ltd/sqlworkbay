@@ -221,7 +221,7 @@ public partial class MainWindow
                 {
                     try
                     {
-                        var Routines = await Source.Server.ListRoutinesAsync(Source.Database.Name, Schema, Kind, Token);
+                        var Routines = await Source.Server.Connection.ListRoutinesAsync(Source.Database.Name, Schema, Kind, Token);
                         Hits.AddRange(Routines.Select(Item => new ExplorerSearchHit(Source, Item.Name, ObjectLabel(Source, Item),
                             ExplorerNodeKind.Routine, Item)));
                     }

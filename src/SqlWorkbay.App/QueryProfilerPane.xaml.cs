@@ -16,11 +16,11 @@ public partial class QueryProfilerPane : UserControl
     internal QueryProfilerPane(WorkbayServer TargetServer)
     {
         Server = TargetServer;
-        Read = TargetServer.CreateProfiler();
+        Read = TargetServer.Connection.CreateProfiler();
         InitializeComponent();
         DatabasePicker.ItemsSource = TargetServer.DatabaseNodes.Keys.ToArray();
         DatabasePicker.SelectedItem = TargetServer.Database;
-        if (TargetServer.Engine == DatabaseEngine.SqlServer)
+        if (TargetServer.Supports(DatabaseFeatures.ProfilerResourceMetrics))
         {
             CpuColumn.Visibility = ReadsColumn.Visibility = Visibility.Visible;
             ExaminedColumn.Visibility = Visibility.Collapsed;
@@ -65,7 +65,7 @@ public partial class QueryProfilerPane : UserControl
         ThreadColumn.Visibility = Top ? Visibility.Collapsed : Visibility.Visible;
         ExecutionsColumn.Visibility = AverageColumn.Visibility = Top ? Visibility.Visible : Visibility.Collapsed;
         DurationColumn.Header = Top ? "Total (ms)" : "Duration (ms)";
-        DatabasePicker.Visibility = Top && Server.Engine == DatabaseEngine.SqlServer ? Visibility.Visible : Visibility.Collapsed;
+        DatabasePicker.Visibility = Top && Server.Supports(DatabaseFeatures.ProfileDatabaseFilter) ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async void RefreshFromButtonAsync(object Sender, RoutedEventArgs E) => await RefreshAsync();

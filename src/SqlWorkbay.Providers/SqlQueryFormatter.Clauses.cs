@@ -1,6 +1,6 @@
 using SqlWorkbay.Core;
 
-namespace SqlWorkbay.App;
+namespace SqlWorkbay.Providers;
 
 internal static partial class SqlQueryFormatter
 {

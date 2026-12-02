@@ -139,6 +139,8 @@ public sealed class SqlServerResultUpdate : IResultUpdate
     public string Sql { get; }
     public IReadOnlyList<ResultEditChange> Changes { get; }
     public ResultColumnOrigin? RowVersion { get; }
+    bool IResultUpdate.RequiresReadBack => true;
+    ResultColumnOrigin? IResultUpdate.ConcurrencyColumn => RowVersion;
     internal SqlServerResultEdit First { get; }
     internal DatabaseObject Table { get; }
     internal string UpdateSql { get; }

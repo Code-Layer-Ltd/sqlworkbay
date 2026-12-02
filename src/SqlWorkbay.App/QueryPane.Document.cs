@@ -20,12 +20,13 @@ public partial class QueryPane
 
     internal WorkbayServer? Server { get; private set; }
     internal DatabaseEngine Engine { get; private set; }
-    internal string EngineName => DatabaseProviders.NameFor(Engine);
+    internal DatabaseProvider Provider => DatabaseProviders.Get(Engine);
+    internal string EngineName => Provider.Name;
     internal Guid? ProfileId { get; private set; }
     internal string? Target { get; private set; }
-    internal string? TargetLabel => DatabaseProviders.Get(Engine).UsesConnectionString
+    internal string? TargetLabel => Provider.UsesConnectionString
         ? Server?.TargetName ?? DisconnectedConnection?.TargetName ??
-            (Target is null ? null : DatabaseProviders.Get(Engine).ConnectionStringTargetName)
+            (Target is null ? null : Provider.ConnectionStringTargetName)
         : Target;
     internal ConnectionPreferences? DisconnectedConnection { get; private set; }
 
@@ -40,7 +41,7 @@ public partial class QueryPane
     internal void AttachServer(WorkbayServer TargetServer)
     {
         if (Target is null && DocumentFile is null && !HasUnsavedSql && Engine != TargetServer.Engine &&
-            Editor.Text == DatabaseProviders.Get(Engine).Sample)
+            Editor.Text == Provider.Sample)
         {
             Editor.Text = TargetServer.Provider.Sample;
             SavedSql = Editor.Text;

@@ -5,7 +5,6 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Threading;
 using SqlWorkbay.Core;
-using SqlWorkbay.MySql;
 
 namespace SqlWorkbay.App;
 
@@ -22,9 +21,7 @@ public sealed partial class SqlQueryEditor
     private int UnchangedPrefixLength;
     private int UnchangedSuffixLength;
 
-    internal IReadOnlyList<MySqlToken> HighlightTokens => OverlayActive && Highlight?.Text == Text
-        ? Highlight.Tokens.Select(Token => new MySqlToken(Token.Start, Token.Length, (MySqlTokenKind)Token.Kind, Token.Complete)).ToArray()
-        : [];
+    internal IReadOnlyList<SqlToken> HighlightTokens => OverlayActive && Highlight?.Text == Text ? Highlight.Tokens : [];
 
     private static SqlToken[] Tokenize(string Text, DatabaseEngine Engine, CancellationToken Token = default) =>
         DatabaseProviders.Get(Engine).Dialect.Tokenize(Text, Token);
@@ -67,7 +64,7 @@ public sealed partial class SqlQueryEditor
         HighlightRequest = null;
         OldRequest?.Cancel();
         string TextValue = Text;
-        bool Active = DatabaseProviders.Get(Engine).UsesSql && Syntax is not null && TextValue.Length <= HighlightDocumentLimit;
+        bool Active = DatabaseProviders.Get(Engine).SupportsSyntaxHighlighting && Syntax is not null && TextValue.Length <= HighlightDocumentLimit;
         SetOverlayActive(Active);
         if (!Active)
         {

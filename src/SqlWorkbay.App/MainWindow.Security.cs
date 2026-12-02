@@ -8,7 +8,7 @@ public partial class MainWindow
     private async void OpenSecurityFromMenuAsync(object Sender, RoutedEventArgs E)
     {
         var Node = GetContextNode(Sender);
-        string? Database = Node is { Kind: ExplorerNodeKind.Database, Server.Engine: DatabaseEngine.SqlServer } ? Node.Name : null;
+        string? Database = Node is { Kind: ExplorerNodeKind.Database } && Node.Server?.Supports(DatabaseFeatures.DatabaseSecurity) == true ? Node.Name : null;
         if (OpenSecurity(Node?.Server, Database) is { } Pane && Database is not null)
         {
             await Pane.SelectDatabaseAsync(Database);

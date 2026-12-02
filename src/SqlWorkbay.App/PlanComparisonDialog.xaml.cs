@@ -39,7 +39,7 @@ public partial class PlanComparisonDialog : Window
         ComparisonSummary.Text = ReferenceEquals(Baseline, Comparison) ? "Select two different captures to compare." :
             $"{Changed} changed · {Runtime} runtime only · {Added} added · {Removed} removed · {Unchanged} unchanged";
         ComparisonNote.Text = PlanDisplay.Join("Operators are matched by name, object, and position where possible.",
-            Before.Format != After.Format ? "MySQL JSON and TREE describe different plan structures and estimates." : null,
+            Before.Format != After.Format ? $"{Before.Format} and {After.Format} can describe different plan structures and estimates." : null,
             Before.GraphLimited || After.GraphLimited || Before.Note is not null || After.Note is not null
                 ? "This comparison covers the available diagrammed operators." : null);
     }

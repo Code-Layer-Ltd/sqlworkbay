@@ -1,7 +1,7 @@
 using SqlWorkbay.Core;
 using SqlWorkbay.MySql;
 
-namespace SqlWorkbay.App;
+namespace SqlWorkbay.Providers;
 
 internal sealed class MySqlTableDesignAdapter(MySqlTableDesign Design) : ITableDesign
 {

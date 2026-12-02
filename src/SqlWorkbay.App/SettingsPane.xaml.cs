@@ -14,6 +14,7 @@ public partial class SettingsPane : UserControl
         Settings = SettingsArgument;
         InitializeComponent();
         RowLimitInput.Text = SettingsArgument.DefaultSelectLimit.ToString(CultureInfo.InvariantCulture);
+        PreviewLimitHelp.Text = string.Join(" ", DatabaseProviders.All.Select(Provider => Provider.PreviewLimitHelp).OfType<string>());
         SafeUpdatesInput.IsChecked = SettingsArgument.ConfirmUnsafeUpdates;
         RecordHistoryInput.IsChecked = SettingsArgument.RecordQueryHistory;
         WordWrapInput.IsChecked = SettingsArgument.QueryWordWrap;

@@ -32,7 +32,10 @@ internal static partial class WindowChecks
             (DatabaseEngine.SqlServer, "stock]levels", "CREATE DATABASE [stock]]levels];")
         })
         {
-            var Create = new ExplorerDdlPreview("Test server", Engine);
+            var Server = new WorkbayServer(new ConnectionRequest(new ConnectionPreferences("localhost", 0, "", "",
+                ConnectionTlsMode.VerifyIdentity, "", Engine), ""));
+            var Create = new ExplorerDdlPreview("Test server", "", null, Server.Connection.CreateDatabaseSql,
+                Server.Provider.CreateDatabaseNameRules, Create: true);
             Program.Check(!Create.ApplyButton.IsEnabled, "New Database must wait for a valid name.");
             Create.NewNameInput.Text = new string('x', Engine == DatabaseEngine.MySql ? 65 : 129);
             Program.Check(!Create.ApplyButton.IsEnabled, "New Database must enforce the selected engine’s identifier length.");
@@ -68,7 +71,7 @@ internal static partial class WindowChecks
         Program.Check(MySqlStatements.RenameTableMember(Table, Column with { Kind = MySqlTableMemberKind.ForeignKey }, "new") is null,
             "The explorer must not offer a rename for a foreign key.");
 
-        var Rename = new ExplorerDdlPreview(Qualified, Column.Name, null, Next => MySqlStatements.RenameTableMember(Table, Column, Next))
+        var Rename = new ExplorerDdlPreview(Qualified, Column.Name, null, Next => MySqlStatements.RenameTableMember(Table, Column, Next), IdentifierRules.MySql)
         {
             WindowStartupLocation = WindowStartupLocation.Manual,
             Left = -10_000,
@@ -129,7 +132,7 @@ internal static partial class WindowChecks
         var OriginalItems = Tree.ItemsSource;
         bool WasEnabled = Tree.IsEnabled;
         var Options = new MySqlConnectionOptions("localhost", 3306, "fixture", "");
-        var TargetServer = new WorkbayServer(new ConnectionRequest(ConnectionPreferences.FromConnection(Options), ""));
+        var TargetServer = new WorkbayServer(new ConnectionRequest(MySqlPreferences(Options), ""));
         CheckExplorerDragText(TargetServer, GetActiveQuery(Window).Editor);
         foreach (string Key in new[] { "TableMenu", "DatabaseObjectMenu" })
         {
@@ -329,14 +332,7 @@ internal static partial class WindowChecks
             {
                 using var Cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                 string Sql = $"DROP DATABASE IF EXISTS {Catalog.Quote(Name)};";
-                if (Catalog.SqlServer is { } SqlServer)
-                {
-                    await SqlServer.ExecuteDdlAsync("master", Sql, Cleanup.Token);
-                }
-                else
-                {
-                    await Catalog.MySql!.ExecuteDdlAsync(Sql, Cleanup.Token);
-                }
+                await Catalog.Connection.ExecuteDdlAsync(null, Sql, Cleanup.Token);
                 Click(Find<Button>(Window, "RefreshButton"));
                 await WaitUntilAsync(() => Original.Activity == "Object Explorer refreshed" && !Catalog.DatabaseNodes.ContainsKey(Name),
                     "Object Explorer did not refresh after test cleanup.");
@@ -347,7 +343,7 @@ internal static partial class WindowChecks
     }
 
     private static Geometry GetEngineIcon(MainWindow Window, DatabaseEngine Engine) =>
-        (Geometry)Window.FindResource(Engine == DatabaseEngine.MySql ? "MySqlEngineIcon" : "SqlServerEngineIcon");
+        (Geometry)Window.FindResource(Engine == DatabaseEngine.MySql ? "DatabaseCylinderIcon" : "DatabaseStackIcon");
 
     private static void CheckStatusEngineIcon(MainWindow Window, DatabaseEngine Engine)
     {

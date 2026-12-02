@@ -29,8 +29,7 @@ public partial class SecurityChangeDialog : Window
         Principal = PrincipalArgument;
         Logins = LoginsArgument;
         Roles = Principals.Where(Item => (PrincipalArgument is null || Item.Name != PrincipalArgument.Name || Item.Host != PrincipalArgument.Host) &&
-            (IsMySql ? Item.Host is not null : Item.Kind is SecurityPrincipalKind.ServerRole or SecurityPrincipalKind.DatabaseRole &&
-                Item.Name != "public")).ToArray();
+            Options.IsRoleChoice(Item)).ToArray();
         InitializeComponent();
 
         Title = ModeArgument switch
@@ -54,10 +53,10 @@ public partial class SecurityChangeDialog : Window
         }
     }
 
-    private bool IsMySql => Server.Engine == DatabaseEngine.MySql;
+    private SecurityOptions Options => Server.Provider.Security!;
     private SecurityAction Action => ((Choice<SecurityAction>)ActionPicker.SelectedItem).Value;
     private SecurityPermissionScope Scope => ((Choice<SecurityPermissionScope>)TargetPicker.SelectedItem).Value;
-    private string? TargetDatabase => IsMySql ? DatabasePicker.SelectedItem as string : Database;
+    private string? TargetDatabase => Options.ChoosePermissionDatabase ? DatabasePicker.SelectedItem as string : Database;
     internal SecurityStatement? Statement { get; private set; }
 
     internal string? TakePassword()
@@ -103,7 +102,7 @@ public partial class SecurityChangeDialog : Window
         var ActionValue = Action;
         bool NewPrincipal = Mode == SecurityEditorMode.New;
         NameRow.Visibility = Show(NewPrincipal);
-        HostRow.Visibility = Show(NewPrincipal && IsMySql);
+        HostRow.Visibility = Show(NewPrincipal && Options.UsesAccountHost);
         bool NeedsPasswordValue = NeedsPassword(ActionValue);
         PasswordRow.Visibility = Show(NeedsPasswordValue);
         if (!NeedsPasswordValue)
@@ -119,7 +118,7 @@ public partial class SecurityChangeDialog : Window
             RelatedPicker.ItemsSource = UseLogin ? Logins : Roles;
         }
         PermissionRows.Visibility = Show(Mode == SecurityEditorMode.Permissions);
-        OptionInput.Visibility = Show(ActionValue == SecurityAction.Grant || (IsMySql && ActionValue == SecurityAction.AddRole));
+        OptionInput.Visibility = Show(ActionValue == SecurityAction.Grant || (Options.SupportsRoleAdminOption && ActionValue == SecurityAction.AddRole));
         OptionInput.Content = ActionValue == SecurityAction.AddRole ? "With admin option" : "With grant option";
         OptionInput.IsChecked = false;
         FormStatus.Text = "";
@@ -148,19 +147,19 @@ public partial class SecurityChangeDialog : Window
         string? DatabaseValue = TargetDatabase;
         bool NeedsObject = ScopeValue is SecurityPermissionScope.Object or SecurityPermissionScope.Column or
             SecurityPermissionScope.Procedure or SecurityPermissionScope.Function;
-        DatabaseRow.Visibility = Show(IsMySql && ScopeValue != SecurityPermissionScope.Server);
+        DatabaseRow.Visibility = Show(Options.ChoosePermissionDatabase && ScopeValue != SecurityPermissionScope.Server);
         ObjectRow.Visibility = Show(NeedsObject);
         ColumnRow.Visibility = Show(ScopeValue == SecurityPermissionScope.Column);
         SchemaRow.Visibility = Show(ScopeValue == SecurityPermissionScope.Schema);
         await RunFormOperationAsync(async Token =>
         {
             SchemaPicker.ItemsSource = ObjectPicker.ItemsSource = ColumnPicker.ItemsSource = PermissionPicker.ItemsSource = null;
-            var Permissions = await Server.ListPermissionChoicesAsync(Database, ScopeValue, Token);
+            var Permissions = await Server.Connection.ListPermissionChoicesAsync(Database, ScopeValue, Token);
             Token.ThrowIfCancellationRequested();
             PermissionPicker.ItemsSource = Permissions;
             if (DatabaseValue is not null && NeedsObject)
             {
-                var Objects = await Server.ListSecurityObjectsAsync(DatabaseValue, ScopeValue, Token);
+                var Objects = await Server.Connection.ListSecurityObjectsAsync(DatabaseValue, ScopeValue, Token);
                 Token.ThrowIfCancellationRequested();
                 ObjectPicker.ItemsSource = Objects.Where(Item => ScopeValue != SecurityPermissionScope.Column ||
                     Item.Kind is DatabaseObjectKind.Table or DatabaseObjectKind.View)
@@ -172,7 +171,7 @@ public partial class SecurityChangeDialog : Window
             }
             else if (DatabaseValue is not null && ScopeValue == SecurityPermissionScope.Schema)
             {
-                SchemaPicker.ItemsSource = await Server.SqlServer!.ListSchemasAsync(DatabaseValue, Token);
+                SchemaPicker.ItemsSource = await Server.Connection.ListSchemasAsync(DatabaseValue, Token);
             }
         });
     }
@@ -185,7 +184,7 @@ public partial class SecurityChangeDialog : Window
             await RunFormOperationAsync(async Token =>
             {
                 ColumnPicker.ItemsSource = null;
-                var Columns = await Server.ListSecurityColumnsAsync(Item.Value, Token);
+                var Columns = await Server.Connection.ListSecurityColumnsAsync(Item.Value, Token);
                 Token.ThrowIfCancellationRequested();
                 ColumnPicker.ItemsSource = Columns;
             });
@@ -201,7 +200,7 @@ public partial class SecurityChangeDialog : Window
         await RunFormOperationAsync(async Token =>
         {
             var Change = CollectChange();
-            var StatementValue = await Server.BuildSecurityStatementAsync(Database, Change, Token);
+            var StatementValue = await Server.Connection.BuildSecurityStatementAsync(Database, Change, Token);
             Token.ThrowIfCancellationRequested();
             Statement = StatementValue;
             SqlPreview.Text = StatementValue.Preview;
@@ -217,8 +216,8 @@ public partial class SecurityChangeDialog : Window
     private SecurityChange CollectChange()
     {
         var ActionValue = Action;
-        SecurityPrincipal PrincipalValue = Principal ?? new SecurityPrincipal(NameInput.Text, NewPrincipalKind(ActionValue),
-            IsMySql ? HostInput.Text : null);
+        SecurityPrincipal PrincipalValue = Principal ?? new SecurityPrincipal(NameInput.Text, Options.PrincipalKind(ActionValue, Database),
+            Options.UsesAccountHost ? HostInput.Text : null);
         var Related = RelatedPicker.SelectedItem as SecurityPrincipal;
         if ((ActionValue is SecurityAction.CreateDatabaseUser or SecurityAction.AddRole or SecurityAction.RemoveRole) && Related is null)
         {
@@ -231,9 +230,9 @@ public partial class SecurityChangeDialog : Window
             {
                 throw new InvalidOperationException("Enter a password.");
             }
-            if (!IsMySql && Password.Length > 128)
+            if (Options.PasswordMaxLength is { } Maximum && Password.Length > Maximum)
             {
-                throw new InvalidOperationException("SQL Server passwords can contain up to 128 characters.");
+                throw new InvalidOperationException($"{Server.Name} passwords can contain up to {Maximum} characters.");
             }
         }
         SecurityPermissionTarget? Target = null;
@@ -305,38 +304,15 @@ public partial class SecurityChangeDialog : Window
 
     private SecurityAction[] AvailableActions(SecurityAction Action) => Mode switch
     {
-        SecurityEditorMode.New when IsMySql => [SecurityAction.CreateAccount, SecurityAction.CreateRole],
-        SecurityEditorMode.New when Database is null => [SecurityAction.CreateSqlLogin, SecurityAction.CreateWindowsLogin, SecurityAction.CreateRole],
-        SecurityEditorMode.New => [SecurityAction.CreateDatabaseUser, SecurityAction.CreateUserWithoutLogin, SecurityAction.CreateRole],
-        SecurityEditorMode.Roles when IsMySql => [SecurityAction.AddRole, SecurityAction.RemoveRole, SecurityAction.DefaultAllRoles, SecurityAction.ClearDefaultRoles],
-        SecurityEditorMode.Roles => [SecurityAction.AddRole, SecurityAction.RemoveRole],
-        SecurityEditorMode.Permissions when IsMySql => [SecurityAction.Grant, SecurityAction.Revoke],
-        SecurityEditorMode.Permissions => [SecurityAction.Grant, SecurityAction.Deny, SecurityAction.Revoke],
+        SecurityEditorMode.New => Options.CreateActions(Database),
+        SecurityEditorMode.Roles => Options.RoleActions,
+        SecurityEditorMode.Permissions => Options.PermissionActions,
         _ => [Action]
     };
 
-    private SecurityPermissionScope[] AvailableScopes() => IsMySql
-        ? [SecurityPermissionScope.Database, SecurityPermissionScope.Object, SecurityPermissionScope.Column,
-            SecurityPermissionScope.Procedure, SecurityPermissionScope.Function, SecurityPermissionScope.Server]
-        : Database is null ? [SecurityPermissionScope.Server] : [SecurityPermissionScope.Database, SecurityPermissionScope.Schema,
-            SecurityPermissionScope.Object, SecurityPermissionScope.Column];
+    private SecurityPermissionScope[] AvailableScopes() => Options.PermissionScopes(Database);
 
-    private SecurityPrincipalKind NewPrincipalKind(SecurityAction Action) => Action switch
-    {
-        _ when IsMySql => SecurityPrincipalKind.Account,
-        SecurityAction.CreateSqlLogin => SecurityPrincipalKind.SqlLogin,
-        SecurityAction.CreateWindowsLogin => SecurityPrincipalKind.WindowsLogin,
-        SecurityAction.CreateRole when Database is null => SecurityPrincipalKind.ServerRole,
-        SecurityAction.CreateRole => SecurityPrincipalKind.DatabaseRole,
-        _ => SecurityPrincipalKind.DatabaseUser
-    };
-
-    private string ScopeLabel(SecurityPermissionScope Scope) => Scope switch
-    {
-        SecurityPermissionScope.Object when IsMySql => "Table or view",
-        SecurityPermissionScope.Server when IsMySql => "Global",
-        _ => Scope.ToString()
-    };
+    private string ScopeLabel(SecurityPermissionScope Scope) => Options.ScopeLabel(Scope);
 
     private string ActionLabel(SecurityAction Action) => Action switch
     {
@@ -347,10 +323,8 @@ public partial class SecurityChangeDialog : Window
         SecurityAction.CreateUserWithoutLogin => "Create database user without login",
         SecurityAction.CreateRole => "Create role",
         SecurityAction.DropPrincipal => "Drop principal",
-        SecurityAction.Disable when IsMySql => "Lock account",
-        SecurityAction.Enable when IsMySql => "Unlock account",
-        SecurityAction.Disable => "Disable login",
-        SecurityAction.Enable => "Enable login",
+        SecurityAction.Disable => Options.DisableLabel,
+        SecurityAction.Enable => Options.EnableLabel,
         SecurityAction.SetPassword => "Set password",
         SecurityAction.AddRole => "Grant a role to this principal",
         SecurityAction.RemoveRole => "Revoke a role from this principal",

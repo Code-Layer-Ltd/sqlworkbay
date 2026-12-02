@@ -13,4 +13,8 @@ public interface IResultUpdate
 {
     string Sql { get; }
     IReadOnlyList<ResultEditChange> Changes { get; }
+    bool RequiresReadBack => false;
+    ResultColumnOrigin? ConcurrencyColumn => null;
 }
+
+public class ResultUpdateOutcomeException(string Message, Exception Cause) : Exception(Message, Cause);

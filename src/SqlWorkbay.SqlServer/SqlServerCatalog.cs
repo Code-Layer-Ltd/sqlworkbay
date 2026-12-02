@@ -141,9 +141,17 @@ public sealed partial class SqlServerCatalog(SqlServerConnectionOptions OptionsA
             ORDER BY s.session_id, r.request_id;
             """, Connection) { CommandTimeout = 10 };
         var Processes = await ReadCommandAsync(Command,
-            Row => new ServerProcess((ulong)Row.GetInt16(0), Row.GetString(1), OptionalString(Row, 2) ?? "", OptionalString(Row, 3),
-                Row.GetString(4), Row.IsDBNull(5) ? null : Row.GetInt64(5), OptionalString(Row, 6), OptionalString(Row, 7),
-                Row.IsDBNull(8) ? null : Row.GetInt32(8), Row.IsDBNull(9) || Row.GetInt32(9) == 0 ? null : Row.GetInt32(9)),
+            Row =>
+            {
+                string CommandText = Row.GetString(4);
+                return new ServerProcess((ulong)Row.GetInt16(0), Row.GetString(1), OptionalString(Row, 2) ?? "", OptionalString(Row, 3),
+                    CommandText, Row.IsDBNull(5) ? null : Row.GetInt64(5), OptionalString(Row, 6), OptionalString(Row, 7),
+                    Row.IsDBNull(8) ? null : Row.GetInt32(8), Row.IsDBNull(9) || Row.GetInt32(9) == 0 ? null : Row.GetInt32(9))
+                {
+                    IsIdle = CommandText.Equals("Idle", StringComparison.OrdinalIgnoreCase) ||
+                        CommandText.Equals("Sleep", StringComparison.OrdinalIgnoreCase)
+                };
+            },
             Token).ConfigureAwait(false);
         return new ProcessSnapshot(Processes);
     }

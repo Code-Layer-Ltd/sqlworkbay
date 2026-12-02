@@ -1,38 +1,15 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using SqlWorkbay.Core;
-using SqlWorkbay.MySql;
 
 namespace SqlWorkbay.App;
-
-internal sealed record ConnectionPreferences(
-    string Host, ushort Port, string User, string Database, MySqlTlsMode TlsMode, string CaCertificateFile,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] DatabaseEngine Engine = DatabaseEngine.MySql,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IntegratedSecurity = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CertificateHostName = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ProfileId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RememberPassword = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FilePath = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? DriverConnectionId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool DisableTls = false)
-{
-    internal static ConnectionPreferences FromConnection(MySqlConnectionOptions Options) =>
-        new(Options.Host, Options.Port, Options.User, Options.Database, Options.TlsMode, Options.CaCertificateFile);
-
-    internal string Endpoint => DriverConnectionId?.ToString("N") ?? FilePath ?? (Port == 0 ? Host : $"{Host}:{Port}");
-    internal string EngineName => DatabaseProviders.NameFor(Engine);
-    internal string TargetName => DriverConnectionId is not null ? Name ?? DatabaseProviders.Get(Engine).ConnectionStringTargetName :
-        Name is { Length: > 0 } ? $"{Name} · {Endpoint}" : Endpoint;
-    internal string ConnectionLabel(string Account) => FilePath is null && DriverConnectionId is null ? $"{Account}@{TargetName}" : TargetName;
-}
 
 internal sealed class ConnectionPreferencesFile(string Path)
 {
     internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
-        Converters = { new JsonStringEnumConverter<MySqlTlsMode>(), new JsonStringEnumConverter<DatabaseEngine>() }
+        Converters = { new JsonStringEnumConverter<ConnectionTlsMode>(), new JsonStringEnumConverter<DatabaseEngine>() }
     };
 
     private readonly LocalJsonFile<ConnectionPreferences> File = new(Path, JsonOptions);

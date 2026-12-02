@@ -2,7 +2,7 @@ using SqlWorkbay.Core;
 using SqlWorkbay.MySql;
 using SqlWorkbay.SqlServer;
 
-namespace SqlWorkbay.App;
+namespace SqlWorkbay.Providers;
 
 internal static class ResultUpdates
 {

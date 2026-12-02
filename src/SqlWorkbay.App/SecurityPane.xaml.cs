@@ -18,7 +18,7 @@ public partial class SecurityPane : UserControl
         Server = TargetServer;
         InitializeComponent();
         SetScopes(Database);
-        if (IsMySql)
+        if (!Server.Supports(DatabaseFeatures.DatabaseSecurity))
         {
             ScopePicker.Visibility = ScopeLabel.Visibility = Visibility.Collapsed;
             TargetColumn.Visibility = StateColumn.Visibility = GrantorColumn.Visibility = Visibility.Collapsed;
@@ -31,7 +31,7 @@ public partial class SecurityPane : UserControl
         UpdateButtons();
     }
 
-    private bool IsMySql => Server.Engine == DatabaseEngine.MySql;
+    private SecurityOptions Options => Server.Provider.Security!;
     internal string? Database => (ScopePicker.SelectedItem as ScopeChoice)?.Database;
     private SecurityPrincipal? Selected => PrincipalsGrid.SelectedItem as SecurityPrincipal;
 
@@ -56,7 +56,7 @@ public partial class SecurityPane : UserControl
 
     internal async Task SelectDatabaseAsync(string TargetDatabase)
     {
-        if (IsMySql || Closed || Operation is not null || Database == TargetDatabase)
+        if (!Server.Supports(DatabaseFeatures.DatabaseSecurity) || Closed || Operation is not null || Database == TargetDatabase)
         {
             return;
         }
@@ -96,7 +96,7 @@ public partial class SecurityPane : UserControl
 
     private async Task RefreshSnapshotAsync(string? Database, SecurityPrincipal? SelectedArgument, CancellationToken Token)
     {
-        var PrincipalsValue = await Server.ListSecurityPrincipalsAsync(Database, Token);
+        var PrincipalsValue = await Server.Connection.ListSecurityPrincipalsAsync(Database, Token);
         Token.ThrowIfCancellationRequested();
         if (Closed)
         {
@@ -107,7 +107,7 @@ public partial class SecurityPane : UserControl
         PrincipalsGrid.SelectedItem = SelectedArgument is null ? null : PrincipalsValue.Items.FirstOrDefault(Item =>
             Item.Name == SelectedArgument.Name && Item.Host == SelectedArgument.Host && Item.Identity == SelectedArgument.Identity);
         PrincipalNote.Text = PrincipalsValue.Note ?? "";
-        StatusText.Text = $"{PrincipalsValue.Items.Count:N0} visible {(IsMySql ? "accounts" : "principals")}";
+        StatusText.Text = $"{PrincipalsValue.Items.Count:N0} visible {Options.PrincipalLabel}";
         await ReadSelectedAsync(Database, Selected, Token);
     }
 
@@ -120,7 +120,7 @@ public partial class SecurityPane : UserControl
                 await RunAsync("Reading permissions…", CanCancel: true, async Token =>
                 {
                     await ReadSelectedAsync(Database, Principal, Token);
-                    StatusText.Text = $"{Principals?.Items.Count ?? 0:N0} visible {(IsMySql ? "accounts" : "principals")}";
+                    StatusText.Text = $"{Principals?.Items.Count ?? 0:N0} visible {Options.PrincipalLabel}";
                 });
             }
             else
@@ -138,7 +138,7 @@ public partial class SecurityPane : UserControl
         {
             return;
         }
-        var Details = await Server.ReadSecurityDetailsAsync(Database, Principal, Token);
+        var Details = await Server.Connection.ReadSecurityDetailsAsync(Database, Principal, Token);
         if (!Closed)
         {
             GrantsGrid.ItemsSource = Details.Grants;
@@ -171,11 +171,11 @@ public partial class SecurityPane : UserControl
             return;
         }
         IReadOnlyList<SecurityPrincipal> Logins = [];
-        if (!IsMySql && Database is not null)
+        if (Server.Supports(DatabaseFeatures.DatabaseSecurity) && Database is not null)
         {
             await RunAsync("Reading visible logins…", CanCancel: true, async Token =>
             {
-                var ServerPrincipals = await Server.ListSecurityPrincipalsAsync(null, Token);
+                var ServerPrincipals = await Server.Connection.ListSecurityPrincipalsAsync(null, Token);
                 Logins = ServerPrincipals.Items.Where(Item => Item.Kind is SecurityPrincipalKind.SqlLogin or SecurityPrincipalKind.WindowsLogin)
                     .ToArray();
                 StatusText.Text = "";
@@ -219,7 +219,7 @@ public partial class SecurityPane : UserControl
         {
             try
             {
-                await Server.ExecuteSecurityStatementAsync(TargetDatabase, Statement, Password, Token);
+                await Server.Connection.ExecuteSecurityStatementAsync(TargetDatabase, Statement, Password, Token);
             }
             finally
             {
@@ -296,21 +296,13 @@ public partial class SecurityPane : UserControl
         bool Ready = !Closed && Operation is null;
         ScopePicker.IsEnabled = RefreshButton.IsEnabled = NewButton.IsEnabled = PrincipalsGrid.IsEnabled = Ready;
         var Principal = Selected;
-        bool Manage = Ready && Principal is not null && (!IsMySql || Principal.Host is not null);
+        bool Manage = Ready && Principal is not null && Options.CanManage(Principal);
         bool Mutable = Manage && Principal is { Protected: false, Kind: not SecurityPrincipalKind.Other };
         RolesButton.IsEnabled = PermissionsButton.IsEnabled = Manage;
         DropButton.IsEnabled = Mutable;
-        LockButton.IsEnabled = Mutable && Principal is { Locked: not null } && Principal.Type != "WINDOWS GROUP";
-        LockButton.Content = (IsMySql, Principal?.Locked) switch
-        {
-            (true, true) => "_Unlock…",
-            (true, _) => "_Lock…",
-            (false, true) => "_Enable…",
-            _ => "Disa_ble…"
-        };
-        PasswordButton.IsEnabled = Mutable && (Principal?.Kind == SecurityPrincipalKind.SqlLogin ||
-            (IsMySql && Principal?.Type != "Assigned role" &&
-            Principal?.Details is "caching_sha2_password" or "mysql_native_password" or "sha256_password"));
+        LockButton.IsEnabled = Mutable && Principal is { Locked: not null } && Options.CanChangeStatus(Principal);
+        LockButton.Content = Principal?.Locked == true ? Options.EnableButton : Options.DisableButton;
+        PasswordButton.IsEnabled = Mutable && Principal is not null && Options.CanChangePassword(Principal);
     }
 
     private sealed record ScopeChoice(string Label, string? Database);

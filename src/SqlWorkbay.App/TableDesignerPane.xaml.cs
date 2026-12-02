@@ -8,16 +8,19 @@ namespace SqlWorkbay.App;
 public partial class TableDesignerPane : UserControl
 {
     private readonly ITableDesign Design;
+    private readonly TableDesignerOptions Options;
     private readonly ObservableCollection<ColumnDraft> Columns;
     private readonly ObservableCollection<IndexDraft> Indexes;
 
-    internal TableDesignerPane(ITableDesign DesignArgument)
+    internal TableDesignerPane(ITableDesign DesignArgument, TableDesignerOptions OptionsArgument)
     {
         Design = DesignArgument;
+        Options = OptionsArgument;
         Columns = new(DesignArgument.Columns.Select(Column => new ColumnDraft(Column, DesignArgument.ReadColumnParts(Column))));
         Indexes = new(DesignArgument.Indexes.Select(Index => new IndexDraft(Index)));
         InitializeComponent();
-        ApplyEngineFields(DesignArgument);
+        TableNameInput.MaxLength = Options.NameMaxLength;
+        ColumnTypeColumn.Header = Options.TypeColumnLabel;
         TableTitle.Text = DesignArgument.IsNewTable ? $"Create table in {DesignArgument.Table.Schema}" : $"{DesignArgument.Table.Schema}.{DesignArgument.Table.Name}";
         if (DesignArgument.IsNewTable)
         {
@@ -32,13 +35,6 @@ public partial class TableDesignerPane : UserControl
         IndexesGrid.ItemsSource = Indexes;
         PrimaryKeyText.Text = DesignArgument.IsNewTable ? "Choose primary key columns on the Columns tab." : DesignArgument.PrimaryKey ?? "No primary key";
         UpdateActionLabels();
-    }
-
-    private void ApplyEngineFields(ITableDesign Design)
-    {
-        bool SqlServer = Design.Table.Database is not null;
-        TableNameInput.MaxLength = SqlServer ? 128 : 64;
-        ColumnTypeColumn.Header = SqlServer ? "SQL Server type" : "MySQL type";
     }
 
     internal event Action<string>? OpenQueryRequested;
@@ -57,11 +53,7 @@ public partial class TableDesignerPane : UserControl
     private void UpdateActionLabels()
     {
         AddButton.Content = EditingColumns ? "Add Column" : "Add Index";
-        DefinitionHint.Text = Design.Table.Database is not null
-            ? EditingColumns ? "Size accepts length or precision and scale. Use Attributes for identity, defaults, and collation." :
-                "Enter a key list such as ([LastName]) or a key list with INCLUDE and WHERE."
-            : EditingColumns ? "Size accepts length, precision and scale, or ENUM and SET values." :
-            "Example: (\u0060last_name\u0060, \u0060first_name\u0060)";
+        DefinitionHint.Text = EditingColumns ? Options.ColumnHint : Options.IndexHint;
     }
 
     private void AddDraft(object Sender, RoutedEventArgs E)

@@ -4,7 +4,8 @@ public sealed partial class SqlQueryEditor
 {
     internal async Task FormatSqlAsync()
     {
-        if (IsReadOnly)
+        var Provider = DatabaseProviders.Get(Engine);
+        if (IsReadOnly || !Provider.SupportsSqlFormatting)
         {
             return;
         }
@@ -13,13 +14,12 @@ public sealed partial class SqlQueryEditor
         string Sql = Text;
         int Start = SelectionStart;
         int Length = SelectionLength;
-        var EngineValue = Engine;
         var Format = Sql.Length <= SynchronousCompletionLimit
-            ? SqlQueryFormatter.Format(Sql, EngineValue, Start, Length)
-            : await Task.Run(() => SqlQueryFormatter.Format(Sql, EngineValue, Start, Length));
+            ? Provider.FormatSql(Sql, Start, Length)
+            : await Task.Run(() => Provider.FormatSql(Sql, Start, Length));
 
         if (Format is not { } Result || !IsVisible || IsReadOnly ||
-            !ReferenceEquals(Text, Sql) || SelectionStart != Start || SelectionLength != Length || Engine != EngineValue)
+            !ReferenceEquals(Text, Sql) || SelectionStart != Start || SelectionLength != Length || Engine != Provider.Engine)
         {
             return;
         }

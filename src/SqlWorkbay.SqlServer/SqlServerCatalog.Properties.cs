@@ -19,8 +19,14 @@ public sealed partial class SqlServerCatalog
             SELECT name, type_desc, CONVERT(bigint, size),
                 CASE WHEN type = 0 THEN CONVERT(bigint, FILEPROPERTY(name, 'SpaceUsed')) END
             FROM sys.database_files ORDER BY file_id;
-            """, null, Row => new DatabaseStorageFile(Row.GetString(0), Row.GetString(1),
-                Row.GetInt64(2) * BytesPerPage, PageBytes(Row, 3)), Token).ConfigureAwait(false);
+            """, null, Row =>
+            {
+                string Type = Row.GetString(1);
+                return new DatabaseStorageFile(Row.GetString(0), Type, Row.GetInt64(2) * BytesPerPage, PageBytes(Row, 3))
+                {
+                    AllocationLabel = Type switch { "ROWS" => "Data files", "LOG" => "Log files", _ => Type }
+                };
+            }, Token).ConfigureAwait(false);
         var Objects = await ListObjectsAsync(Database, Token).ConfigureAwait(false);
         var (Partitions, Note) = await ReadPropertiesPartitionsAsync(Database, Table: null, Token).ConfigureAwait(false);
         var Storage = Partitions.ToLookup(Partition => (Partition.Schema, Partition.Name));

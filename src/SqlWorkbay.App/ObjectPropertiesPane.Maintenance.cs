@@ -2,45 +2,25 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using SqlWorkbay.Core;
-using SqlWorkbay.SqlServer;
 
 namespace SqlWorkbay.App;
 
 public partial class ObjectPropertiesPane
 {
-    private const string StatisticsNote = "Refreshes the optimizer statistics for this table. The server may take locks while it runs.";
-    private static readonly MaintenanceOption AnalyzeTableOption = new(TableMaintenanceAction.AnalyzeTable, "Analyze Table", StatisticsNote);
-    private static readonly MaintenanceOption UpdateStatisticsOption = new(TableMaintenanceAction.UpdateStatistics, "Update Statistics", StatisticsNote);
-    private static readonly MaintenanceOption[] MySqlActions =
-    [
-        AnalyzeTableOption,
-        new(TableMaintenanceAction.OptimizeTable, "Optimize Table",
-            "MySQL may rebuild and lock the table to reclaim space. This command is logged for replication by default.")
-    ];
-    private static readonly MaintenanceOption[] SqlServerActions =
-    [
-        UpdateStatisticsOption,
-        new(TableMaintenanceAction.ReorganizeIndex, "Reorganize Index", "Reorganizes the selected index online."),
-        new(TableMaintenanceAction.RebuildIndex, "Rebuild Index",
-            "Rebuilds the selected index. It can block access to the table and require extra disk space.")
-    ];
     private IReadOnlyList<ObjectIndex> MaintenanceIndexes = [];
 
     private void InitializeMaintenance()
     {
         MaintenanceTab.Visibility = Visibility.Visible;
-        MaintenanceActionInput.ItemsSource = Server.Engine == DatabaseEngine.MySql ? MySqlActions : SqlServerActions;
-        MaintenanceActionInput.SelectedItem = StatisticsOption(Server.Engine);
+        MaintenanceActionInput.ItemsSource = Server.Provider.Maintenance;
+        MaintenanceActionInput.SelectedItem = Server.Provider.Maintenance![0];
     }
 
-    private static MaintenanceOption StatisticsOption(DatabaseEngine Engine) =>
-        Engine == DatabaseEngine.MySql ? AnalyzeTableOption : UpdateStatisticsOption;
-
-    internal static string TableStatisticsMenuHeader(DatabaseEngine Engine) => $"_{StatisticsOption(Engine).Name}…";
+    internal static string TableStatisticsMenuHeader(DatabaseProvider Provider) => $"_{Provider.Maintenance![0].Name}…";
 
     internal void ShowTableStatisticsPreview()
     {
-        MaintenanceActionInput.SelectedItem = StatisticsOption(Server.Engine);
+        MaintenanceActionInput.SelectedItem = Server.Provider.Maintenance![0];
         Sections.SelectedItem = MaintenanceTab;
     }
 
@@ -58,7 +38,7 @@ public partial class ObjectPropertiesPane
         MaintenanceIndexRow.Visibility = Show(Option.UsesIndex);
         string? SelectedIndex = MaintenanceIndexInput.SelectedValue as string;
         MaintenanceIndexInput.ItemsSource = Option.UsesIndex
-            ? MaintenanceIndexes.Where(Index => SqlServerCatalog.CanMaintainIndex(Index, Option.Rebuild)).ToArray()
+            ? MaintenanceIndexes.Where(Option.CanUseIndex!).ToArray()
             : null;
         MaintenanceIndexInput.SelectedValue = SelectedIndex;
         UpdateMaintenancePreview();
@@ -72,13 +52,13 @@ public partial class ObjectPropertiesPane
         }
 
         var Index = MaintenanceIndexInput.SelectedItem as ObjectIndex;
-        bool CanPreview = !Option.UsesIndex || (Index is not null && SqlServerCatalog.CanMaintainIndex(Index, Option.Rebuild));
+        bool CanPreview = !Option.UsesIndex || (Index is not null && Option.CanUseIndex!(Index));
         MaintenanceActionNote.Text = Option.Note;
         MaintenanceIndexHint.Visibility = Show(Option.UsesIndex && !CanPreview);
         MaintenanceIndexHint.Text = MaintenanceIndexInput.HasItems
             ? "Choose an index to preview the SQL."
             : "No indexes on this table support this action.";
-        MaintenanceSql.Text = CanPreview ? WorkbayServer.TableMaintenanceSql(Table, Option.Action, Index) : "";
+        MaintenanceSql.Text = CanPreview ? Server.Connection.TableMaintenanceSql(Table, Option.Action, Index) : "";
         AutomationProperties.SetName(RunMaintenanceButton, $"Run {Option.Name}");
         UpdateButtons();
     }
@@ -96,7 +76,7 @@ public partial class ObjectPropertiesPane
         bool Succeeded = false;
         await ReadAsync($"Running {Option.Name}…", async Token =>
         {
-            var Result = await Server.RunTableMaintenanceAsync(Table, Option.Action, Index, Token);
+            var Result = await Server.Connection.RunTableMaintenanceAsync(Table, Option.Action, Index, Token);
             Token.ThrowIfCancellationRequested();
             Succeeded = Result.Succeeded;
             string Outcome = Succeeded ? "completed" : "failed";
@@ -113,7 +93,7 @@ public partial class ObjectPropertiesPane
 
     private void AddTableStatisticsMenu()
     {
-        var Statistics = new MenuItem { Header = TableStatisticsMenuHeader(Server.Engine) };
+        var Statistics = new MenuItem { Header = TableStatisticsMenuHeader(Server.Provider) };
         Statistics.Click += OpenTableStatisticsFromRow;
         var Menu = new ContextMenu { Items = { Statistics } };
         Menu.Opened += (_, _) => Statistics.IsEnabled = Ready;
@@ -128,11 +108,5 @@ public partial class ObjectPropertiesPane
         {
             TableStatisticsRequested?.Invoke(Table.Object);
         }
-    }
-
-    private sealed record MaintenanceOption(TableMaintenanceAction Action, string Name, string Note)
-    {
-        internal bool UsesIndex => Action is TableMaintenanceAction.ReorganizeIndex or TableMaintenanceAction.RebuildIndex;
-        internal bool Rebuild => Action == TableMaintenanceAction.RebuildIndex;
     }
 }

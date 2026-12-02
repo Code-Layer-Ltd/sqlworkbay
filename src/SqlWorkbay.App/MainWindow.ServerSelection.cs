@@ -15,8 +15,8 @@ public partial class MainWindow
         var ActiveServer = Query is { SessionLost: false } ? Query.Server : null;
         var Reconnect = Query?.DisconnectedConnection;
         string ConnectLabel = Reconnect is null ? "Connect to server…" : $"Reconnect to {Reconnect.TargetName}…";
-        var Choices = Servers.Select(Server => new ServerChoice($"{Server.Name} · {Server.ConnectionLabel}", Server.Engine, Server))
-            .Append(new ServerChoice(ConnectLabel, Reconnect?.Engine)).ToArray();
+        var Choices = Servers.Select(Server => new ServerChoice($"{Server.Name} · {Server.ConnectionLabel}", Server.Provider.Icon, Server))
+            .Append(new ServerChoice(ConnectLabel, Reconnect is null ? null : DatabaseProviders.Get(Reconnect.Engine).Icon)).ToArray();
 
         UpdatingServerSelector = true;
         try
@@ -116,5 +116,5 @@ public partial class MainWindow
         }
     }
 
-    private sealed record ServerChoice(string Label, DatabaseEngine? Engine, WorkbayServer? Server = null);
+    private sealed record ServerChoice(string Label, DatabaseIcon? Icon, WorkbayServer? Server = null);
 }

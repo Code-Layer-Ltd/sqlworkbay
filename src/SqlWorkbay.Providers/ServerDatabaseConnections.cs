@@ -2,15 +2,15 @@ using SqlWorkbay.Core;
 using SqlWorkbay.MySql;
 using SqlWorkbay.SqlServer;
 
-namespace SqlWorkbay.App;
+namespace SqlWorkbay.Providers;
 
-internal sealed class MySqlDatabaseConnection(ConnectionRequest Request) : DatabaseConnection
+internal sealed partial class MySqlDatabaseConnection(ConnectionRequest Request) : DatabaseConnection
 {
     internal MySqlConnectionOptions Options { get; } = new(Request.Preferences.Host, Request.Preferences.Port,
         Request.Preferences.User, Request.Secret)
     {
         Database = Request.Preferences.Database,
-        TlsMode = Request.Preferences.TlsMode,
+        TlsMode = Request.Preferences.TlsMode == ConnectionTlsMode.VerifyIdentity ? MySqlTlsMode.VerifyIdentity : MySqlTlsMode.RequireEncryption,
         CaCertificateFile = Request.Preferences.CaCertificateFile
     };
 
@@ -48,14 +48,14 @@ internal sealed class MySqlDatabaseConnection(ConnectionRequest Request) : Datab
         Task.FromResult(MySqlUpdateGuard.RequiresConfirmation(Sql, Version));
 }
 
-internal sealed class SqlServerDatabaseConnection(ConnectionRequest Request) : DatabaseConnection
+internal sealed partial class SqlServerDatabaseConnection(ConnectionRequest Request) : DatabaseConnection
 {
     internal SqlServerConnectionOptions Options { get; } = new(Request.Preferences.Host,
         Request.Preferences.Port == 0 ? null : Request.Preferences.Port, Request.Preferences.User, Request.Secret)
     {
         Database = Request.Preferences.Database,
         IntegratedSecurity = Request.Preferences.IntegratedSecurity,
-        TrustServerCertificate = Request.Preferences.TlsMode == MySqlTlsMode.RequireEncryption,
+        TrustServerCertificate = Request.Preferences.TlsMode == ConnectionTlsMode.RequireEncryption,
         CertificateHostName = Request.Preferences.CertificateHostName ?? ""
     };
 

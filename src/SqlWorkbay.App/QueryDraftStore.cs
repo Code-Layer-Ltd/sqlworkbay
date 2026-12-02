@@ -5,7 +5,7 @@ using SqlWorkbay.Core;
 namespace SqlWorkbay.App;
 
 internal sealed record QueryDraft(Guid Id, int Number, string Sql, SqlFileReference? File = null, bool IsDirty = false,
-    string? Title = null, bool IsPinned = false, DatabaseEngine Engine = DatabaseEngine.MySql,
+    string? Title = null, bool IsPinned = false, DatabaseEngine Engine = DatabaseProviders.DefaultEngine,
     Guid? ProfileId = null, string? Target = null, string? Database = null);
 
 internal sealed record QueryWorkspace(Guid? ActiveDocument, QueryDraft[] Documents, Guid[]? Superseded = null,

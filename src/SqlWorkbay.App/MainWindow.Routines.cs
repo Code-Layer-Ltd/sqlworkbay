@@ -45,7 +45,7 @@ public partial class MainWindow
         RoutineDefinition? Definition = null;
         await RunOperationAsync(null, "Reading routine definition…", async Token =>
         {
-            Definition = await Server.ReadRoutineDefinitionAsync(Routine, ScriptChanges, Token);
+            Definition = await Server.Connection.ReadRoutineDefinitionAsync(Routine, ScriptChanges, Token);
             WorkspaceActivity = "Ready";
         });
         if (Definition is null || !WorkspaceIdle || !Servers.Contains(Server))
@@ -77,7 +77,7 @@ public partial class MainWindow
         RoutineDependencies? Dependencies = null;
         await RunOperationAsync(null, "Reading routine dependencies…", async Token =>
         {
-            Dependencies = await Server.ReadRoutineDependenciesAsync(Routine, Token);
+            Dependencies = await Server.Connection.ReadRoutineDependenciesAsync(Routine, Token);
             WorkspaceActivity = "Ready";
         });
         if (Dependencies is not null && WorkspaceIdle && Servers.Contains(Server))

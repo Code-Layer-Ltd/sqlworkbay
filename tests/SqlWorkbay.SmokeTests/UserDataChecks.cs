@@ -1,6 +1,5 @@
 using System.IO;
 using SqlWorkbay.App;
-using SqlWorkbay.MySql;
 
 namespace SqlWorkbay.SmokeTests;
 
@@ -10,7 +9,7 @@ internal static partial class WindowChecks
     {
         string Previous = Directory.CreateDirectory(Path.Combine(DirectoryPath, "previous-install")).FullName;
         string Current = Path.Combine(DirectoryPath, "local-app-data");
-        var Profile = new ConnectionPreferences("migration.example", 3306, "fixture", "", MySqlTlsMode.VerifyIdentity, "",
+        var Profile = new ConnectionPreferences("migration.example", 3306, "fixture", "", ConnectionTlsMode.VerifyIdentity, "",
             Name: "Migration fixture", ProfileId: Guid.NewGuid(), RememberPassword: true);
         string OldSettings = Path.Combine(Previous, "settings.json");
         string OldProfiles = Path.Combine(Previous, "connection-profiles.json");

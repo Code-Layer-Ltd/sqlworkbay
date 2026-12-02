@@ -23,7 +23,7 @@ public partial class ServerDiagnosticsPane : UserControl
     {
         Server = TargetServer;
         InitializeComponent();
-        DatabaseChoice[] Databases = [new(IsMySql ? "All databases" : "Choose a database", null),
+        DatabaseChoice[] Databases = [new(HasWorkloadHistory ? "Choose a database" : "All databases", null),
             .. TargetServer.DatabaseNodes.Keys.Select(Name => new DatabaseChoice(Name, Name))];
         DatabasePicker.ItemsSource = Databases;
         DatabasePicker.SelectedItem = Databases.FirstOrDefault(Choice => Choice.Name == TargetServer.Database) ?? Databases[0];
@@ -32,19 +32,19 @@ public partial class ServerDiagnosticsPane : UserControl
             new("Last hour", 1), new("Last 6 hours", 6), new("Last 24 hours", 24), new("Last 7 days", 168)
         };
         WindowPicker.SelectedIndex = 2;
-        EventsTab.Visibility = Show(!IsMySql);
-        ShowHistoryButton.Content = IsMySql ? "_Observed Intervals…" : "_Intervals and Waits…";
-        SignalColumn.Visibility = Show(!IsMySql);
-        DeadlockTimeColumn.Visibility = Show(!IsMySql);
-        P95Column.Visibility = ExaminedColumn.Visibility = FirstSeenColumn.Visibility = LastSeenColumn.Visibility = Show(IsMySql);
-        ReadsColumn.Visibility = Show(!IsMySql);
+        EventsTab.Visibility = Show(Server.Supports(DatabaseFeatures.DiagnosticEvents));
+        ShowHistoryButton.Content = HasWorkloadHistory ? "_Intervals and Waits…" : "_Observed Intervals…";
+        SignalColumn.Visibility = Show(Server.Supports(DatabaseFeatures.WaitSignalTime));
+        DeadlockTimeColumn.Visibility = Show(!Server.Supports(DatabaseFeatures.ObservedDeadlocks));
+        P95Column.Visibility = ExaminedColumn.Visibility = FirstSeenColumn.Visibility = LastSeenColumn.Visibility = Show(!HasWorkloadHistory);
+        ReadsColumn.Visibility = Show(HasWorkloadHistory);
         AutoRefresh.RefreshRequested += RefreshAsync;
         UpdateView();
     }
 
     internal event Action<WorkloadQuery>? OpenQueryRequested;
 
-    private bool IsMySql => Server.Engine == DatabaseEngine.MySql;
+    private bool HasWorkloadHistory => Server.Supports(DatabaseFeatures.WorkloadHistory);
     private int WindowHours => (WindowPicker.SelectedItem as WindowChoice)?.Hours ?? 24;
     private WorkloadRanking Ranking => RankingPicker.SelectedIndex == 1 ? WorkloadRanking.Regressions : WorkloadRanking.TotalTime;
 
@@ -87,16 +87,17 @@ public partial class ServerDiagnosticsPane : UserControl
     {
         bool Workload = ReferenceEquals(Views.SelectedItem, WorkloadTab);
         bool Events = ReferenceEquals(Views.SelectedItem, EventsTab);
-        bool Auto = !Events && (IsMySql || (!Workload && !ReferenceEquals(Views.SelectedItem, DeadlocksTab)));
+        bool Auto = !Events && (!Workload || !HasWorkloadHistory) &&
+            (!ReferenceEquals(Views.SelectedItem, DeadlocksTab) || Server.Supports(DatabaseFeatures.ObservedDeadlocks));
         if (!Auto)
         {
             AutoRefresh.DisableAutoRefresh();
         }
         AutoRefresh.Visibility = Show(Auto);
         DatabasePicker.Visibility = Show(Workload);
-        WindowPicker.Visibility = RankingPicker.Visibility = Show(Workload && !IsMySql);
+        WindowPicker.Visibility = RankingPicker.Visibility = Show(Workload && HasWorkloadHistory);
         SessionPicker.Visibility = Show(Events);
-        PreviousColumn.Visibility = ChangeColumn.Visibility = Show(!IsMySql && Ranking == WorkloadRanking.Regressions);
+        PreviousColumn.Visibility = ChangeColumn.Visibility = Show(HasWorkloadHistory && Ranking == WorkloadRanking.Regressions);
         UpdateActionButtons();
     }
 
@@ -112,7 +113,7 @@ public partial class ServerDiagnosticsPane : UserControl
     {
         if (ReferenceEquals(Views.SelectedItem, HealthTab))
         {
-            var Snapshot = await Server.ReadServerHealthAsync(Token);
+            var Snapshot = await Server.Connection.ReadServerHealthAsync(Token);
             Token.ThrowIfCancellationRequested();
             HealthGrid.ItemsSource = Snapshot.Metrics;
             UpdateActivity(Snapshot);
@@ -120,13 +121,13 @@ public partial class ServerDiagnosticsPane : UserControl
         }
         else if (ReferenceEquals(Views.SelectedItem, WaitsTab))
         {
-            var Snapshot = await Server.ReadServerWaitsAsync(Token);
+            var Snapshot = await Server.Connection.ReadServerWaitsAsync(Token);
             Token.ThrowIfCancellationRequested();
             ShowWaits(Snapshot);
         }
         else if (ReferenceEquals(Views.SelectedItem, BlockingTab))
         {
-            var Snapshot = await Server.ReadBlockingAsync(Token);
+            var Snapshot = await Server.Connection.ReadBlockingAsync(Token);
             Token.ThrowIfCancellationRequested();
             var Previous = BlockingGrid.SelectedItem as BlockingWait;
             BlockingGrid.ItemsSource = Snapshot.Rows;
@@ -137,16 +138,16 @@ public partial class ServerDiagnosticsPane : UserControl
         }
         else if (ReferenceEquals(Views.SelectedItem, DeadlocksTab))
         {
-            var Snapshot = await Server.ReadDeadlocksAsync(Token);
+            var Snapshot = await Server.Connection.ReadDeadlocksAsync(Token);
             Token.ThrowIfCancellationRequested();
             ShowDeadlocks(Snapshot);
         }
         else if (ReferenceEquals(Views.SelectedItem, WorkloadTab))
         {
             string? Database = (DatabasePicker.SelectedItem as DatabaseChoice)?.Name;
-            var Snapshot = await Server.ReadWorkloadAsync(Database, WindowHours, Ranking, Token);
+            var Snapshot = await Server.Connection.ReadWorkloadAsync(Database, WindowHours, Ranking, Token);
             Token.ThrowIfCancellationRequested();
-            if (IsMySql)
+            if (!HasWorkloadHistory)
             {
                 RecordDigests(Database, Snapshot.Rows);
             }
@@ -220,7 +221,7 @@ public partial class ServerDiagnosticsPane : UserControl
     {
         var Previous = DeadlocksGrid.SelectedItem as DeadlockReport;
         IReadOnlyList<DeadlockReport> Reports = Snapshot.Rows;
-        if (IsMySql)
+        if (Server.Supports(DatabaseFeatures.ObservedDeadlocks))
         {
             foreach (var Report in Snapshot.Rows)
             {
@@ -243,12 +244,11 @@ public partial class ServerDiagnosticsPane : UserControl
 
     private async Task RefreshEventsAsync(CancellationToken Token)
     {
-        var Catalog = Server.SqlServer!;
         string? Selected = (SessionPicker.SelectedItem as DiagnosticEventSession)?.Name;
-        var Sessions = await Catalog.ListEventSessionsAsync(Token);
+        var Sessions = await Server.Connection.ListEventSessionsAsync(Token);
         Token.ThrowIfCancellationRequested();
         var Session = Sessions.Rows.FirstOrDefault(Item => Item.Name == Selected) ??
-            Sessions.Rows.FirstOrDefault(Item => Item.Name == "system_health") ??
+            Sessions.Rows.FirstOrDefault(Item => Item.Name == Server.Provider.DefaultEventSession) ??
             (Sessions.Rows.Count > 0 ? Sessions.Rows[0] : null);
         SessionPicker.ItemsSource = Sessions.Rows;
         SessionPicker.SelectedItem = Session;
@@ -258,7 +258,7 @@ public partial class ServerDiagnosticsPane : UserControl
             SetStatus(Sessions.Source, Sessions.Note, "No readable sessions");
             return;
         }
-        var Snapshot = await Catalog.ReadSessionEventsAsync(Session.Name, Token);
+        var Snapshot = await Server.Connection.ReadSessionEventsAsync(Session.Name, Token);
         Token.ThrowIfCancellationRequested();
         EventsGrid.ItemsSource = Snapshot.Rows;
         SetStatus(Snapshot.Source, Snapshot.Note, $"{Snapshot.Rows.Count:N0} events");
@@ -353,7 +353,7 @@ public partial class ServerDiagnosticsPane : UserControl
         {
             return;
         }
-        if (IsMySql)
+        if (!HasWorkloadHistory)
         {
             new QueryWorkloadDialog(Query, ReadObservedIntervals(Query.Key), ShowWaits: false) { Owner = Window.GetWindow(this) }.ShowDialog();
             return;
@@ -363,7 +363,7 @@ public partial class ServerDiagnosticsPane : UserControl
         QueryWorkloadDetail? Detail = null;
         await RunAsync("Reading Query Store intervals…", async Token =>
         {
-            var Snapshot = await Server.ReadWorkloadDetailAsync(Query, Hours, Token);
+            var Snapshot = await Server.Connection.ReadWorkloadDetailAsync(Query, Hours, Token);
             Token.ThrowIfCancellationRequested();
             Detail = Snapshot;
             StatusText.Text = Previous;

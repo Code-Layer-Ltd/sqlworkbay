@@ -16,7 +16,7 @@ public partial class ProcessListPane : UserControl
     {
         Catalog = CatalogArgument;
         InitializeComponent();
-        if (CatalogArgument.Engine == DatabaseEngine.SqlServer)
+        if (CatalogArgument.Supports(DatabaseFeatures.ProcessRequests))
         {
             RequestColumn.Visibility = BlockerColumn.Visibility = Visibility.Visible;
         }
@@ -59,7 +59,7 @@ public partial class ProcessListPane : UserControl
         }
         try
         {
-            Snapshot = await Catalog.ListProcessesAsync(RefreshValue.Token);
+            Snapshot = await Catalog.Connection.ListProcessesAsync(RefreshValue.Token);
             SampleTime = DateTimeOffset.Now;
             if (!Closed)
             {
@@ -99,8 +99,7 @@ public partial class ProcessListPane : UserControl
     private void ShowSnapshot()
     {
         var Visible = IncludeIdle.IsChecked == true ? Snapshot.Processes :
-            Snapshot.Processes.Where(Process => !Process.Command.Equals("Sleep", StringComparison.OrdinalIgnoreCase) &&
-                !Process.Command.Equals("Idle", StringComparison.OrdinalIgnoreCase)).ToArray();
+            Snapshot.Processes.Where(Process => !Process.IsIdle).ToArray();
         var Selected = ProcessesGrid.SelectedItem as ServerProcess;
         ProcessesGrid.ItemsSource = Visible;
         ProcessesGrid.SelectedItem = Visible.FirstOrDefault(Process => Process.Id == Selected?.Id && Process.RequestId == Selected.RequestId);

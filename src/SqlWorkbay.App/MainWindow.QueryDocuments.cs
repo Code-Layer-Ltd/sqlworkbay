@@ -15,11 +15,7 @@ public partial class MainWindow
     public static RoutedUICommand SaveQueryFileCommand { get; } = new("Save Query File", nameof(SaveQueryFileCommand), typeof(MainWindow));
     public static RoutedUICommand SaveQueryFileAsCommand { get; } = new("Save Query File As", nameof(SaveQueryFileAsCommand), typeof(MainWindow));
 
-    private const string SqlFileFilter = "SQL files (*.sql)|*.sql|All files (*.*)|*.*";
-    private const string MongoDbFileExtension = ".mongo.json";
-    private const string MongoDbFileFilter = "MongoDB queries (*.mongo.json)|*.mongo.json|All files (*.*)|*.*";
-    internal const string MySqlSample = "SELECT VERSION() AS mysql_version, DATABASE() AS current_database;";
-    internal const string SqlServerSample = "SELECT @@VERSION AS sql_server_version, DB_NAME() AS current_database;";
+    private const string AllFilesFilter = "All files (*.*)|*.*";
     private readonly QueryDraftStore DraftStore;
     private readonly Func<string, MessageBoxResult> RequestCloseDocumentConfirmation;
     private readonly DispatcherTimer DraftDebounce = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(5) };
@@ -47,7 +43,7 @@ public partial class MainWindow
 
         if (Workspace is null)
         {
-            var Engine = LastConnection?.Engine ?? DatabaseEngine.MySql;
+            var Engine = LastConnection?.Engine ?? DatabaseProviders.DefaultEngine;
             AddQuery(new QueryDraft(Guid.NewGuid(), ++QueryNumber, DatabaseProviders.Get(Engine).Sample,
                 Engine: Engine));
         }
@@ -176,13 +172,20 @@ public partial class MainWindow
 
         var Dialog = new OpenFileDialog
         {
-            Filter = "Query files (*.sql;*.mongo.json)|*.sql;*.mongo.json|" + SqlFileFilter,
+            Filter = QueryOpenFilter(),
             Multiselect = true
         };
         if (Dialog.ShowDialog(this) == true)
         {
             await OpenQueryFilesAsync(Dialog.FileNames);
         }
+    }
+
+    private static string QueryOpenFilter()
+    {
+        var Types = DatabaseProviders.All.Select(Provider => Provider.FileType).Distinct().ToArray();
+        string Patterns = string.Join(";", Types.Select(Type => Type.Pattern));
+        return $"Query files ({Patterns})|{Patterns}|" + string.Join("|", Types.Select(Type => Type.Filter).Append(AllFilesFilter));
     }
 
     internal async Task OpenQueryFilesAsync(IReadOnlyList<string> Paths)
@@ -204,10 +207,12 @@ public partial class MainWindow
                     }
 
                     var Opened = await Task.Run(() => SqlQueryFile.ReadAsync(FullPath, Token), Token);
-                    bool MongoDb = FullPath.EndsWith(MongoDbFileExtension, StringComparison.OrdinalIgnoreCase);
-                    var Target = Server is not null && (Server.Engine == DatabaseEngine.MongoDb) == MongoDb ? Server : null;
-                    var Engine = Target?.Engine ?? (MongoDb ? DatabaseEngine.MongoDb :
-                        ActiveQuery is { Engine: not DatabaseEngine.MongoDb } Query ? Query.Engine : DatabaseEngine.MySql);
+                    var Matching = DatabaseProviders.All.Where(Provider => FullPath.EndsWith(Provider.FileType.Extension,
+                        StringComparison.OrdinalIgnoreCase)).OrderByDescending(Provider => Provider.FileType.Extension.Length).FirstOrDefault();
+                    var FileType = Matching?.FileType ?? QueryFileType.Sql;
+                    var Target = Server?.Provider.FileType == FileType ? Server : null;
+                    var Engine = Target?.Engine ?? (ActiveQuery is { } Query && Query.Provider.FileType == FileType
+                        ? Query.Engine : Matching?.Engine ?? DatabaseProviders.DefaultEngine);
                     AddQuery(new QueryDraft(Guid.NewGuid(), ++QueryNumber, Opened.Sql, Opened.File, Engine: Engine), Server: Target);
                 }
                 catch (Exception Error) when (IsQueryFileError(Error))
@@ -252,13 +257,12 @@ public partial class MainWindow
             return Query.DocumentFile?.Path;
         }
 
-        bool MongoDb = Query.Engine == DatabaseEngine.MongoDb;
-        string Extension = MongoDb ? MongoDbFileExtension : ".sql";
+        var FileType = Query.Provider.FileType;
         var Dialog = new SaveFileDialog
         {
-            Filter = MongoDb ? MongoDbFileFilter : SqlFileFilter,
-            DefaultExt = Extension,
-            FileName = Query.DocumentFile is null ? Query.DefaultDocumentName + Extension : Query.DefaultDocumentName,
+            Filter = FileType.Filter + "|" + AllFilesFilter,
+            DefaultExt = FileType.Extension,
+            FileName = Query.DocumentFile is null ? Query.DefaultDocumentName + FileType.Extension : Query.DefaultDocumentName,
             InitialDirectory = Query.DocumentFile is { } File ? Path.GetDirectoryName(File.Path) : null
         };
         return Dialog.ShowDialog(this) == true ? Dialog.FileName : null;

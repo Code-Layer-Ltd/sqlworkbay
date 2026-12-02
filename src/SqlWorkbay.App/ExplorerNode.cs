@@ -35,7 +35,7 @@ internal sealed class ExplorerNode(string NameArgument, ExplorerNodeKind KindArg
     public ExplorerNodeKind Kind { get; } = KindArgument;
     public DatabaseObject? Item { get; private set; } = ItemArgument;
     internal WorkbayServer? Server { get; init; }
-    public DatabaseEngine? IconEngine => Kind is ExplorerNodeKind.Server or ExplorerNodeKind.Database ? Server?.Engine : null;
+    public DatabaseIcon? Icon => Kind is ExplorerNodeKind.Server or ExplorerNodeKind.Database ? Server?.Provider.Icon : null;
     public string? Schema { get; private init; }
     public string? DatabaseName { get; private init; }
     public CatalogPart? TablePart { get; private init; }
@@ -158,7 +158,7 @@ internal sealed class ExplorerNode(string NameArgument, ExplorerNodeKind KindArg
 
     private void SetObjectFolders(string SchemaArgument, IEnumerable<DatabaseObject> Objects)
     {
-        var Tables = new ExplorerNode(Server?.Engine == DatabaseEngine.MongoDb ? "Collections" : "Tables", ExplorerNodeKind.TablesFolder)
+        var Tables = new ExplorerNode(Server?.Provider.ObjectFolderName ?? "Tables", ExplorerNodeKind.TablesFolder)
         {
             Server = Server,
             DatabaseName = DatabaseName,
@@ -204,7 +204,7 @@ internal sealed class ExplorerNode(string NameArgument, ExplorerNodeKind KindArg
         }
 
         var ObjectKind = Kind == ExplorerNodeKind.TablesFolder
-            ? Server?.Engine == DatabaseEngine.MongoDb ? DatabaseObjectKind.Collection : DatabaseObjectKind.Table
+            ? Server?.Provider.PrimaryObjectKind ?? DatabaseObjectKind.Table
             : DatabaseObjectKind.View;
         var NodeKind = Kind == ExplorerNodeKind.TablesFolder ? ExplorerNodeKind.Table : ExplorerNodeKind.View;
         var Existing = Children.Where(Child => Child.Item is not null).ToDictionary(Child => Child.Item!);

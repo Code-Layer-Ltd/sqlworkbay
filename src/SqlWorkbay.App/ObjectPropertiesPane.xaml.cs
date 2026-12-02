@@ -30,17 +30,16 @@ public partial class ObjectPropertiesPane : UserControl
             : $"{TargetServer.Name} · {TargetServer.Preferences.TargetName}";
         bool Database = TargetArgument.Object is null;
         bool View = TargetArgument.Object?.Kind == DatabaseObjectKind.View;
-        bool Mysql = TargetServer.Engine == DatabaseEngine.MySql;
         TablesTab.Visibility = Show(Database);
         if (Database)
         {
             AddTableStatisticsMenu();
         }
-        FilesTab.Visibility = Show(Database && !Mysql);
+        FilesTab.Visibility = Show(Database && TargetServer.Supports(DatabaseFeatures.DatabaseFiles));
         ColumnsTab.Visibility = DefinitionTab.Visibility = Show(View);
         IndexColumnsTab.Visibility = Show(TargetArgument.Index is not null);
-        PartitionIndexSizeColumn.Visibility = PrefixColumn.Visibility = DistinctColumn.Visibility = Show(Mysql);
-        PartitionReservedColumn.Visibility = PartitionCompressionColumn.Visibility = Show(!Mysql);
+        PartitionIndexSizeColumn.Visibility = PrefixColumn.Visibility = DistinctColumn.Visibility = Show(TargetServer.Supports(DatabaseFeatures.IndexColumnStatistics));
+        PartitionReservedColumn.Visibility = PartitionCompressionColumn.Visibility = Show(TargetServer.Supports(DatabaseFeatures.ReservedStorage));
         CountRowsButton.Visibility = Show(TargetArgument.IsTable);
         if (TargetArgument.IsTable)
         {
@@ -73,18 +72,18 @@ public partial class ObjectPropertiesPane : UserControl
     {
         if (Target.Object is not { } Item)
         {
-            var Database = await Server.ReadDatabasePropertiesAsync(Target.Database, Token);
+            var Database = await Server.Connection.ReadDatabasePropertiesAsync(Target.Database, Token);
             Token.ThrowIfCancellationRequested();
             ShowDatabase(Database);
             return;
         }
 
-        var Properties = await Server.ReadObjectPropertiesAsync(Item, Token);
+        var Properties = await Server.Connection.ReadObjectPropertiesAsync(Item, Token);
         Token.ThrowIfCancellationRequested();
         if (Target.Index is { } IndexName)
         {
             var Index = Properties.Indexes.FirstOrDefault(Entry => Entry.Name == IndexName &&
-                (Server.Engine == DatabaseEngine.MySql || (Entry.Type == "FULLTEXT") == Target.FullText))
+                (!Server.Supports(DatabaseFeatures.FullTextIndexProperties) || Entry.IsFullText == Target.FullText))
                 ?? throw new InvalidOperationException("The index is no longer visible. Refresh its folder in Object Explorer.");
             ShowIndex(Index, Properties.ReadAt, Properties.Note);
         }
@@ -97,15 +96,14 @@ public partial class ObjectPropertiesPane : UserControl
     private void ShowDatabase(DatabaseProperties Database)
     {
         var Fields = new List<PropertyRow> { new("Visible tables", Database.Tables.Count.ToString("N0")) };
-        AddSpace(Fields, ObjectSpace.Sum(Database.Tables.Select(Table => Table.Space)), Reserved: Server.Engine == DatabaseEngine.SqlServer);
+        AddSpace(Fields, ObjectSpace.Sum(Database.Tables.Select(Table => Table.Space)), Reserved: Server.Supports(DatabaseFeatures.ReservedStorage));
         AddIfPresent(Fields, "Default collation", Database.Collation);
         if (Database.Files.Count > 0)
         {
             Fields.Add(new("Files allocated", StorageSizeConverter.Format(Database.Files.Sum(File => File.AllocatedBytes))));
-            foreach (var Group in Database.Files.GroupBy(File => File.Type))
+            foreach (var Group in Database.Files.GroupBy(File => File.AllocationLabel))
             {
-                string Label = Group.Key switch { "ROWS" => "Data files", "LOG" => "Log files", _ => Group.Key };
-                Fields.Add(new($"{Label} allocated", StorageSizeConverter.Format(Group.Sum(File => File.AllocatedBytes))));
+                Fields.Add(new($"{Group.Key} allocated", StorageSizeConverter.Format(Group.Sum(File => File.AllocatedBytes))));
             }
         }
 
@@ -126,7 +124,7 @@ public partial class ObjectPropertiesPane : UserControl
         AddIfPresent(Fields, "Collation", Properties.Collation);
         if (!View || Properties.Indexes.Count > 0)
         {
-            AddSpace(Fields, Properties.Space, Reserved: Server.Engine == DatabaseEngine.SqlServer);
+            AddSpace(Fields, Properties.Space, Reserved: Server.Supports(DatabaseFeatures.ReservedStorage));
         }
         if (Properties.Partitions.Count > 0)
         {
@@ -143,7 +141,7 @@ public partial class ObjectPropertiesPane : UserControl
         PartitionsGrid.ItemsSource = Properties.Partitions;
         IndexesTab.Visibility = Show(!View || Properties.Indexes.Count > 0);
         IndexesGrid.ItemsSource = Properties.Indexes;
-        if (Target.IsTable && Server.Engine == DatabaseEngine.SqlServer)
+        if (Target.IsTable && Server.Provider.Maintenance?.Any(Option => Option.UsesIndex) == true)
         {
             MaintenanceIndexes = Properties.Indexes;
             UpdateMaintenanceIndexes();
@@ -162,7 +160,7 @@ public partial class ObjectPropertiesPane : UserControl
             new("Primary key", YesNo(Index.IsPrimary)),
             new("Index size", StorageSizeConverter.Format(Index.SizeBytes))
         };
-        if (Server.Engine == DatabaseEngine.SqlServer)
+        if (Server.Supports(DatabaseFeatures.ReservedStorage))
         {
             Fields.Add(new("Reserved size", StorageSizeConverter.Format(Index.ReservedBytes)));
             Fields.Add(new("Disabled", YesNo(Index.IsDisabled)));
@@ -189,7 +187,7 @@ public partial class ObjectPropertiesPane : UserControl
         }
         await ReadAsync("Counting rows…", async Token =>
         {
-            decimal Count = await Server.CountTableRowsAsync(Table, Token);
+            decimal Count = await Server.Connection.CountTableRowsAsync(Table, Token);
             Token.ThrowIfCancellationRequested();
             CountText.Text = $"Exact rows · {Count:N0} · Counted {DateTime.Now:g}";
             CountText.Visibility = Visibility.Visible;
@@ -277,7 +275,7 @@ public partial class ObjectPropertiesPane : UserControl
         if (Ready && Target.Object is { } Item && IndexesGrid.SelectedItem is ObjectIndex Index)
         {
             InspectRequested?.Invoke(new PropertiesTarget(Target.Database, Item, Index.Name,
-                Server.Engine == DatabaseEngine.SqlServer && Index.Type == "FULLTEXT"));
+                Server.Supports(DatabaseFeatures.FullTextIndexProperties) && Index.IsFullText));
         }
     }
 

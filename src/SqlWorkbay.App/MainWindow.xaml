@@ -413,12 +413,12 @@
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
                                     <DockPanel ToolTip="{Binding Label}">
-                                        <Path x:Name="ServerChoiceIcon" Tag="{Binding Engine}" Style="{StaticResource EngineIcon}"
+                                        <Path x:Name="ServerChoiceIcon" Tag="{Binding Icon}" Style="{StaticResource EngineIcon}"
                                               DockPanel.Dock="Left" Margin="0,0,6,0" Stroke="{DynamicResource Ink}" />
                                         <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                     </DockPanel>
                                     <DataTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding Engine}" Value="{x:Null}">
+                                        <DataTrigger Binding="{Binding Icon}" Value="{x:Null}">
                                             <Setter TargetName="ServerChoiceIcon" Property="Data" Value="{StaticResource ConnectIcon}" />
                                         </DataTrigger>
                                     </DataTemplate.Triggers>
@@ -678,7 +678,7 @@
                                     <ContentControl Background="Transparent" Padding="2,2" Focusable="False" IsTabStop="False" ToolTip="{Binding Hint}"
                                                     MouseDoubleClick="OnExplorerHeaderDoubleClickAsync">
                                         <StackPanel Orientation="Horizontal">
-                                            <Path Tag="{Binding IconEngine}" Margin="0,0,5,0">
+                                            <Path Tag="{Binding Icon}" Margin="0,0,5,0">
                                                 <Path.Style>
                                                     <Style TargetType="Path" BasedOn="{StaticResource EngineIcon}">
                                                         <Setter Property="Stroke" Value="{DynamicResource SecondaryInk}" />

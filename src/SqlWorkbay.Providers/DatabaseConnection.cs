@@ -1,8 +1,8 @@
 using SqlWorkbay.Core;
 
-namespace SqlWorkbay.App;
+namespace SqlWorkbay.Providers;
 
-internal abstract class DatabaseConnection
+internal abstract partial class DatabaseConnection
 {
     internal abstract Task<IDatabaseSession> ConnectAsync(string? Database, CancellationToken Token);
     internal abstract Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken Token);

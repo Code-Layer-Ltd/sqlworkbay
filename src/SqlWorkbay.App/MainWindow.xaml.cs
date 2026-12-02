@@ -8,12 +8,8 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
-using Microsoft.Data.SqlClient;
 using Microsoft.Win32;
-using MySqlConnector;
 using SqlWorkbay.Core;
-using SqlWorkbay.MySql;
-using SqlWorkbay.SqlServer;
 
 namespace SqlWorkbay.App;
 
@@ -271,7 +267,7 @@ public partial class MainWindow : Window
         if (Previous is null && LastConnection is { } Last &&
             (Active?.Target is null || (Active.Engine == Last.Engine && Active.Target == Last.Endpoint)) &&
             (Active?.DocumentFile is null ||
-                DatabaseProviders.Get(Active.Engine).UsesSql == DatabaseProviders.Get(Last.Engine).UsesSql))
+                Active.Provider.FileType == DatabaseProviders.Get(Last.Engine).FileType))
         {
             Previous = Last;
         }
@@ -370,7 +366,7 @@ public partial class MainWindow : Window
     }
 
     private QueryPane AddQuery(string Sql, string? Database = null, SqlFileReference? File = null, WorkbayServer? Server = null) =>
-        AddQuery(new QueryDraft(Guid.NewGuid(), ++QueryNumber, Sql, File, Engine: Server?.Engine ?? ActiveQuery?.Engine ?? DatabaseEngine.MySql),
+        AddQuery(new QueryDraft(Guid.NewGuid(), ++QueryNumber, Sql, File, Engine: Server?.Engine ?? ActiveQuery?.Engine ?? DatabaseProviders.DefaultEngine),
             Database, Server: Server ?? CurrentServer);
 
     private QueryPane AddQuery(QueryDraft Draft, string? Database = null, bool Activate = true, WorkbayServer? Server = null)
@@ -847,7 +843,7 @@ public partial class MainWindow : Window
                 RoutineKind: { } Kind
             })
             {
-                var Routines = await Catalog.ListRoutinesAsync(Database, Schema, Kind, Token);
+                var Routines = await Catalog.Connection.ListRoutinesAsync(Database, Schema, Kind, Token);
                 Token.ThrowIfCancellationRequested();
                 if (Node.IsCurrentLoad(Version))
                 {
@@ -1039,15 +1035,14 @@ public partial class MainWindow : Window
                 }
                 if (Equals(Item.Tag, "TablePreview"))
                 {
-                    Item.Header = Node.Item?.Kind == DatabaseObjectKind.Collection ? "Preview _100 Documents" :
-                        Node.Server?.Provider.Dialect.Preview is not null ? "Select Top _100 Rows" : "Open _SELECT";
+                    Item.Header = Node.Server?.Provider.PreviewMenuLabel;
                 }
                 if (Equals(Item.Tag, "TableStatistics"))
                 {
                     Item.Visibility = CanPreviewTableStatistics(Node) ? Visibility.Visible : Visibility.Collapsed;
-                    if (Node.Server is { } Server)
+                    if (Item.Visibility == Visibility.Visible && Node.Server is { } Server)
                     {
-                        Item.Header = ObjectPropertiesPane.TableStatisticsMenuHeader(Server.Engine);
+                        Item.Header = ObjectPropertiesPane.TableStatisticsMenuHeader(Server.Provider);
                     }
                 }
                 Item.IsEnabled = Enabled && (Item.Tag switch
@@ -1163,7 +1158,7 @@ public partial class MainWindow : Window
         if (Node is { Kind: ExplorerNodeKind.Table or ExplorerNodeKind.View, Item: { } Item, Server: { } Server } &&
             ActiveQuery is { } Query)
         {
-            var Target = Query.Server == Server && (Server.Provider.UsesSql && !Server.Provider.ReconnectToChangeDatabase ||
+            var Target = Query.Server == Server && (!Server.Provider.PreviewRequiresActiveDatabase ||
                 Query.Database == Item.DatabaseName)
                 ? Query : AddQuery("", Item.DatabaseName, Server: Server);
             Target.InsertSql(Server.Preview(Item));
@@ -1199,9 +1194,7 @@ public partial class MainWindow : Window
         ITableDesign? Design = null;
         await RunOperationAsync(null, "Loading table design…", async Token =>
         {
-            Design = Catalog.MySql is { } Mysql
-                ? new MySqlTableDesignAdapter(await Mysql.ReadTableDesignAsync(Table, Token))
-                : await Catalog.SqlServer!.ReadTableDesignAsync(Table, Token);
+            Design = await Catalog.Connection.ReadTableDesignAsync(Table, Token);
             WorkspaceActivity = "Ready";
         });
         if (Design is null || !WorkspaceIdle)
@@ -1224,9 +1217,7 @@ public partial class MainWindow : Window
         ITableDesign? Design = null;
         await RunOperationAsync(null, "Opening table designer…", async Token =>
         {
-            Design = Catalog.MySql is { } Mysql
-                ? new MySqlTableDesignAdapter(await Mysql.ReadNewTableDesignAsync(Database, Token))
-                : await Catalog.SqlServer!.ReadNewTableDesignAsync(Database, Node.Schema, Token);
+            Design = await Catalog.Connection.ReadNewTableDesignAsync(Database, Node.Schema, Token);
             WorkspaceActivity = "Ready";
         });
         if (Design is not null && WorkspaceIdle)
@@ -1239,7 +1230,7 @@ public partial class MainWindow : Window
     private WorkspaceTabItem AddTableDesignerTab(WorkbayServer Server, ITableDesign Design)
     {
         var Table = Design.Table;
-        var Designer = new TableDesignerPane(Design);
+        var Designer = new TableDesignerPane(Design, Server.Provider.TableDesigner!);
         Designer.OpenQueryRequested += Sql =>
         {
             if (WorkspaceIdle)
@@ -1276,7 +1267,7 @@ public partial class MainWindow : Window
 
     private async Task<IResultEdit?> PrepareResultEditAsync(QueryPane Query, ResultView Result, ResultRow Row, int Ordinal)
     {
-        if (!WorkspaceIdle || Query.Server?.Supports(DatabaseFeatures.ResultEditing) != true ||
+        if (!WorkspaceIdle || Query.Server is not { } Server || !Server.Supports(DatabaseFeatures.ResultEditing) ||
             Query.Operation is not null || Query.Session is not { IsConnected: true } Session ||
             Session != Result.Session || Result.Origins is not { } Origins)
         {
@@ -1286,9 +1277,7 @@ public partial class MainWindow : Window
         IResultEdit? Edit = null;
         await RunOperationAsync(Query, "Checking result column…", async Token =>
         {
-            Edit = Session is SqlServerSession SqlServer
-                ? await SqlServer.PrepareResultEditAsync(Origins, Row, Ordinal, Token)
-                : await ((MySqlSession)Session).PrepareResultEditAsync(Origins, Row, Ordinal, Token);
+            Edit = await Server.Connection.PrepareResultEditAsync(Session, Origins, Row, Ordinal, Token);
             SetActivity(Query, "Ready");
         }, SelectMessagesOnError: false, RefreshTransaction: true);
         if (Edit is null)
@@ -1301,7 +1290,7 @@ public partial class MainWindow : Window
     private async Task<IReadOnlyDictionary<IResultUpdate, ResultRow?>> ApplyResultEditsAsync(
         QueryPane Query, ResultView Result, IReadOnlyList<IResultUpdate> Updates)
     {
-        if (!WorkspaceIdle || Query.Server?.Supports(DatabaseFeatures.ResultEditing) != true ||
+        if (!WorkspaceIdle || Query.Server is not { } Server || !Server.Supports(DatabaseFeatures.ResultEditing) ||
             Query.Operation is not null || Query.Session is not { IsConnected: true } Session ||
             Session != Result.Session || Result.EditsRequireRefresh)
         {
@@ -1313,25 +1302,16 @@ public partial class MainWindow : Window
         await RunOperationAsync(Query, "Applying updates…", async Token =>
         {
             RecordHistory(Query, ResultUpdates.Script(Updates, Query.Engine));
-            bool PendingInTransaction = false;
-            if (Session is SqlServerSession SqlServer)
+            bool PendingInTransaction;
+            try
             {
-                try
-                {
-                    PendingInTransaction = await SqlServer.ApplyResultUpdatesAsync(Updates.Cast<SqlServerResultUpdate>().ToArray(),
-                        Update => Applied.Add(Update, null), Token, (Update, Row) => Applied[Update] = Row);
-                }
-                catch (SqlServerEditOutcomeException)
-                {
-                    Result.EditsRequireRefresh = true;
-                    throw;
-                }
+                PendingInTransaction = await Server.Connection.ApplyResultUpdatesAsync(Session, Updates,
+                    Update => Applied.Add(Update, null), (Update, Row) => Applied[Update] = Row, Token);
             }
-            else
+            catch (ResultUpdateOutcomeException)
             {
-                var ByProviderUpdate = Updates.Cast<ResultUpdates.MySqlUpdate>().ToDictionary(Update => Update.Update);
-                await ((MySqlSession)Session).ApplyResultUpdatesAsync(ByProviderUpdate.Keys.ToArray(),
-                    Update => Applied.Add(ByProviderUpdate[Update], null), Token, (Update, Row) => Applied[ByProviderUpdate[Update]] = Row);
+                Result.EditsRequireRefresh = true;
+                throw;
             }
             string Count = $"{Applied.Count:N0} {(Applied.Count == 1 ? "row" : "rows")}";
             string TransactionNote = PendingInTransaction ? " Changes are pending in the current transaction." : "";
@@ -1376,7 +1356,7 @@ public partial class MainWindow : Window
             ? Statement.Document[Statement.Range.Start..Statement.Range.End] : Query.SelectedSql;
         if (string.IsNullOrWhiteSpace(Sql))
         {
-            Report(Query, "Editor is empty", "Enter SQL or select the SQL you want to execute.", ShowMessages: true);
+            Report(Query, "Editor is empty", "Enter a query or select the text you want to execute.", ShowMessages: true);
             Query.Editor.Focus();
             return;
         }
@@ -1385,11 +1365,12 @@ public partial class MainWindow : Window
         int FirstLine = CurrentStatementArgument is { } Location
             ? QueryPane.GetSourceLine(Location.Document.AsSpan(0, Location.Range.Start)) : Query.SelectedSqlFirstLine;
         bool RequiresConfirmation;
+        string HistorySql = Sql;
         try
         {
-            if (WithActualPlan && Options.Engine == DatabaseEngine.MySql)
+            if (WithActualPlan)
             {
-                _ = MySqlStatements.Analyze(Sql, Query.Session?.ServerVersion ?? Options.Version);
+                HistorySql = Options.Connection.ActualPlanHistorySql(Sql, Query.Session?.ServerVersion ?? Options.Version);
             }
             RequiresConfirmation = SettingsValue.ConfirmUnsafeUpdates &&
                 await Options.Connection.RequiresConfirmationAsync(Sql, Options.Version, FirstLine);
@@ -1432,19 +1413,10 @@ public partial class MainWindow : Window
             var Session = Query.Session!;
             var Timer = Stopwatch.StartNew();
             Token.ThrowIfCancellationRequested();
-            if (WithActualPlan && Session is MySqlSession Mysql)
-            {
-                RecordHistory(Query, MySqlStatements.Analyze(Sql, Mysql.ServerVersion));
-                var Actual = await Task.Run(() => Mysql.CaptureActualPlanAsync(Sql, Token, SettingsValue.DefaultSelectLimit), Token);
-                ShowCapturedPlan(Query, Actual);
-                Report(Query, "Actual execution plan ready", $"MySQL returned its measured plan in {Timer.Elapsed.TotalSeconds:F2} s.");
-                return;
-            }
-
-            RecordHistory(Query, Sql);
+            RecordHistory(Query, HistorySql);
             // Buffered reads and value conversion can complete synchronously in the connector.
             var Publish = Query.CreateResultPublisher();
-            QuerySummary Summary;
+            QuerySummary? Summary;
             ExecutionPlan? Plan = null;
             string? PlanNotice = null;
             bool ChangesSchema = false;
@@ -1453,11 +1425,13 @@ public partial class MainWindow : Window
                 Summary = await Task.Run(async () =>
                 {
                     ChangesSchema = Options.Provider.Dialect.MayChangeSchema(Sql);
-                    if (WithActualPlan && Session is SqlServerSession SqlServer)
+                    if (WithActualPlan)
                     {
-                        var Captured = await SqlServer.ExecuteWithActualPlanAsync(Sql, Publish, Token, SettingsValue.DefaultSelectLimit, FirstLine);
-                        (var Result, Plan, PlanNotice) = Captured;
-                        return Result;
+                        var Captured = await Options.Connection.CaptureActualPlanAsync(
+                            Session, Sql, Publish, SettingsValue.DefaultSelectLimit, FirstLine, Token);
+                        Plan = Captured.Plan;
+                        PlanNotice = Captured.Notice;
+                        return Captured.Summary;
                     }
                     return await Options.Connection.ExecuteAsync(Session, Sql, Publish, Token, SettingsValue.DefaultSelectLimit, FirstLine);
                 }, Token);
@@ -1468,6 +1442,16 @@ public partial class MainWindow : Window
                 {
                     InvalidateCompletionMetadata(Options);
                 }
+            }
+
+            if (Summary is null)
+            {
+                if (Plan is not null)
+                {
+                    ShowCapturedPlan(Query, Plan);
+                }
+                Report(Query, "Actual execution plan ready", $"{Options.Name} returned its measured plan in {Timer.Elapsed.TotalSeconds:F2} s.");
+                return;
             }
 
             string Message = $"Completed in {Timer.Elapsed.TotalSeconds:F2} s. " +
@@ -1544,17 +1528,8 @@ public partial class MainWindow : Window
                 await OpenSessionAsync(Query, Options, Query.Database, Token);
             }
 
-            var Plan = await Task.Run(async () =>
-            {
-                if (Query.Session is SqlServerSession SqlServer)
-                {
-                    return await SqlServer.ExplainAsync(Sql, Token);
-                }
-
-                var Mysql = await ((MySqlSession)Query.Session!).ExplainAsync(Sql, Token, RowLimit);
-                return Mysql.ToExecutionPlan();
-            }, Token);
-            RecordHistory(Query, Options.Engine == DatabaseEngine.MySql ? MySqlStatements.Explain(Sql) : Sql);
+            var Plan = await Task.Run(() => Options.Connection.ExplainAsync(Query.Session!, Sql, RowLimit, Token), Token);
+            RecordHistory(Query, Options.Connection.EstimatedPlanHistorySql(Sql));
             ShowCapturedPlan(Query, Plan);
             Report(Query, "Execution plan ready", $"{Options.Name} returned its estimated execution plan.");
         }, IsQuery: true);
@@ -1625,12 +1600,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ExceptionValue)
         {
-            string Error = ExceptionValue is MySqlException { SqlState: not null } Mysql
-                ? $"MySQL {Mysql.Number} ({Mysql.SqlState}): {Mysql.Message}"
-                : ExceptionValue.Message;
-            string Label = ExceptionValue is MySqlException { ErrorCode: MySqlErrorCode.CommandTimeoutExpired } or
-                SqlServerQueryException { IsTimeout: true } or SqlException { Number: -2 }
-                ? "Operation timed out" : "Operation failed";
+            var (Label, Error) = DatabaseProviders.DescribeError(ExceptionValue);
             ReportOperationError(Query, MessageTarget, Label, Error, IsQuery, SelectMessagesOnError);
         }
         finally
@@ -1769,7 +1739,7 @@ public partial class MainWindow : Window
 
         var CurrentServerValue = CurrentServer;
         DatabaseEngine? Engine = CurrentServerValue?.Engine ?? (Query?.Target is not null ? Query.Engine : null);
-        ConnectionEngineIcon.Tag = Engine;
+        ConnectionEngineIcon.Tag = Engine is { } Value ? DatabaseProviders.Get(Value).Icon : null;
         ConnectionEngineIcon.Visibility = Engine is not null ? Visibility.Visible : Visibility.Collapsed;
         if (CurrentServerValue is { } Server)
         {
@@ -1900,7 +1870,7 @@ public partial class MainWindow : Window
 
     private void InvalidateCompletionMetadata(WorkbayServer Server)
     {
-        Server.Completion = Server.Provider.UsesSql ? new SqlCompletionCatalog(Server, Server.DatabaseNodes.Keys.ToArray()) : null;
+        Server.Completion = Server.Provider.SupportsSqlCompletion ? new SqlCompletionCatalog(Server, Server.DatabaseNodes.Keys.ToArray()) : null;
         foreach (var Query in Queries.Where(Query => Query.Server == Server))
         {
             Query.Editor.ResetCompletion();

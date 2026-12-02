@@ -366,7 +366,7 @@ public sealed partial class SqlServerSession
                     using (var Xml = Reader.GetXmlReader(Ordinal))
                     await using (var Preview = new PreviewWriter())
                     {
-                        await using (var Writer = XmlWriter.Create(Preview, new XmlWriterSettings
+                        using (var Writer = XmlWriter.Create(Preview, new XmlWriterSettings
                         {
                             ConformanceLevel = ConformanceLevel.Fragment,
                             OmitXmlDeclaration = true

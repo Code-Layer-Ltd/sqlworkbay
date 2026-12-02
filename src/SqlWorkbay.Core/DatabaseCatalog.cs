@@ -20,7 +20,10 @@ public sealed record RoutineDependency(string Name, string? Schema, string? Data
 public sealed record RoutineDependencies(IReadOnlyList<RoutineDependency> Entries, string Note);
 
 public sealed record ServerProcess(ulong Id, string User, string Host, string? Database, string Command, long? Seconds,
-    string? State, string? Statement, int? RequestId = null, int? Blocker = null);
+    string? State, string? Statement, int? RequestId = null, int? Blocker = null)
+{
+    public bool IsIdle { get; init; }
+}
 
 public sealed record ProcessSnapshot(IReadOnlyList<ServerProcess> Processes, string? Visibility = null);
 

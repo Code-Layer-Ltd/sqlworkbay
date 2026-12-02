@@ -219,4 +219,4 @@ public sealed partial class SqlServerSession
 }
 
 public sealed class SqlServerEditOutcomeException(Exception Cause)
-    : Exception($"The server outcome for a row update is unknown. Rerun the query and verify the row before editing again. {Cause.Message}", Cause);
+    : ResultUpdateOutcomeException($"The server outcome for a row update is unknown. Rerun the query and verify the row before editing again. {Cause.Message}", Cause);

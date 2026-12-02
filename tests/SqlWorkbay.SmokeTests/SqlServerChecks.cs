@@ -322,7 +322,7 @@ internal static partial class WindowChecks
             if (MissingDraftDatabase is not null)
             {
                 var Previous = new ConnectionPreferences(Options.Host, Options.Port ?? 0, Options.User, "",
-                    Options.TrustServerCertificate ? MySqlTlsMode.RequireEncryption : MySqlTlsMode.VerifyIdentity, "",
+                    Options.TrustServerCertificate ? ConnectionTlsMode.RequireEncryption : ConnectionTlsMode.VerifyIdentity, "",
                     DatabaseEngine.SqlServer, Options.IntegratedSecurity, Options.CertificateHostName);
                 await new ConnectionPreferencesFile(SettingsPath).SaveAsync(Previous, CancellationToken.None);
                 using var Drafts = new QueryDraftStore(Path.Combine(DirectoryPath.FullName, "query-drafts"));
