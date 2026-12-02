@@ -327,7 +327,8 @@
                     <MenuItem Header="Co_mpare Plans…" Icon="{StaticResource ComparePlansIcon}" Command="{x:Static local:MainWindow.ComparePlansCommand}"
                               ToolTipService.ShowOnDisabled="True" ToolTip="Capture two plans for the same database engine to compare them." />
                     <Separator />
-                    <MenuItem Header="Toggle _Results Pane" Icon="{StaticResource ResultsPaneIcon}" Command="{x:Static local:MainWindow.ToggleResultsCommand}" InputGestureText="Ctrl+R" />
+                    <MenuItem x:Name="ToggleResultsMenuItem" Header="Toggle _Results Pane" Icon="{StaticResource ResultsPaneIcon}" IsCheckable="True"
+                              Command="{x:Static local:MainWindow.ToggleResultsCommand}" InputGestureText="Ctrl+R" />
                     <MenuItem x:Name="WordWrapMenuItem" Header="_Word Wrap" Icon="{StaticResource WordWrapIcon}" IsCheckable="True" Checked="ChangeWordWrap" Unchecked="ChangeWordWrap" />
                     <MenuItem Header="Query _History…" Icon="{StaticResource HistoryIcon}" Click="OpenQueryHistory" />
                     <MenuItem x:Name="QueryProfilerMenuItem" Header="Query _Profiler…" Icon="{StaticResource ProfilerIcon}" Click="OpenQueryProfilerFromMenu" />
@@ -531,13 +532,13 @@
                         <DockPanel Margin="6,5" LastChildFill="True">
                             <Button DockPanel.Dock="Right" x:Name="ClearExplorerSearchButton" Margin="4,0,0,0"
                                     Content="{StaticResource CloseTabIcon}" Style="{StaticResource ToolbarIconAction}"
-                                    Visibility="{Binding Visibility, ElementName=ExplorerSearchPanel}"
+                                    Visibility="{Binding Visibility, ElementName=ExplorerSearchStatus}"
                                     Click="ClearExplorerSearch" AutomationProperties.Name="Clear object search" ToolTip="Clear object search" />
                             <Grid>
                                 <TextBox x:Name="ExplorerSearchInput" MinHeight="24" Padding="5,2" VerticalContentAlignment="Center"
                                          IsEnabled="{Binding IsEnabled, ElementName=ObjectTree}" TextChanged="ExplorerSearchChanged"
-                                         PreviewKeyDown="ExplorerSearchKeyDownAsync" AutomationProperties.Name="Find database objects"
-                                         ToolTip="Find tables, views, and schemas in the selected or active database" />
+                                         PreviewKeyDown="ExplorerSearchKeyDown" AutomationProperties.Name="Find database objects"
+                                         ToolTip="Filter objects across all connected databases" />
                                 <TextBlock Text="Find objects…" Margin="6,0" VerticalAlignment="Center" IsHitTestVisible="False"
                                            Foreground="{DynamicResource SecondaryInk}">
                                     <TextBlock.Style>
@@ -553,6 +554,8 @@
                                 </TextBlock>
                             </Grid>
                         </DockPanel>
+                        <TextBlock x:Name="ExplorerSearchStatus" Margin="8,0,8,4" Visibility="Collapsed" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource SecondaryInk}" AutomationProperties.LiveSetting="Polite" />
                     </StackPanel>
 
                     <Grid>
@@ -571,6 +574,7 @@
                                     <Separator />
                                     <MenuItem Header="_Drop…" Tag="Drop" Click="DropExplorerObjectAsync" />
                                     <MenuItem Header="_Properties…" Tag="Properties" Click="OpenObjectPropertiesFromMenu" />
+                                    <MenuItem Header="Export _Schema…" Tag="SchemaExport" Click="ExportExplorerSchemaAsync" />
                                 </ContextMenu>
                                 <ContextMenu x:Key="DatabasesFolderMenu" Opened="OnExplorerMenuOpened">
                                     <MenuItem Header="New _Database…" Tag="CreateDatabase" Click="CreateExplorerDatabaseAsync" />
@@ -582,6 +586,7 @@
                                     <MenuItem Header="_Create Table…" Tag="TableDesigner" Click="CreateTableFromMenuAsync" />
                                     <Separator />
                                     <MenuItem Header="_Refresh" Tag="Refresh" Click="RefreshExplorerBranchAsync" />
+                                    <MenuItem Header="Export _Schema…" Tag="SchemaExport" Click="ExportExplorerSchemaAsync" />
                                 </ContextMenu>
                                 <ContextMenu x:Key="DatabaseObjectMenu" Opened="OnExplorerMenuOpened">
                                     <MenuItem Header="_Refresh" Tag="Refresh" Click="RefreshExplorerBranchAsync" />
@@ -589,6 +594,7 @@
                                     <MenuItem Header="_Rename…" Tag="Rename" Click="RenameExplorerObjectAsync" />
                                     <MenuItem Header="_Drop…" Tag="Drop" Click="DropExplorerObjectAsync" />
                                     <MenuItem Header="_Properties…" Tag="Properties" Click="OpenObjectPropertiesFromMenu" />
+                                    <MenuItem Header="Script as _CREATE" Tag="ScriptCreate" Click="ScriptExplorerCreateAsync" />
                                 </ContextMenu>
                                 <ContextMenu x:Key="TableMenu" Opened="OnExplorerMenuOpened">
                                     <MenuItem Header="Select Top _100 Rows" Tag="TablePreview" Click="SelectTopRowsFromMenu" />
@@ -598,11 +604,13 @@
                                     <MenuItem Header="_Drop…" Tag="Drop" Click="DropExplorerObjectAsync" />
                                     <MenuItem Tag="TableStatistics" Click="OpenTableStatisticsFromMenu" Visibility="Collapsed" />
                                     <MenuItem Header="_Properties…" Tag="Properties" Click="OpenObjectPropertiesFromMenu" />
+                                    <MenuItem Header="Script as _CREATE" Tag="ScriptCreate" Click="ScriptExplorerCreateAsync" />
                                 </ContextMenu>
                                 <ContextMenu x:Key="TableMemberMenu" Opened="OnExplorerMenuOpened">
                                     <MenuItem Header="_Rename…" Tag="Rename" Click="RenameExplorerObjectAsync" />
                                     <MenuItem Header="_Drop…" Tag="Drop" Click="DropExplorerObjectAsync" />
                                     <MenuItem Header="_Properties…" Tag="Properties" Click="OpenObjectPropertiesFromMenu" />
+                                    <MenuItem Header="Script as _CREATE" Tag="ScriptCreate" Click="ScriptExplorerCreateAsync" />
                                 </ContextMenu>
                                 <ContextMenu x:Key="CatalogFolderMenu" Opened="OnExplorerMenuOpened">
                                     <MenuItem Header="_Refresh" Tag="Refresh" Click="RefreshExplorerBranchAsync" />
@@ -611,6 +619,7 @@
                                     <MenuItem Header="_View Definition" Click="OpenRoutineDefinitionFromMenuAsync" />
                                     <MenuItem Header="_Script Changes" Click="ScriptRoutineChangesFromMenuAsync" />
                                     <MenuItem Header="View De_pendencies" Click="OpenRoutineDependenciesFromMenuAsync" />
+                                    <MenuItem Header="Script as _CREATE" Tag="ScriptCreate" Click="ScriptExplorerCreateAsync" />
                                 </ContextMenu>
                                 <ContextMenu x:Key="ServerMenu" Opened="OnExplorerMenuOpened">
                                     <MenuItem Header="Open _Process List" Tag="ProcessList" Click="OpenProcessListFromMenu" />
@@ -664,7 +673,7 @@
                                     </Style.Triggers>
                                 </Style>
                                 <Style TargetType="TreeViewItem" BasedOn="{StaticResource ExplorerTreeItem}">
-                                    <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                                    <Setter Property="IsExpanded" Value="{Binding IsTreeExpanded, Mode=TwoWay}" />
                                     <Setter Property="Padding" Value="1,0" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.Placeholder}">
@@ -752,8 +761,8 @@
                                                     </Style>
                                                 </Path.Style>
                                             </Path>
-                                            <TextBlock Text="{Binding Name}">
-                                                <TextBlock.Style>
+                                            <local:ExplorerObjectName Label="{Binding Name}" Highlights="{Binding SearchHighlights}">
+                                                <local:ExplorerObjectName.Style>
                                                     <Style TargetType="TextBlock">
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding IsActive}" Value="True">
@@ -761,8 +770,8 @@
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
+                                                </local:ExplorerObjectName.Style>
+                                            </local:ExplorerObjectName>
                                         </StackPanel>
                                     </ContentControl>
                                 </HierarchicalDataTemplate>
@@ -771,32 +780,6 @@
                         <TextBlock x:Name="ExplorerHint" Text="Connect to browse databases." Margin="11,12"
                                    VerticalAlignment="Top" TextWrapping="Wrap" IsHitTestVisible="False"
                                    Foreground="{DynamicResource SecondaryInk}" />
-                        <DockPanel x:Name="ExplorerSearchPanel" Visibility="Collapsed">
-                            <StackPanel DockPanel.Dock="Top" Margin="8,3,8,7">
-                                <TextBlock x:Name="ExplorerSearchScopeLabel" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
-                                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Foreground="{DynamicResource Ink}" />
-                                <TextBlock x:Name="ExplorerSearchStatus" Margin="0,3,0,0" TextWrapping="Wrap"
-                                           Foreground="{DynamicResource SecondaryInk}" AutomationProperties.LiveSetting="Polite" />
-                            </StackPanel>
-                            <ListBox x:Name="ExplorerSearchResults" BorderThickness="0" Padding="3,0"
-                                     AutomationProperties.Name="Object search results" PreviewKeyDown="ExplorerSearchKeyDownAsync"
-                                     ToolTip="Press Enter or double-click to show an object in the tree"
-                                     MouseDoubleClick="RevealExplorerSearchResultAsync"
-                                     ScrollViewer.CanContentScroll="True" VirtualizingPanel.VirtualizationMode="Recycling">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <DockPanel>
-                                            <TextBlock DockPanel.Dock="Right" Margin="8,0,0,0" Text="{Binding Type}" />
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Label}" />
-                                                <TextBlock Text="{Binding Location}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Location}"
-                                                           Foreground="{DynamicResource SecondaryInk}" />
-                                            </StackPanel>
-                                        </DockPanel>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                        </DockPanel>
                     </Grid>
                 </DockPanel>
             </Border>

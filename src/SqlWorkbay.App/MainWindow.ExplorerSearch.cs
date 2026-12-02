@@ -1,5 +1,7 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using SqlWorkbay.Core;
@@ -14,10 +16,15 @@ public partial class MainWindow
     private ExplorerSearchSource[] ExplorerSearchSources = [];
     private CancellationTokenSource? ExplorerSearchRequest;
     private string? ExplorerSearchFilter;
+    private ICollectionView? ExplorerFilteredRoots;
+    private HashSet<ExplorerNode> ExplorerVisibleRoots = [];
+    private Dictionary<ExplorerNode, HashSet<ExplorerNode>> ExplorerVisibleChildren = [];
+    private IReadOnlyList<ExplorerNode>? ExplorerBrowseSelection;
+    private IReadOnlyList<ExplorerNode>? ExplorerFirstMatch;
 
     private void ExplorerSearchChanged(object Sender, TextChangedEventArgs E)
     {
-        if (ExplorerSearchPanel is not null)
+        if (ObjectTree is not null)
         {
             UpdateExplorerActions();
         }
@@ -27,8 +34,7 @@ public partial class MainWindow
     {
         string Text = ExplorerSearchInput.Text.Trim();
         bool ShowSearch = !IsClosing && ObjectTree.IsEnabled && Text.Length > 0;
-        ExplorerSearchPanel.Visibility = ShowSearch ? Visibility.Visible : Visibility.Collapsed;
-        ObjectTree.Visibility = ShowSearch ? Visibility.Hidden : Visibility.Visible;
+        ExplorerSearchStatus.Visibility = ShowSearch ? Visibility.Visible : Visibility.Collapsed;
 
         if (!ShowSearch && ExplorerSearchFilter is null && ExplorerCatalogs.Count == 0)
         {
@@ -53,14 +59,28 @@ public partial class MainWindow
             return;
         }
 
+        bool WasSearching = ExplorerSearchFilter is not null;
+        if (ShowSearch && !WasSearching && ObjectTree.SelectedItem is ExplorerNode Selected &&
+            ObjectTree.ItemsSource is IEnumerable<ExplorerNode> Roots)
+        {
+            var Path = new List<ExplorerNode>();
+            if (FindExplorerPath(Roots, Selected, Path))
+            {
+                ExplorerBrowseSelection = Path;
+            }
+        }
+
         ExplorerSearchRequest?.Cancel();
         ExplorerSearchRequest = null;
         ExplorerSearchFilter = ShowSearch ? Text : null;
-        ExplorerSearchResults.ItemsSource = null;
+        ExplorerFirstMatch = null;
         if (ShowSearch)
         {
-            ExplorerSearchScopeLabel.Text = "All connected databases";
             _ = SearchExplorerAsync(Sources, Text);
+        }
+        else if (WasSearching)
+        {
+            RestoreExplorerTree();
         }
     }
 
@@ -70,6 +90,10 @@ public partial class MainWindow
         var Token = Request.Token;
         ExplorerSearchRequest = Request;
         var Hits = new List<ExplorerSearchHit>();
+        var Paths = new List<IReadOnlyList<ExplorerNode>>();
+        var Highlights = new Dictionary<ExplorerNode, List<SqlTextSpan>>();
+        int ResolvedHits = 0;
+        int DisplayedPaths = -1;
         bool Incomplete = false;
         try
         {
@@ -77,8 +101,11 @@ public partial class MainWindow
             {
                 Add(new ExplorerSearchHit(Source, Source.Database.Name, Source.Database.Name, ExplorerNodeKind.Database));
             }
-            ShowExplorerSearchResults(Hits, Searching: true, Incomplete);
-            await Task.Delay(180, Token);
+            await ShowResultsAsync(Searching: true);
+            if (Sources.Any(Source => !ExplorerCatalogs.ContainsKey(Source) || !ExplorerDetails.ContainsKey(Source)))
+            {
+                await Task.Delay(180, Token);
+            }
 
             var Catalogs = new List<(ExplorerSearchSource Source, ExplorerDatabaseContents Contents)>();
             foreach (var Group in Sources.Chunk(4))
@@ -106,7 +133,7 @@ public partial class MainWindow
                             Item.Kind == DatabaseObjectKind.View ? ExplorerNodeKind.View : ExplorerNodeKind.Table, Item));
                     }
                 }
-                ShowExplorerSearchResults(Hits, Searching: true, Incomplete);
+                await ShowResultsAsync(Searching: true);
             }
 
             foreach (var (Source, Contents) in Catalogs)
@@ -134,11 +161,11 @@ public partial class MainWindow
                 {
                     Add(Hit);
                 }
-                ShowExplorerSearchResults(Hits, Searching: true, Incomplete);
+                await ShowResultsAsync(Searching: true);
             }
 
             Token.ThrowIfCancellationRequested();
-            ShowExplorerSearchResults(Hits, Searching: false, Incomplete);
+            await ShowResultsAsync(Searching: false);
         }
         catch (OperationCanceledException) when (Token.IsCancellationRequested)
         {
@@ -158,6 +185,33 @@ public partial class MainWindow
             {
                 Hits.Add(Hit);
             }
+        }
+
+        async Task ShowResultsAsync(bool Searching)
+        {
+            int Visible = Math.Min(Hits.Count, ExplorerSearchLimit);
+            while (ResolvedHits < Visible)
+            {
+                Token.ThrowIfCancellationRequested();
+                var Hit = Hits[ResolvedHits++];
+                var Path = await ReadExplorerSearchPathAsync(Hit, Token);
+                if (Path is not null)
+                {
+                    Paths.Add(Path);
+                    AddExplorerHighlights(Path, Hit, Text, Highlights);
+                }
+                else
+                {
+                    Incomplete = true;
+                }
+            }
+            Token.ThrowIfCancellationRequested();
+            if (DisplayedPaths != Paths.Count)
+            {
+                ShowExplorerSearchPaths(Paths, Highlights);
+                DisplayedPaths = Paths.Count;
+            }
+            UpdateExplorerSearchStatus(Paths.Count, Hits.Count > ExplorerSearchLimit, Searching, Incomplete);
         }
     }
 
@@ -261,28 +315,202 @@ public partial class MainWindow
     private static string ObjectLabel(ExplorerSearchSource Source, DatabaseObject Item) =>
         Source.Server.Supports(DatabaseFeatures.Schemas) && Item.Schema.Length > 0 ? $"{Item.Schema}.{Item.Name}" : Item.Name;
 
-    private void ShowExplorerSearchResults(List<ExplorerSearchHit> Hits, bool Searching, bool Incomplete)
+    private void ShowExplorerSearchPaths(List<IReadOnlyList<ExplorerNode>> Paths, Dictionary<ExplorerNode, List<SqlTextSpan>> Highlights)
     {
-        var Previous = ExplorerSearchResults.SelectedItem as ExplorerSearchHit;
-        if (ExplorerSearchResults.Items.Count != Math.Min(Hits.Count, ExplorerSearchLimit))
+        var Roots = new HashSet<ExplorerNode>();
+        var Children = new Dictionary<ExplorerNode, HashSet<ExplorerNode>>();
+        foreach (var Path in Paths)
         {
-            var Visible = Hits.Take(ExplorerSearchLimit).ToArray();
-            ExplorerSearchResults.ItemsSource = Visible;
-            ExplorerSearchResults.SelectedItem = Visible.FirstOrDefault(Hit => Hit == Previous) ?? Visible.FirstOrDefault();
+            Roots.Add(Path[0]);
+            for (int I = 1; I < Path.Count; I++)
+            {
+                var Parent = Path[I - 1];
+                if (!Children.TryGetValue(Parent, out var Visible))
+                {
+                    Visible = [];
+                    Children.Add(Parent, Visible);
+                }
+                Visible.Add(Path[I]);
+            }
         }
-        ExplorerSearchStatus.Text = (Hits.Count, searching: Searching) switch
+
+        var PreviousNodes = VisibleExplorerNodes(ExplorerVisibleRoots, ExplorerVisibleChildren);
+        var VisibleNodes = VisibleExplorerNodes(Roots, Children);
+        foreach (var Node in PreviousNodes.Except(VisibleNodes))
         {
-            ( > ExplorerSearchLimit, _) => $"First {ExplorerSearchLimit:N0} matches. Refine the search to narrow the results.",
-            (0, true) => "Searching…",
-            (_, true) => $"Searching… {Hits.Count:N0} found",
-            (0, false) => "No matching objects.",
-            (1, false) => "1 match",
-            _ => $"{Hits.Count:N0} matches"
+            Node.SetSearchExpansion(null);
+            Node.SetSearchHighlights([]);
+        }
+        foreach (var Previous in ExplorerVisibleChildren.Keys.Except(Children.Keys))
+        {
+            CollectionViewSource.GetDefaultView(Previous.Children).Filter = null;
+        }
+        foreach (var (Node, Visible) in Children)
+        {
+            if (!ExplorerVisibleChildren.TryGetValue(Node, out var Previous) || !Visible.SetEquals(Previous))
+            {
+                CollectionViewSource.GetDefaultView(Node.Children).Filter = Entry => Entry is ExplorerNode Child && Visible.Contains(Child);
+            }
+        }
+
+        var RootView = ObjectTree.ItemsSource is { } Items ? CollectionViewSource.GetDefaultView(Items) : null;
+        if (!ReferenceEquals(RootView, ExplorerFilteredRoots))
+        {
+            if (ExplorerFilteredRoots is not null)
+            {
+                ExplorerFilteredRoots.Filter = null;
+            }
+            ExplorerFilteredRoots = RootView;
+        }
+        if (RootView is not null && (RootView.Filter is null || !Roots.SetEquals(ExplorerVisibleRoots)))
+        {
+            RootView.Filter = Entry => Entry is ExplorerNode Node && Roots.Contains(Node);
+        }
+        foreach (var Node in VisibleNodes)
+        {
+            Node.SetSearchHighlights(Highlights.TryGetValue(Node, out var Matches) ? MergeExplorerHighlights(Matches) : []);
+            bool HasMatchingChildren = Children.ContainsKey(Node);
+            if (!PreviousNodes.Contains(Node) || HasMatchingChildren != ExplorerVisibleChildren.ContainsKey(Node))
+            {
+                Node.SetSearchExpansion(HasMatchingChildren);
+            }
+        }
+        ExplorerVisibleRoots = Roots;
+        ExplorerVisibleChildren = Children;
+        ExplorerFirstMatch = Paths.Count == 0 ? null : Paths[0];
+    }
+
+    private static void AddExplorerHighlights(IReadOnlyList<ExplorerNode> Path, ExplorerSearchHit Hit, string Text,
+        Dictionary<ExplorerNode, List<SqlTextSpan>> Highlights)
+    {
+        if (Hit.Name.Contains(Text, StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (var Match in FindMatches(Hit.Name, Text))
+            {
+                Add(Path[^1], Match);
+            }
+            return;
+        }
+
+        var Parts = Path.Where(Node => Node.Kind is ExplorerNodeKind.Database or ExplorerNodeKind.Table or
+            ExplorerNodeKind.View or ExplorerNodeKind.Routine or ExplorerNodeKind.TableMember ||
+            Node is { Kind: ExplorerNodeKind.Schema, Schema.Length: > 0 }).ToArray();
+        string Qualified = string.Join('.', Parts.Select(Node => Node.Member?.Name ?? Node.Name));
+        foreach (var Match in FindMatches(Qualified, Text))
+        {
+            int Offset = 0;
+            foreach (var Part in Parts)
+            {
+                int End = Offset + (Part.Member?.Name ?? Part.Name).Length;
+                int Start = Math.Max(Offset, Match.Start);
+                int Length = Math.Min(End, Match.End) - Start;
+                if (Length > 0)
+                {
+                    Add(Part, new SqlTextSpan(Start - Offset, Length));
+                }
+                Offset = End + 1;
+            }
+        }
+
+        void Add(ExplorerNode Node, SqlTextSpan Match)
+        {
+            if (!Highlights.TryGetValue(Node, out var Matches))
+            {
+                Matches = [];
+                Highlights.Add(Node, Matches);
+            }
+            Matches.Add(Match);
+        }
+    }
+
+    private static IEnumerable<SqlTextSpan> FindMatches(string Name, string Filter)
+    {
+        int Start = Name.IndexOf(Filter, StringComparison.OrdinalIgnoreCase);
+        while (Start >= 0)
+        {
+            yield return new SqlTextSpan(Start, Filter.Length);
+            Start = Name.IndexOf(Filter, Start + Filter.Length, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private static List<SqlTextSpan> MergeExplorerHighlights(List<SqlTextSpan> Matches)
+    {
+        Matches.Sort((Left, Right) => Left.Start.CompareTo(Right.Start));
+        var Merged = new List<SqlTextSpan>();
+        foreach (var Match in Matches)
+        {
+            if (Merged.Count == 0 || Match.Start > Merged[^1].End)
+            {
+                Merged.Add(Match);
+            }
+            else
+            {
+                var Previous = Merged[^1];
+                Merged[^1] = new SqlTextSpan(Previous.Start, Math.Max(Previous.End, Match.End) - Previous.Start);
+            }
+        }
+        return Merged;
+    }
+
+    private void UpdateExplorerSearchStatus(int Count, bool Limited, bool Searching, bool Incomplete)
+    {
+        ExplorerSearchStatus.Text = (Count, Limited, Searching) switch
+        {
+            (_, true, _) => $"First {ExplorerSearchLimit:N0} matches. Refine the search to narrow the results.",
+            (0, _, true) => "Searching…",
+            (_, _, true) => $"Searching… {Count:N0} found",
+            (0, _, false) => "No matching objects.",
+            (1, _, false) => "1 match",
+            _ => $"{Count:N0} matches"
         };
         if (Incomplete && !Searching)
         {
             ExplorerSearchStatus.Text += Environment.NewLine + "Some metadata could not be searched.";
         }
+    }
+
+    private static HashSet<ExplorerNode> VisibleExplorerNodes(HashSet<ExplorerNode> Roots,
+        Dictionary<ExplorerNode, HashSet<ExplorerNode>> Children) => Roots.Concat(Children.Values.SelectMany(Items => Items)).ToHashSet();
+
+    private void RestoreExplorerTree()
+    {
+        foreach (var Node in VisibleExplorerNodes(ExplorerVisibleRoots, ExplorerVisibleChildren))
+        {
+            Node.SetSearchExpansion(null);
+            Node.SetSearchHighlights([]);
+        }
+        foreach (var Node in ExplorerVisibleChildren.Keys)
+        {
+            CollectionViewSource.GetDefaultView(Node.Children).Filter = null;
+        }
+        if (ExplorerFilteredRoots is not null)
+        {
+            ExplorerFilteredRoots.Filter = null;
+            ExplorerFilteredRoots = null;
+        }
+        ExplorerVisibleChildren.Clear();
+        ExplorerVisibleRoots.Clear();
+
+        var Selected = ExplorerBrowseSelection;
+        ExplorerBrowseSelection = null;
+        if (!IsClosing && Selected is not null)
+        {
+            RevealExplorerPath(Selected, Focus: false);
+        }
+    }
+
+    private static bool FindExplorerPath(IEnumerable<ExplorerNode> Nodes, ExplorerNode Target, List<ExplorerNode> Path)
+    {
+        foreach (var Node in Nodes)
+        {
+            Path.Add(Node);
+            if (Node == Target || FindExplorerPath(Node.Children, Target, Path))
+            {
+                return true;
+            }
+            Path.RemoveAt(Path.Count - 1);
+        }
+        return false;
     }
 
     private void ClearExplorerSearch(object Sender, RoutedEventArgs E)
@@ -291,76 +519,47 @@ public partial class MainWindow
         ExplorerSearchInput.Focus();
     }
 
-    private async void ExplorerSearchKeyDownAsync(object Sender, KeyEventArgs E)
+    private void ExplorerSearchKeyDown(object Sender, KeyEventArgs E)
     {
         if (E.Key == Key.Escape && ExplorerSearchInput.Text.Length > 0)
         {
             ClearExplorerSearch(Sender, E);
             E.Handled = true;
         }
-        else if (E.Key == Key.Enter && ExplorerSearchResults.SelectedItem is ExplorerSearchHit Hit)
+        else if (E.Key is Key.Enter or Key.Down && ExplorerFirstMatch is { } Path)
         {
             E.Handled = true;
-            await RevealExplorerSearchHitAsync(Hit);
-        }
-        else if (E.Key == Key.Down && ReferenceEquals(Sender, ExplorerSearchInput) &&
-            ExplorerSearchResults.SelectedItem is ExplorerSearchHit First)
-        {
-            ExplorerSearchResults.ScrollIntoView(First);
-            ExplorerSearchResults.UpdateLayout();
-            (ExplorerSearchResults.ItemContainerGenerator.ContainerFromItem(First) as ListBoxItem)?.Focus();
-            E.Handled = true;
+            RevealExplorerPath(Path);
         }
     }
 
-    private async void RevealExplorerSearchResultAsync(object Sender, MouseButtonEventArgs E)
-    {
-        if (E.ChangedButton == MouseButton.Left &&
-            FindAncestor<ListBoxItem>(E.OriginalSource as DependencyObject)?.DataContext is ExplorerSearchHit Hit)
-        {
-            E.Handled = true;
-            await RevealExplorerSearchHitAsync(Hit);
-        }
-    }
-
-    private async Task RevealExplorerSearchHitAsync(ExplorerSearchHit Hit)
+    private async Task<IReadOnlyList<ExplorerNode>?> ReadExplorerSearchPathAsync(ExplorerSearchHit Hit, CancellationToken Token)
     {
         var Source = Hit.Source;
         if (!ExplorerSearchSources.Contains(Source) || Source.Server.Root is not { } Root ||
             Root.Children.FirstOrDefault(Node => Node.Kind == ExplorerNodeKind.DatabasesFolder) is not { } Databases ||
             !Databases.Children.Contains(Source.Database))
         {
-            return;
+            return null;
         }
-        string? Text = ExplorerSearchFilter;
+        using var Load = CancellationTokenSource.CreateLinkedTokenSource(Source.Lifetime, Token);
         var Path = new List<ExplorerNode> { Root, Databases, Source.Database };
         try
         {
-            if (Hit.Kind != ExplorerNodeKind.Database && !await AppendExplorerObjectPathAsync(Path, Hit))
-            {
-                if (ExplorerSearchFilter == Text)
-                {
-                    ExplorerSearchStatus.Text = "This object could not be opened. Refresh Object Explorer and try again.";
-                }
-                return;
-            }
+            return Hit.Kind == ExplorerNodeKind.Database || await AppendExplorerObjectPathAsync(Path, Hit, Load.Token)
+                ? Path : null;
         }
-        catch (OperationCanceledException) when (Source.Lifetime.IsCancellationRequested)
+        catch (Exception)
         {
-            return;
-        }
-        if (ExplorerSearchFilter == Text && ExplorerSearchSources.Contains(Source))
-        {
-            ExplorerSearchInput.Clear();
-            RevealExplorerPath(Path);
+            Token.ThrowIfCancellationRequested();
+            return null;
         }
     }
 
-    private async Task<bool> AppendExplorerObjectPathAsync(List<ExplorerNode> Path, ExplorerSearchHit Hit)
+    private async Task<bool> AppendExplorerObjectPathAsync(List<ExplorerNode> Path, ExplorerSearchHit Hit, CancellationToken Token)
     {
         var Source = Hit.Source;
         var Database = Source.Database;
-        var Token = Source.Lifetime;
         string SchemaName = Hit.Item?.Schema ?? Hit.Name;
         var Schema = FindSchema();
         ExplorerCatalogs.TryGetValue(Source, out var Contents);
@@ -399,7 +598,7 @@ public partial class MainWindow
         {
             if (Folder.Kind == ExplorerNodeKind.RoutineFolder)
             {
-                await LoadExplorerNodeAsync(Source.Server, Folder, Token);
+                await LoadExplorerNodeAsync(Source.Server, Folder, Token, Refresh: true);
             }
             else if (Contents is not null)
             {
@@ -427,7 +626,7 @@ public partial class MainWindow
         var Member = PartFolder.Children.FirstOrDefault(Node => Node.Member?.Name == Hit.Name);
         if (Member is null)
         {
-            await LoadExplorerNodeAsync(Source.Server, PartFolder, Token);
+            await LoadExplorerNodeAsync(Source.Server, PartFolder, Token, Refresh: true);
             Member = PartFolder.Children.FirstOrDefault(Node => Node.Member?.Name == Hit.Name);
         }
         if (Member is null)
@@ -442,7 +641,7 @@ public partial class MainWindow
             Node.Schema == SchemaName);
     }
 
-    private void RevealExplorerPath(IReadOnlyList<ExplorerNode> Path)
+    private void RevealExplorerPath(IReadOnlyList<ExplorerNode> Path, bool Focus = true)
     {
         ItemsControl Parent = ObjectTree;
         foreach (var Node in Path)
@@ -471,7 +670,10 @@ public partial class MainWindow
         var Target = (TreeViewItem)Parent;
         Target.SetCurrentValue(TreeViewItem.IsSelectedProperty, true);
         Target.BringIntoView();
-        Target.Focus();
+        if (Focus)
+        {
+            Target.Focus();
+        }
     }
 
     private static VirtualizingPanel? FindItemsPanel(DependencyObject Parent)
@@ -497,17 +699,5 @@ public partial class MainWindow
     private sealed record ExplorerSearchDetails(IReadOnlyList<ExplorerSearchHit> Hits, bool Incomplete);
 
     private sealed record ExplorerSearchHit(ExplorerSearchSource Source, string Name, string Label,
-        ExplorerNodeKind Kind, DatabaseObject? Item = null, CatalogPart? Part = null)
-    {
-        public string Location => $"{Source.Database.Name} · {Source.Server.TargetName}";
-        public string Type => Part switch
-        {
-            CatalogPart.Columns => "Column",
-            CatalogPart.Keys => "Key",
-            CatalogPart.Constraints => "Constraint",
-            CatalogPart.Triggers => "Trigger",
-            CatalogPart.Indexes => "Index",
-            _ => Item?.Kind.ToString() ?? Kind.ToString()
-        };
-    }
+        ExplorerNodeKind Kind, DatabaseObject? Item = null, CatalogPart? Part = null);
 }

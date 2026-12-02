@@ -126,7 +126,7 @@ public sealed partial class SqlServerCatalog
         var Keys = await ReadAsync(Table.DatabaseName, $"""
             SELECT i.index_id, i.name, i.type_desc, i.is_unique, i.is_primary_key, i.is_disabled, i.filter_definition,
                    c.name, CAST(ic.key_ordinal AS int), ic.is_included_column, ic.is_descending_key, ic.index_column_id,
-                   CASE WHEN i.data_space_id > 0 THEN i.allow_page_locks END
+                   CASE WHEN i.data_space_id > 0 THEN i.allow_page_locks END, i.is_unique_constraint
             FROM sys.objects AS o JOIN sys.indexes AS i ON i.object_id = o.object_id
             LEFT JOIN sys.index_columns AS ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
             LEFT JOIN sys.columns AS c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
@@ -134,7 +134,7 @@ public sealed partial class SqlServerCatalog
             UNION ALL
             SELECT -1, cat.name, N'FULLTEXT', CAST(0 AS bit), CAST(0 AS bit),
                    CAST(CASE WHEN f.is_enabled = 1 THEN 0 ELSE 1 END AS bit), NULL,
-                   c.name, 0, CAST(0 AS bit), CAST(0 AS bit), fc.column_id, CAST(NULL AS bit)
+                   c.name, 0, CAST(0 AS bit), CAST(0 AS bit), fc.column_id, CAST(NULL AS bit), CAST(0 AS bit)
             FROM sys.objects AS o JOIN sys.fulltext_indexes AS f ON f.object_id = o.object_id
             JOIN sys.fulltext_catalogs AS cat ON cat.fulltext_catalog_id = f.fulltext_catalog_id
             LEFT JOIN sys.fulltext_index_columns AS fc ON fc.object_id = o.object_id
@@ -151,7 +151,7 @@ public sealed partial class SqlServerCatalog
                 Position > 0 ? "Key" : Included ? "Included" : "Column",
                 Position > 0 ? (Row.GetBoolean(10) ? "Descending" : "Ascending") : null);
             return new SqlIndexPart(Row.GetInt32(0), Row.GetString(1), Type, Row.GetBoolean(3), Row.GetBoolean(4),
-                Row.GetBoolean(5), OptionalString(Row, 6), Column, Row.IsDBNull(12) ? null : Row.GetBoolean(12));
+                Row.GetBoolean(5), OptionalString(Row, 6), Column, Row.IsDBNull(12) ? null : Row.GetBoolean(12), Row.GetBoolean(13));
         }, Token).ConfigureAwait(false);
 
         var IndexStorage = Partitions.ToLookup(Partition => Partition.IndexId);
@@ -163,7 +163,10 @@ public sealed partial class SqlServerCatalog
             return new ObjectIndex(Index.Name, Index.Type, Index.IsUnique, Index.IsPrimary, Columns,
                 Space.Length == 0 ? null : SumAvailable(Space.Select(Partition => Partition.Used)),
                 Space.Length == 0 ? null : SumAvailable(Space.Select(Partition => Partition.Reserved)),
-                IsDisabled: Index.IsDisabled, Filter: Index.Filter, AllowsPageLocks: Index.AllowsPageLocks);
+                IsDisabled: Index.IsDisabled, Filter: Index.Filter, AllowsPageLocks: Index.AllowsPageLocks)
+            {
+                IsUniqueConstraint = Index.IsUniqueConstraint
+            };
         }).ToArray();
     }
 
@@ -198,5 +201,5 @@ public sealed partial class SqlServerCatalog
     private sealed record SqlPartitionSpace(string Schema, string Name, int IndexId, int Number, string Compression,
         decimal? Rows, decimal? Used, decimal? Reserved);
     private sealed record SqlIndexPart(int Id, string Name, string Type, bool IsUnique, bool IsPrimary, bool IsDisabled,
-        string? Filter, ObjectIndexColumn? Column, bool? AllowsPageLocks);
+        string? Filter, ObjectIndexColumn? Column, bool? AllowsPageLocks, bool IsUniqueConstraint);
 }

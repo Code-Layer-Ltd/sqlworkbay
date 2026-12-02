@@ -39,7 +39,7 @@ internal static class SqlServerProvider
             SqlServerLanguage.MayChangeSchema, SqlServerLanguage.FindCurrentStatement,
             SqlQueryFormatter.Create(SqlServerEditorLanguage.Tokenize, new(Top: true, CanFormat: CanFormat))),
         "SELECT @@VERSION AS sql_server_version, DB_NAME() AS current_database;",
-        DatabaseFeatures.Views | DatabaseFeatures.Routines | DatabaseFeatures.TableDetails |
+        DatabaseFeatures.Views | DatabaseFeatures.Routines | DatabaseFeatures.TableDetails | DatabaseFeatures.SchemaScripting |
         DatabaseFeatures.ObjectChanges | DatabaseFeatures.TableDesigner | DatabaseFeatures.Properties |
         DatabaseFeatures.ProcessList | DatabaseFeatures.Profiler | DatabaseFeatures.Security |
         DatabaseFeatures.Diagnostics | DatabaseFeatures.ExecutionPlans | DatabaseFeatures.ResultEditing |

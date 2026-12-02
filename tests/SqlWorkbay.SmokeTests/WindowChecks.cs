@@ -37,6 +37,7 @@ internal static partial class WindowChecks
                 await CheckStartupConnectionsAsync(TemporaryDirectory.FullName);
                 await CheckCrashLogAsync(TemporaryDirectory.FullName);
                 await CheckExplorerDdlPreviewAsync();
+                CheckSchemaExportSelection();
                 await CheckAutoRefreshControlAsync();
                 await CheckQueryDocumentsAsync(TemporaryDirectory.FullName);
                 await CheckWorkspaceCustomizationAsync(TemporaryDirectory.FullName);
@@ -433,19 +434,21 @@ internal static partial class WindowChecks
     private static async Task CheckOutputAndTabMenuAsync(MainWindow Window, QueryPane First)
     {
         var Results = Find<ToggleButton>(Window, "ToggleResultsButton");
+        var MenuResults = Find<MenuItem>(Window, "ToggleResultsMenuItem");
         const string ShowResults = "Show Results Pane (Ctrl+R)";
         const string HideResults = "Hide Results Pane (Ctrl+R)";
-        Program.Check(!First.IsOutputVisible && Results.IsChecked == false && Equals(Results.ToolTip, ShowResults),
+        Program.Check(!First.IsOutputVisible && Results.IsChecked == false && MenuResults.IsCheckable && !MenuResults.IsChecked &&
+            Equals(Results.ToolTip, ShowResults),
             "A new workspace must open with the results pane hidden and offer to show it.");
         MainWindow.ToggleResultsCommand.Execute(null, Window);
-        Program.Check(Results.IsChecked == true && Equals(Results.Background, Window.FindResource("SelectionSurface")) &&
+        Program.Check(Results.IsChecked == true && MenuResults.IsChecked && Equals(Results.Background, Window.FindResource("SelectionSurface")) &&
             Equals(Results.ToolTip, HideResults), "The button must highlight and offer to hide a visible results pane.");
         await CheckResultsScrollingAsync(Window, First);
         Window.UpdateLayout();
         double EditorHeight = First.Editor.ActualHeight;
         MainWindow.ToggleResultsCommand.Execute(null, Window);
         Window.UpdateLayout();
-        Program.Check(!First.IsOutputVisible && First.Editor.ActualHeight > EditorHeight && Results.IsChecked == false &&
+        Program.Check(!First.IsOutputVisible && First.Editor.ActualHeight > EditorHeight && Results.IsChecked == false && !MenuResults.IsChecked &&
             Equals(Results.ToolTip, ShowResults),
             "Hiding the results pane must return its space to the SQL editor.");
         var Tabs = Find<TabControl>(Window, "QueryTabs");
@@ -480,13 +483,13 @@ internal static partial class WindowChecks
         Tabs.SelectedItem = Left;
         Program.Check(!First.IsOutputVisible, "Switching tabs must restore the hidden results pane.");
         First.RevealOutput();
-        Program.Check(First.IsOutputVisible && Results.IsChecked == true && Equals(Results.ToolTip, HideResults),
+        Program.Check(First.IsOutputVisible && Results.IsChecked == true && MenuResults.IsChecked && Equals(Results.ToolTip, HideResults),
             "Automatically revealing results must update the checked state and tooltip.");
         Tabs.SelectedItem = Anchor;
-        Program.Check(Results.IsChecked == false && Equals(Results.ToolTip, ShowResults),
+        Program.Check(Results.IsChecked == false && !MenuResults.IsChecked && Equals(Results.ToolTip, ShowResults),
             "The button must follow the selected query’s results pane.");
         Tabs.SelectedItem = Left;
-        Program.Check(Results.IsChecked == true && Equals(Results.ToolTip, HideResults),
+        Program.Check(Results.IsChecked == true && MenuResults.IsChecked && Equals(Results.ToolTip, HideResults),
             "Returning to a query must restore the button’s checked state and tooltip.");
         await ClickQueryTabActionAsync(Window, Anchor, 0);
         await WaitUntilAsync(() => Tabs.Items.Count == 1, "Close Tab did not remove the context tab.");

@@ -5,6 +5,20 @@ namespace SqlWorkbay.MySql;
 
 internal partial class MySqlDatabaseConnection
 {
+    internal override Task<IReadOnlyList<DatabaseObject>> ListScriptObjectsAsync(string Database, string? Schema, CancellationToken Token) =>
+        Catalog.ListScriptObjectsAsync(Database, Token);
+
+    internal override Task<string> ScriptCreateAsync(DatabaseObject Item, CancellationToken Token) => Catalog.ScriptCreateAsync(Item, Token);
+
+    internal override async Task<string> ScriptIndexCreateAsync(DatabaseObject Table, CatalogMember Index, CancellationToken Token)
+    {
+        var Design = await Catalog.ReadTableDesignAsync(Table, Token).ConfigureAwait(false);
+        return Design.ScriptIndexCreate(Index.Name);
+    }
+
+    internal override Task<string> ExportSchemaAsync(IReadOnlyList<DatabaseObject> Objects, CancellationToken Token) =>
+        Catalog.ExportSchemaAsync(Objects, Token);
+
     internal override Task<IReadOnlyList<DatabaseObject>> ListRoutinesAsync(string Database, string Schema, DatabaseObjectKind Kind, CancellationToken Token) =>
         Catalog.ListRoutinesAsync(Schema, Kind, Token);
 

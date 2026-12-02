@@ -32,7 +32,8 @@ internal enum DatabaseFeatures
     DatabaseFiles = 1 << 23,
     ReservedStorage = 1 << 24,
     IndexColumnStatistics = 1 << 25,
-    FullTextIndexProperties = 1 << 26
+    FullTextIndexProperties = 1 << 26,
+    SchemaScripting = 1 << 27
 }
 
 public enum DatabaseIcon { None, Cylinder, Stack, File, Connection }

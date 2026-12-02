@@ -35,7 +35,9 @@ internal static partial class WindowChecks
             Window.UpdateLayout();
             var Row = (DataGridRow)Grid.ItemContainerGenerator.ContainerFromItem(Size);
             var RowMenu = Row.ContextMenu;
-            var RowStatistics = RowMenu.Items.OfType<MenuItem>().Single(Entry => Equals(Entry.Header, StatisticsHeader));
+            Program.Check(ReferenceEquals(RowMenu, GetNodeRow(Window, Table).ContextMenu),
+                "The Properties table row must use the Object Explorer table menu.");
+            var RowStatistics = RowMenu.Items.OfType<MenuItem>().Single(Entry => Equals(Entry.Tag, "TableStatistics"));
             await ClickContextActionAsync(Window, Row, RowMenu, RowMenu.Items.IndexOf(RowStatistics));
             var TablePane = await WaitForPropertiesAsync();
             Program.Check(TablePane.Target.Object == TableObject && TablePane.CountRowsButton.IsVisible &&
@@ -104,8 +106,27 @@ internal static partial class WindowChecks
             Program.Check(Index.SizeBytes > 0 && !Index.IsUnique && Index.Columns is
                 [{ Name: "extra_column", KeyPosition: 1, Order: "Descending" }, { Name: "id", KeyPosition: 2 }],
                 "Index metadata must retain key order, sort direction, uniqueness, and its own allocation.");
-            TablePane.IndexesGrid.SelectedItem = Index;
-            Click(TablePane.InspectIndexButton);
+            TablePane.IndexesGrid.ScrollIntoView(Index);
+            Window.UpdateLayout();
+            var IndexRow = (DataGridRow)TablePane.IndexesGrid.ItemContainerGenerator.ContainerFromItem(Index);
+            var IndexMenu = IndexRow.ContextMenu;
+            var ScriptIndex = IndexMenu.Items.OfType<MenuItem>().Single(Entry => Equals(Entry.Tag, "ScriptCreate"));
+            await ClickContextActionAsync(Window, IndexRow, IndexMenu, IndexMenu.Items.IndexOf(ScriptIndex));
+            await WaitUntilAsync(() => Tabs.SelectedItem is TabItem { Content: QueryPane }, "Script as CREATE did not open a query.");
+            var ScriptTab = (TabItem)Tabs.SelectedItem;
+            Opened.Add(ScriptTab);
+            var Draft = (QueryPane)ScriptTab.Content;
+            Program.Check(Draft.Server == Catalog && Draft.Database == TableObject.DatabaseName &&
+                Draft.Editor.Text.Contains(Catalog.Quote(IndexName), StringComparison.Ordinal) &&
+                Draft.Editor.Text.Contains(Catalog.Quote("extra_column") + " DESC", StringComparison.Ordinal),
+                "The index draft must target the clicked row and retain descending index keys.");
+
+            Tabs.SelectedItem = TableTab;
+            TablePane.IndexesGrid.ScrollIntoView(Index);
+            Window.UpdateLayout();
+            IndexRow = (DataGridRow)TablePane.IndexesGrid.ItemContainerGenerator.ContainerFromItem(Index);
+            var RowProperties = IndexMenu.Items.OfType<MenuItem>().Single(Entry => Equals(Entry.Tag, "Properties"));
+            await ClickContextActionAsync(Window, IndexRow, IndexMenu, IndexMenu.Items.IndexOf(RowProperties));
             var IndexPane = await WaitForPropertiesAsync();
             Program.Check(IndexPane.Target.Index == IndexName && IndexPane.IndexColumnsGrid.Items.Count == 2 &&
                 IndexPane.CountRowsButton.Visibility == Visibility.Collapsed && IndexPane.MaintenanceTab.Visibility == Visibility.Collapsed,
@@ -117,6 +138,8 @@ internal static partial class WindowChecks
             var IndexFolder = (ExplorerNode)Indexes.DataContext;
             await WaitUntilAsync(() => !IndexFolder.NeedsLoad, "The Indexes folder did not load.");
             var IndexItem = GetChildContainer(Window, Indexes, IndexFolder.Children.IndexOf(IndexFolder.Children.Single(Node => Node.Member?.Name == IndexName)));
+            Program.Check(ReferenceEquals(IndexMenu, GetNodeRow(Window, IndexItem).ContextMenu),
+                "The Properties index row must use the Object Explorer index menu.");
             await ClickPropertiesAsync(IndexItem);
             Program.Check(ReferenceEquals(Tabs.SelectedItem, Opened[^1]), "An index's Explorer menu must open the same properties tab as its table.");
 

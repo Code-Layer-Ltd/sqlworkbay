@@ -231,6 +231,7 @@ internal static partial class Program
                 "A grouped grid update must preserve numeric precision and read back AFTER trigger results.");
             await ExpectAsync<InvalidOperationException>(() => Session.ApplyResultUpdatesAsync(Edits, _ => { }, Token, (_, _) => { }));
             await CheckSqlServerRoutinesAsync(Catalog, Session, Database, Table, Token);
+            await CheckSqlServerScriptingAsync(Options, Session, Database, Token);
             if (Environment.GetEnvironmentVariable("SQLWORKBAY_SQLSERVER_TEST_SECURITY") == "1")
             {
                 await CheckSqlServerSecurityAsync(Catalog, Session, Database, Table, Token);
@@ -346,7 +347,7 @@ internal static partial class WindowChecks
                 Window.Show();
                 await OpenConnectDialogAsync(Window, Dialog =>
                 {
-                    Dialog.EngineInput.SelectedIndex = 1;
+                    Dialog.EngineInput.SelectedItem = DatabaseProviders.Get(DatabaseEngine.SqlServer);
                     Dialog.AuthenticationInput.SelectedIndex = Options.IntegratedSecurity ? 1 : 0;
                     Dialog.HostInput.Text = Options.Host;
                     Dialog.PortInput.Text = Options.Port?.ToString(CultureInfo.InvariantCulture) ?? "";

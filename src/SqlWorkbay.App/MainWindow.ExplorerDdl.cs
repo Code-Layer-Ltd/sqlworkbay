@@ -9,7 +9,7 @@ public partial class MainWindow
     private static string? BuildRenameSql(ExplorerNode Node, string Name) =>
         Node.Server?.Supports(DatabaseFeatures.ObjectChanges) == true && Node.Item is { } Item &&
             Node is { Kind: ExplorerNodeKind.Table or ExplorerNodeKind.View or ExplorerNodeKind.TableMember } &&
-            (Item.Kind != DatabaseObjectKind.View || Node.Member is null)
+            (Item.Kind != DatabaseObjectKind.View || Node.Member is null || Node.IsIndex)
             ? Node.Server.Connection.RenameObjectSql(Item, Node.Member, Name) : null;
 
     private static string? BuildDropSql(ExplorerNode Node) =>
@@ -17,17 +17,12 @@ public partial class MainWindow
         {
             { Kind: ExplorerNodeKind.Database } => Node.Server.Connection.DropDatabaseSql(Node.Name),
             { Kind: ExplorerNodeKind.Table or ExplorerNodeKind.View or ExplorerNodeKind.TableMember, Item: { } Item }
-                when Item.Kind != DatabaseObjectKind.View || Node.Member is null => Node.Server.Connection.DropObjectSql(Item, Node.Member),
+                when Item.Kind != DatabaseObjectKind.View || Node.Member is null || Node.IsIndex => Node.Server.Connection.DropObjectSql(Item, Node.Member),
             _ => null
         } : null;
 
-    private void UpdateExplorerDdlMenu(object Sender, RoutedEventArgs E)
+    private void UpdateExplorerDdlMenu(ContextMenu Menu, ExplorerNode Node)
     {
-        if (Sender is not ContextMenu { PlacementTarget: FrameworkElement { DataContext: ExplorerNode Node } } Menu)
-        {
-            return;
-        }
-
         foreach (var Item in Menu.Items.OfType<MenuItem>())
         {
             bool? Supported = Item.Tag switch
@@ -39,16 +34,16 @@ public partial class MainWindow
             if (Supported is { } Enabled)
             {
                 Item.Visibility = Enabled ? Visibility.Visible : Visibility.Collapsed;
-                Item.IsEnabled = Enabled && WorkspaceIdle && Node.Server is not null;
+                Item.IsEnabled &= Enabled;
             }
         }
     }
 
     private async void RenameExplorerObjectAsync(object Sender, RoutedEventArgs E) =>
-        await PreviewExplorerChangeAsync(GetContextNode(Sender), Rename: true);
+        await PreviewExplorerChangeAsync(Sender, Rename: true);
 
     private async void DropExplorerObjectAsync(object Sender, RoutedEventArgs E) =>
-        await PreviewExplorerChangeAsync(GetContextNode(Sender), Rename: false);
+        await PreviewExplorerChangeAsync(Sender, Rename: false);
 
     private async void CreateExplorerDatabaseAsync(object Sender, RoutedEventArgs E)
     {
@@ -79,13 +74,14 @@ public partial class MainWindow
         });
     }
 
-    private async Task PreviewExplorerChangeAsync(ExplorerNode? Node, bool Rename)
+    private async Task PreviewExplorerChangeAsync(object Sender, bool Rename)
     {
-        if (Node is null || !WorkspaceIdle || Node.Server is not { } Catalog)
+        if (!WorkspaceIdle || GetContextNode(Sender) is not { Server: { } Catalog } Node)
         {
             return;
         }
 
+        var Properties = FindAncestor<ObjectPropertiesPane>(GetContextMenu(Sender)?.PlacementTarget);
         string Name = Node.Member?.Name ?? Node.Name;
         string? Example = Rename ? BuildRenameSql(Node, Name) : BuildDropSql(Node);
         if (Example is null)
@@ -122,9 +118,17 @@ public partial class MainWindow
                     ClearDroppedDatabaseContext(Catalog, Node.Name);
                     ShowDatabases(Catalog, await Catalog.ListDatabasesAsync(Token));
                 }
+                else if (Node is { Member: not null, Parent: { NeedsLoad: false } Folder })
+                {
+                    await LoadExplorerNodeAsync(Catalog, Folder, Token, Refresh: true);
+                }
                 else if (Node.Item is { } Changed && Catalog.DatabaseNodes.TryGetValue(Changed.DatabaseName, out var Database))
                 {
                     await LoadDatabaseObjectsAsync(Catalog, Database, Token);
+                }
+                if (Properties is not null)
+                {
+                    await Properties.RefreshAsync();
                 }
             }
             catch (Exception)

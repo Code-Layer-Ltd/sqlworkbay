@@ -46,7 +46,8 @@ internal static class MySqlProvider
         DatabaseFeatures.ObjectChanges | DatabaseFeatures.TableDesigner | DatabaseFeatures.Properties |
         DatabaseFeatures.ProcessList | DatabaseFeatures.Profiler | DatabaseFeatures.Security |
         DatabaseFeatures.Diagnostics | DatabaseFeatures.ExecutionPlans | DatabaseFeatures.ResultEditing |
-        DatabaseFeatures.EndUnknownTransaction | DatabaseFeatures.ObservedDeadlocks | DatabaseFeatures.IndexColumnStatistics,
+        DatabaseFeatures.EndUnknownTransaction | DatabaseFeatures.ObservedDeadlocks | DatabaseFeatures.IndexColumnStatistics |
+        DatabaseFeatures.SchemaScripting,
         Request => new MySqlDatabaseConnection(Request), Icon: DatabaseIcon.Cylinder, DefaultAdministrationDatabase: "",
         Security: Security,
         TableDesigner: new(64, "MySQL type", "Size accepts length, precision and scale, or ENUM and SET values.",

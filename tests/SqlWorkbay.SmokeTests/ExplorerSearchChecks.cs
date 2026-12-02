@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -15,9 +16,7 @@ internal static partial class WindowChecks
     {
         var Tree = Find<TreeView>(Window, "ObjectTree");
         var Input = Find<TextBox>(Window, "ExplorerSearchInput");
-        var Results = Find<ListBox>(Window, "ExplorerSearchResults");
         var Status = Find<TextBlock>(Window, "ExplorerSearchStatus");
-        var Scope = Find<TextBlock>(Window, "ExplorerSearchScopeLabel");
         var Clear = Find<Button>(Window, "ClearExplorerSearchButton");
         var Tabs = Find<TabControl>(Window, "QueryTabs");
         var OriginalTab = Tabs.SelectedItem;
@@ -43,42 +42,81 @@ internal static partial class WindowChecks
 
         var OriginalTree = Tree.ItemsSource;
         await FindMatchesAsync("hEr-SeArCh", 1);
+        Program.Check(Tree.Items.Count == 1 && ((ExplorerNode)Tree.Items[0]).Server == ActiveQuery.Server,
+            "A database filter must hide unrelated connections.");
         await FindMatchesAsync("dEr \"iT", 2);
+        var TableFolder = GetFolder(0);
+        Program.Check(TableFolder.Items.Count == 1 && TableFolder.Items[0] is ExplorerNode { Kind: ExplorerNodeKind.Table } &&
+            GetNodeRow(Window, TableFolder).ContextMenu is not null,
+            "A table match must keep its normal Explorer path and hide unrelated objects.");
+        var TableMatch = GetChildContainer(Window, TableFolder, 0);
+        string TableName = ((ExplorerNode)TableMatch.DataContext).Name;
+        int MatchedStart = TableName.IndexOf("dEr \"iT", StringComparison.OrdinalIgnoreCase);
+        Program.Check(HighlightedText(TableMatch).SequenceEqual([TableName.Substring(MatchedStart, "dEr \"iT".Length)]) &&
+            HighlightedText(TableFolder).Length == 0,
+            "The table must highlight exactly the matching characters in their original case.");
+        Input.Text = $"{OriginalNode.Name}.{TableName[..3]}";
+        await WaitUntilAsync(() => Status.Text.EndsWith(" matches", StringComparison.Ordinal) || Status.Text == "1 match",
+            "The qualified filter must finish.");
+        var QualifiedFolder = GetFolder(0);
+        Program.Check(HighlightedText(GetDatabase(0)).SequenceEqual([OriginalNode.Name]) &&
+            HighlightedText(GetChildContainer(Window, QualifiedFolder, 0)).SequenceEqual([TableName[..3]]),
+            "A qualified filter must highlight each matching segment on its row.");
+        Click(Clear);
+        Program.Check(HighlightedText(GetDatabase(0)).Length == 0, "Clearing the filter must remove match highlighting.");
         await FindMatchesAsync("bEl LeNg", 2);
         await FindMatchesAsync("oKUp bY", 2);
-        Program.Check(Scope.Text == "All connected databases" && OriginalNode.NeedsLoad &&
+        Program.Check(Tree.IsVisible && Tree.Items.Count == 2 && !OriginalNode.IsExpanded &&
             ReferenceEquals(Tree.ItemsSource, OriginalTree),
-            "Find objects must search case-insensitive substrings across connections and leave the tree untouched.");
+            "The same tree must show both matching connections without changing the saved expansion.");
 
         Input.Text = "nonexistent-fake-object";
-        await WaitUntilAsync(() => Results.Items.Count == 0 && Status.Text == "No matching objects.",
+        await WaitUntilAsync(() => Tree.Items.Count == 0 && Status.Text == "No matching objects.",
             "Refining search should replace stale results and show the empty state.");
         await CheckExplorerSearchSelectionAsync(Window, Input);
         Click(Clear);
-        Program.Check(Tree.IsVisible && ReferenceEquals(Tree.SelectedItem, OriginalNode) && !Database.IsExpanded,
+        Program.Check(Tree.IsVisible && ReferenceEquals(Tree.SelectedItem, OriginalNode) && !OriginalNode.IsTreeExpanded,
             "Clearing search must restore the original tree selection and expansion.");
 
         await FindMatchesAsync("ecEnT", 2);
         ChooseMatch();
-        await WaitUntilAsync(() => Input.Text.Length == 0 && Tree.IsVisible &&
+        await WaitUntilAsync(() => Input.Text == "ecEnT" && Tree.IsVisible &&
             Tree.SelectedItem is ExplorerNode { Kind: ExplorerNodeKind.View, Name: "Recent orders" } Found &&
             Found.Server == OriginalServer && GetActiveQuery(Window) == ActiveQuery,
-            "Enter must reveal the real object in the tree without retargeting the active query.");
+            "Enter must focus the real match in the filtered tree without retargeting the active query.");
         await FindMatchesAsync("oKUp bY", 2);
-        Results.SelectedIndex = 1;
-        ChooseMatch();
-        await WaitUntilAsync(() => Input.Text.Length == 0 && Tree.SelectedItem is ExplorerNode
-        { Member.Name: "Lookup by label", Parent.TablePart: SqlWorkbay.Core.CatalogPart.Indexes } Index &&
-            Index.Server == ActiveQuery.Server, "Enter must reveal an index in a different connection.");
+        var Table = GetChildContainer(Window, GetFolder(1), 0);
+        var IndexFolder = GetChildContainer(Window, Table, 0);
+        var IndexRow = GetChildContainer(Window, IndexFolder, 0);
+        IndexRow.IsSelected = true;
+        Program.Check(GetNodeRow(Window, IndexRow).ContextMenu is not null && Tree.SelectedItem is ExplorerNode
+            { Member.Name: "Lookup by label", Parent.TablePart: SqlWorkbay.Core.CatalogPart.Indexes } Index &&
+            Index.Server == ActiveQuery.Server, "The filtered index must be selectable and retain its context menu in the other connection.");
 
         ActiveQuery.Editor.Text = "CREATE TABLE \"Added after search\" (\"New column name\" TEXT);";
         MainWindow.ExecuteQueryCommand.Execute(null, Window);
         await WaitUntilAsync(() => ActiveQuery.Operation is null, "Creating a table from the active query did not finish.");
         await FindMatchesAsync("w colu", 1);
         ChooseMatch();
-        await WaitUntilAsync(() => Input.Text.Length == 0 && Tree.SelectedItem is ExplorerNode
+        await WaitUntilAsync(() => Input.Text == "w colu" && Tree.SelectedItem is ExplorerNode
         { Member.Name: "New column name", Item.Name: "Added after search" },
             "Search must reveal columns on a new table even when its database tree was already loaded.");
+        ActiveQuery.Editor.Text = "ALTER TABLE \"Added after search\" ADD COLUMN \"New column two\" TEXT;";
+        MainWindow.ExecuteQueryCommand.Execute(null, Window);
+        await WaitUntilAsync(() => ActiveQuery.Operation is null && Status.Text == "2 matches",
+            "The active filter must include a new column after a schema change.");
+        var UpdatedTable = GetChildContainer(Window, GetFolder(0), 0);
+        var UpdatedColumns = GetChildContainer(Window, UpdatedTable, 0);
+        Program.Check(UpdatedColumns.Items.OfType<ExplorerNode>().Select(Node => Node.Member?.Name)
+            .SequenceEqual(["New column name", "New column two"]),
+            "Refreshing a filtered branch must retain its existing matches when a new one appears.");
+        var Escape = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(Tree)!, 0, Key.Escape)
+        {
+            RoutedEvent = UIElement.PreviewKeyDownEvent
+        };
+        Tree.RaiseEvent(Escape);
+        Program.Check(Escape.Handled && Input.Text.Length == 0 && ReferenceEquals(Tree.SelectedItem, OriginalNode),
+            "Escape in the tree must clear the filter and return to the original selection.");
         Tabs.SelectedItem = OriginalTab;
         Console.WriteLine("PASS Object Explorer global Contains search for databases, tables, views, columns, and indexes");
 
@@ -86,9 +124,22 @@ internal static partial class WindowChecks
         {
             Input.Text = Term;
             string Expected = Count == 1 ? "1 match" : $"{Count} matches";
-            await WaitUntilAsync(() => Results.Items.Count == Count && Status.Text == Expected,
+            await WaitUntilAsync(() => Status.Text == Expected,
                 $"Explorer did not find {Count} completed matches for '{Term}'. {Status.Text}");
         }
+
+        TreeViewItem GetFolder(int ConnectionIndex) => GetChildContainer(Window, GetDatabase(ConnectionIndex), 0);
+
+        TreeViewItem GetDatabase(int ConnectionIndex)
+        {
+            var Root = GetChildContainer(Window, Tree, ConnectionIndex);
+            var DatabaseFolder = GetChildContainer(Window, Root, 0);
+            return GetChildContainer(Window, DatabaseFolder, 0);
+        }
+
+        string[] HighlightedText(TreeViewItem Item) =>
+            FindChild<ExplorerObjectName>(GetNodeRow(Window, Item), _ => true)!.Inlines.OfType<Run>()
+                .Where(Text => Text.Background is not null).Select(Text => Text.Text).ToArray();
 
         void ChooseMatch()
         {

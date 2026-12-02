@@ -135,6 +135,66 @@ public sealed partial class MySqlTableDesign
         return new MySqlTableDesign(Table, BackslashEscapes, AnsiQuotes, Columns, Indexes, PrimaryKey);
     }
 
+    internal static (string Create, IReadOnlyList<string> ForeignKeys) SplitForeignKeys(DatabaseObject Table, string CreateSql, string SqlMode)
+    {
+        string[] Modes = SqlMode.Split(',');
+        var Clauses = new List<string>();
+        var ForeignKeys = new List<string>();
+        int Depth = 0;
+        int Start = -1;
+        int Open = -1;
+        foreach (var (Position, Symbol) in Punctuation(CreateSql, !Modes.Contains("NO_BACKSLASH_ESCAPES"), Modes.Contains("ANSI_QUOTES")))
+        {
+            if (Symbol == '(' && Depth++ == 0)
+            {
+                Open = Position;
+                Start = Position + 1;
+            }
+            if ((Symbol == ',' && Depth == 1) || (Symbol == ')' && --Depth == 0))
+            {
+                string Clause = CreateSql[Start..Position].Trim();
+                string Definition = Clause.StartsWith("CONSTRAINT ", StringComparison.OrdinalIgnoreCase) &&
+                    ReadIdentifier(Clause["CONSTRAINT ".Length..].TrimStart(), out _, out string Constraint) ? Constraint : Clause;
+                if (Definition.StartsWith("FOREIGN KEY ", StringComparison.OrdinalIgnoreCase))
+                {
+                    ForeignKeys.Add($"ALTER TABLE {MySqlStatements.QuoteIdentifier(Table.Name)} ADD {Clause};");
+                }
+                else
+                {
+                    Clauses.Add(Clause);
+                }
+                Start = Position + 1;
+                if (Symbol == ')')
+                {
+                    return ForeignKeys.Count == 0 ? (CreateSql, []) :
+                        (CreateSql[..(Open + 1)] + "\n    " + string.Join(",\n    ", Clauses) + "\n" + CreateSql[Position..], ForeignKeys);
+                }
+            }
+        }
+        throw new InvalidOperationException($"MySQL did not return a usable table definition for {Table.Name}.");
+    }
+
+    internal string ScriptIndexCreate(string Name)
+    {
+        string Target = MySqlStatements.QualifiedName(Table.Schema, Table.Name);
+        if (Name == "PRIMARY" && PrimaryKey is { } Key)
+        {
+            return $"ALTER TABLE {Target} ADD {Key};";
+        }
+
+        var Index = Indexes.FirstOrDefault(Index => Index.Name == Name);
+        int Columns = Index?.Definition.IndexOf('(') ?? -1;
+        if (Index is null || Columns < 0)
+        {
+            throw new InvalidOperationException($"The definition of index {Name} is unavailable.");
+        }
+
+        string Kind = Index.Kind == "INDEX" ? "INDEX" : Index.Kind + " INDEX";
+        string Method = Index.Definition[..Columns].Trim();
+        return $"CREATE {Kind} {MySqlStatements.QuoteIdentifier(Index.Name)}" +
+            (Method.Length == 0 ? "" : $" {Method}") + $" ON {Target} {Index.Definition[Columns..]};";
+    }
+
     public string BuildAlter(
         IEnumerable<(MySqlColumnDefinition? Original, MySqlColumnDefinition? Current)> Columns,
         IEnumerable<(MySqlIndexDefinition? Original, MySqlIndexDefinition? Current)> Indexes)

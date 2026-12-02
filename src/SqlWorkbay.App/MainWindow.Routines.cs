@@ -8,6 +8,13 @@ public partial class MainWindow
 {
     private async void OpenSelectedExplorerItemAsync(object Sender, KeyEventArgs E)
     {
+        if (E.Key == Key.Escape && ExplorerSearchInput.Text.Length > 0)
+        {
+            ClearExplorerSearch(Sender, E);
+            E.Handled = true;
+            return;
+        }
+
         if (E.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None &&
             ObjectTree.SelectedItem is ExplorerNode Node)
         {

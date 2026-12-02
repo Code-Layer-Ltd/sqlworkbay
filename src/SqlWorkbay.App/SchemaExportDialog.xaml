@@ -1,0 +1,38 @@
+<Window x:Class="SqlWorkbay.App.SchemaExportDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Export Schema" Width="640" Height="520" MinWidth="420" MinHeight="330"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner" Style="{StaticResource WorkbayWindow}">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <TextBlock x:Name="SourceText" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <DockPanel Grid.Row="1" Margin="0,10,0,8">
+            <Button Content="Select _All" DockPanel.Dock="Right" Click="SelectAll" Style="{StaticResource WorkbayButton}" />
+            <Button Content="C_lear" DockPanel.Dock="Right" Margin="0,0,8,0" Click="ClearSelection" Style="{StaticResource WorkbayButton}" />
+            <TextBlock Text="Choose objects to include in the SQL file." VerticalAlignment="Center" TextWrapping="Wrap" />
+        </DockPanel>
+        <ListBox x:Name="ObjectList" Grid.Row="2" SelectionMode="Multiple" SelectionChanged="UpdateSelection"
+                 ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True"
+                 VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="Objects to export">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <CheckBox Content="{Binding Label}" Focusable="False"
+                              IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Mode=OneWay}"
+                              IsHitTestVisible="False" Margin="3,2" />
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <DockPanel Grid.Row="3" Margin="0,12,0,0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Content="Cancel" IsCancel="True" Style="{StaticResource WorkbayButton}" Margin="0,0,8,0" />
+                <Button x:Name="ExportButton" Content="_Save SQL File…" IsDefault="True" Click="Confirm" Style="{StaticResource PrimaryButton}" />
+            </StackPanel>
+            <TextBlock x:Name="SelectionText" VerticalAlignment="Center" />
+        </DockPanel>
+    </Grid>
+</Window>

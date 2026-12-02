@@ -256,7 +256,7 @@ public sealed class SqlServerTableDesign : ITableDesign
             ? Column : throw new InvalidOperationException($"Enter one valid SQL Server definition for column {Name}.");
     }
 
-    private static string CreateIndex(string Table, DesignIndex Index)
+    internal static string CreateIndex(string Table, DesignIndex Index)
     {
         ValidateName(Index.Name);
         string Name = QuoteIdentifier(Index.Name);

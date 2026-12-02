@@ -87,6 +87,7 @@ internal static partial class Program
             Cancel.CancelAfter(TimeSpan.FromMilliseconds(300));
             await ExpectAsync<OperationCanceledException>(() => Session.ExecuteAsync("SELECT SLEEP(5);", _ => ValueTask.CompletedTask, Cancel.Token));
             await CheckScalarAsync(Session, "SELECT 42;", "42", Token);
+            await CheckMySqlStyleScriptingAsync(Adapter, Session, Database, Token);
             await WindowChecks.CheckMariaDbWindowAsync(Preferences with { Database = Database }, Password);
         }
         finally

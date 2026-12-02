@@ -14,7 +14,6 @@ internal sealed record PropertiesTarget(string Database, DatabaseObject? Object 
 
 public partial class ObjectPropertiesPane : UserControl
 {
-    private readonly WorkbayServer Server;
     private RunningOperation? Operation;
     private bool Started;
     private bool Closed;
@@ -31,10 +30,6 @@ public partial class ObjectPropertiesPane : UserControl
         bool Database = TargetArgument.Object is null;
         bool View = TargetArgument.Object?.Kind == DatabaseObjectKind.View;
         TablesTab.Visibility = Show(Database);
-        if (Database)
-        {
-            AddTableStatisticsMenu();
-        }
         FilesTab.Visibility = Show(Database && TargetServer.Supports(DatabaseFeatures.DatabaseFiles));
         ColumnsTab.Visibility = DefinitionTab.Visibility = Show(View);
         IndexColumnsTab.Visibility = Show(TargetArgument.Index is not null);
@@ -53,9 +48,9 @@ public partial class ObjectPropertiesPane : UserControl
     }
 
     internal PropertiesTarget Target { get; }
+    internal WorkbayServer Server { get; }
     internal event Action<PropertiesTarget>? InspectRequested;
-    internal event Action<DatabaseObject>? TableStatisticsRequested;
-    private bool Ready => !Closed && Operation is null;
+    internal bool Ready => !Closed && Operation is null;
 
     private async void LoadPropertiesAsync(object Sender, RoutedEventArgs E)
     {
@@ -68,7 +63,7 @@ public partial class ObjectPropertiesPane : UserControl
 
     private async void RefreshPropertiesAsync(object Sender, RoutedEventArgs E) => await RefreshAsync();
 
-    private Task RefreshAsync() => ReadAsync("Reading properties…", async Token =>
+    internal Task RefreshAsync() => ReadAsync("Reading properties…", async Token =>
     {
         if (Target.Object is not { } Item)
         {

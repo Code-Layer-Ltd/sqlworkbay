@@ -19,7 +19,7 @@ internal static class MariaDbProvider
         },
         "SELECT VERSION() AS mariadb_version, DATABASE() AS current_database;",
         DatabaseFeatures.Views | DatabaseFeatures.TableDetails | DatabaseFeatures.ProcessList |
-        DatabaseFeatures.ExecutionPlans | DatabaseFeatures.EndUnknownTransaction,
+        DatabaseFeatures.ExecutionPlans | DatabaseFeatures.EndUnknownTransaction | DatabaseFeatures.SchemaScripting,
         Request => new MariaDbDatabaseConnection(Request), Icon: DatabaseIcon.Cylinder,
         PreviewLimitHelp: "MariaDB applies the limit to SELECT queries without an explicit limit.",
         ClassifyError: Error => MySqlProvider.ClassifyError(Error, "MariaDB"));

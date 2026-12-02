@@ -90,23 +90,4 @@ public partial class ObjectPropertiesPane
             await RefreshAsync();
         }
     }
-
-    private void AddTableStatisticsMenu()
-    {
-        var Statistics = new MenuItem { Header = TableStatisticsMenuHeader(Server.Provider) };
-        Statistics.Click += OpenTableStatisticsFromRow;
-        var Menu = new ContextMenu { Items = { Statistics } };
-        Menu.Opened += (_, _) => Statistics.IsEnabled = Ready;
-        var RowStyle = new Style(typeof(DataGridRow), TablesGrid.RowStyle);
-        RowStyle.Setters.Add(new Setter(ContextMenuService.ContextMenuProperty, Menu));
-        TablesGrid.RowStyle = RowStyle;
-    }
-
-    private void OpenTableStatisticsFromRow(object Sender, RoutedEventArgs E)
-    {
-        if (Ready && Sender is MenuItem { Parent: ContextMenu { PlacementTarget: DataGridRow { Item: TableSpace Table } } })
-        {
-            TableStatisticsRequested?.Invoke(Table.Object);
-        }
-    }
 }

@@ -6,6 +6,11 @@ internal sealed record ActualPlanResult(QuerySummary? Summary, ExecutionPlan? Pl
 
 internal abstract partial class DatabaseConnection
 {
+    internal virtual Task<IReadOnlyList<DatabaseObject>> ListScriptObjectsAsync(string Database, string? Schema, CancellationToken Token) => throw new NotSupportedException();
+    internal virtual Task<string> ScriptCreateAsync(DatabaseObject Item, CancellationToken Token) => throw new NotSupportedException();
+    internal virtual Task<string> ScriptIndexCreateAsync(DatabaseObject Table, CatalogMember Index, CancellationToken Token) => throw new NotSupportedException();
+    internal virtual Task<string> ExportSchemaAsync(IReadOnlyList<DatabaseObject> Objects, CancellationToken Token) => throw new NotSupportedException();
+
     internal virtual Task<IReadOnlyList<DatabaseObject>> ListRoutinesAsync(string Database, string Schema, DatabaseObjectKind Kind, CancellationToken Token) => throw new NotSupportedException();
     internal virtual Task<RoutineDefinition> ReadRoutineDefinitionAsync(DatabaseObject Item, bool ScriptChanges, CancellationToken Token) => throw new NotSupportedException();
     internal virtual Task<RoutineDependencies> ReadRoutineDependenciesAsync(DatabaseObject Item, CancellationToken Token) => throw new NotSupportedException();

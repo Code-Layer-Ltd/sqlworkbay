@@ -29,9 +29,12 @@ internal enum ExplorerNodeKind
 internal sealed class ExplorerNode(string NameArgument, ExplorerNodeKind KindArgument, DatabaseObject? ItemArgument = null) : INotifyPropertyChanged
 {
     private bool ActiveState;
+    private bool Expanded;
+    private bool? SearchExpansion;
     private int LoadVersion;
 
     public string Name { get; private set; } = NameArgument;
+    public IReadOnlyList<SqlTextSpan> SearchHighlights { get; private set; } = [];
     public ExplorerNodeKind Kind { get; } = KindArgument;
     public DatabaseObject? Item { get; private set; } = ItemArgument;
     internal WorkbayServer? Server { get; init; }
@@ -42,8 +45,39 @@ internal sealed class ExplorerNode(string NameArgument, ExplorerNodeKind KindArg
     internal DatabaseObjectKind? RoutineKind { get; private init; }
     public CatalogMember? Member { get; private set; }
     internal ExplorerNode? Parent { get; private init; }
+    internal bool IsIndex => Kind == ExplorerNodeKind.TableMember && Parent?.TablePart == CatalogPart.Indexes;
     public ObservableCollection<ExplorerNode> Children { get; } = [];
-    public bool IsExpanded { get; set; }
+    public bool IsExpanded
+    {
+        get => Expanded;
+        set
+        {
+            if (Expanded != value)
+            {
+                Expanded = value;
+                if (SearchExpansion is null)
+                {
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsTreeExpanded)));
+                }
+            }
+        }
+    }
+
+    public bool IsTreeExpanded
+    {
+        get => SearchExpansion ?? IsExpanded;
+        set
+        {
+            if (SearchExpansion is null)
+            {
+                IsExpanded = value;
+            }
+            else
+            {
+                SetSearchExpansion(value);
+            }
+        }
+    }
     public bool NeedsLoad { get; private set; }
     public bool IsLoading { get; private set; }
     public string? Hint { get; private init; }
@@ -61,6 +95,25 @@ internal sealed class ExplorerNode(string NameArgument, ExplorerNodeKind KindArg
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    internal void SetSearchHighlights(IReadOnlyList<SqlTextSpan> Highlights)
+    {
+        if (!SearchHighlights.SequenceEqual(Highlights))
+        {
+            SearchHighlights = Highlights;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SearchHighlights)));
+        }
+    }
+
+    internal void SetSearchExpansion(bool? Value)
+    {
+        bool WasExpanded = IsTreeExpanded;
+        SearchExpansion = Value;
+        if (IsTreeExpanded != WasExpanded)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsTreeExpanded)));
+        }
+    }
 
     internal int BeginLoad(bool ShowPlaceholder)
     {
@@ -273,15 +326,10 @@ internal sealed class ExplorerNode(string NameArgument, ExplorerNodeKind KindArg
 
     internal void SetRoutines(IReadOnlyList<DatabaseObject> Routines)
     {
-        Children.Clear();
-        foreach (var Routine in Routines)
-        {
-            Children.Add(new ExplorerNode(Routine.Name, ExplorerNodeKind.Routine, Routine) { Server = Server });
-        }
-        if (Routines.Count == 0)
-        {
-            Children.Add(new ExplorerNode("None visible", ExplorerNodeKind.Placeholder));
-        }
+        var Existing = Children.Where(Child => Child.Item is not null).ToDictionary(Child => Child.Item!);
+        UpdateChildren(Routines.Count == 0 ? [new ExplorerNode("None visible", ExplorerNodeKind.Placeholder)] :
+            Routines.Select(Routine => Existing.GetValueOrDefault(Routine) ??
+                new ExplorerNode(Routine.Name, ExplorerNodeKind.Routine, Routine) { Server = Server }).ToArray());
         NeedsLoad = false;
     }
 
@@ -304,22 +352,30 @@ internal sealed class ExplorerNode(string NameArgument, ExplorerNodeKind KindArg
         NeedsLoad = false;
     }
 
+    internal ExplorerNode IndexMenuNode(CatalogMember Index, ExplorerNode? Folder) => new(Index.DisplayName, ExplorerNodeKind.TableMember, Item)
+    {
+        Member = Index,
+        Server = Server,
+        Parent = Folder ?? new ExplorerNode("Indexes", ExplorerNodeKind.TableFolder, Item)
+        {
+            TablePart = CatalogPart.Indexes,
+            Server = Server,
+            Parent = this,
+            NeedsLoad = true
+        }
+    };
+
     public void SetTableMembers(IReadOnlyList<CatalogMember> Members)
     {
-        Children.Clear();
-        foreach (var MemberValue in Members)
+        var Existing = Children.Where(Child => Child.Member is not null).ToDictionary(Child => Child.Member!);
+        var Nodes = Members.Select(MemberValue => Existing.GetValueOrDefault(MemberValue) ??
+            new ExplorerNode(MemberValue.DisplayName, ExplorerNodeKind.TableMember, Item)
         {
-            Children.Add(new ExplorerNode(MemberValue.DisplayName, ExplorerNodeKind.TableMember, Item)
-            {
-                Member = MemberValue,
-                Server = Server,
-                Parent = this
-            });
-        }
-        if (Members.Count == 0)
-        {
-            Children.Add(new ExplorerNode("None", ExplorerNodeKind.Placeholder));
-        }
+            Member = MemberValue,
+            Server = Server,
+            Parent = this
+        }).ToArray();
+        UpdateChildren(Nodes.Length == 0 ? [new ExplorerNode("None", ExplorerNodeKind.Placeholder)] : Nodes);
         NeedsLoad = false;
     }
 }

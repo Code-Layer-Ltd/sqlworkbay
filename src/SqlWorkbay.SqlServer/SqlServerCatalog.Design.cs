@@ -146,15 +146,18 @@ public sealed partial class SqlServerCatalog
         return (Indexes, Unsupported);
     }
 
-    private static string Options(IndexColumn Index)
+    private static string Options(IndexColumn Index) =>
+        IndexOptions(Index.Fill, Index.Pad, Index.IgnoreDuplicate, Index.RowLocks, Index.PageLocks, Index.Sequential);
+
+    private static string IndexOptions(byte Fill, bool Pad, bool IgnoreDuplicate, bool RowLocks, bool PageLocks, bool Sequential)
     {
         var Options = new List<string>();
-        if (Index.Fill > 0) Options.Add($"FILLFACTOR = {Index.Fill}");
-        if (Index.Pad) Options.Add("PAD_INDEX = ON");
-        if (Index.IgnoreDuplicate) Options.Add("IGNORE_DUP_KEY = ON");
-        if (!Index.RowLocks) Options.Add("ALLOW_ROW_LOCKS = OFF");
-        if (!Index.PageLocks) Options.Add("ALLOW_PAGE_LOCKS = OFF");
-        if (Index.Sequential) Options.Add("OPTIMIZE_FOR_SEQUENTIAL_KEY = ON");
+        if (Fill > 0) Options.Add($"FILLFACTOR = {Fill}");
+        if (Pad) Options.Add("PAD_INDEX = ON");
+        if (IgnoreDuplicate) Options.Add("IGNORE_DUP_KEY = ON");
+        if (!RowLocks) Options.Add("ALLOW_ROW_LOCKS = OFF");
+        if (!PageLocks) Options.Add("ALLOW_PAGE_LOCKS = OFF");
+        if (Sequential) Options.Add("OPTIMIZE_FOR_SEQUENTIAL_KEY = ON");
         return Options.Count == 0 ? "" : $" WITH ({string.Join(", ", Options)})";
     }
 

@@ -42,6 +42,7 @@ public sealed record ObjectIndex(
     string? Filter = null, DateTime? StatisticsUpdated = null, bool? AllowsPageLocks = null)
 {
     public bool IsFullText => Type == "FULLTEXT";
+    public bool IsUniqueConstraint { get; init; }
 }
 
 public sealed record ObjectIndexColumn(

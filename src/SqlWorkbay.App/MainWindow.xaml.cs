@@ -601,6 +601,7 @@ public partial class MainWindow : Window
         bool? OutputVisible = ActiveQuery?.IsOutputVisible;
         ToggleResultsButton.IsEnabled = !IsClosing && OutputVisible is not null;
         ToggleResultsButton.IsChecked = OutputVisible == true;
+        ToggleResultsMenuItem.IsChecked = OutputVisible == true;
         ToggleResultsButton.ToolTip = OutputVisible switch
         {
             true => "Hide Results Pane (Ctrl+R)",
@@ -1008,9 +1009,9 @@ public partial class MainWindow : Window
 
     private void OnExplorerMenuOpened(object Sender, RoutedEventArgs E)
     {
-        if (Sender is ContextMenu { PlacementTarget: FrameworkElement { DataContext: ExplorerNode Node } } Menu)
+        if (Sender is ContextMenu Menu && GetContextNode(Menu) is { } Node)
         {
-            bool Enabled = WorkspaceIdle && Node.Server is not null;
+            bool Enabled = WorkspaceIdle && Node.Server is not null && FindAncestor<ObjectPropertiesPane>(Menu.PlacementTarget)?.Ready != false;
             foreach (var Item in Menu.Items.OfType<MenuItem>())
             {
                 DatabaseFeatures Feature = Item.Tag switch
@@ -1022,6 +1023,7 @@ public partial class MainWindow : Window
                     "Security" => DatabaseFeatures.Security,
                     "DatabaseSecurity" => DatabaseFeatures.DatabaseSecurity,
                     "Diagnostics" => DatabaseFeatures.Diagnostics,
+                    "ScriptCreate" or "SchemaExport" => DatabaseFeatures.SchemaScripting,
                     _ => DatabaseFeatures.None
                 };
                 if (Feature != DatabaseFeatures.None)
@@ -1032,6 +1034,14 @@ public partial class MainWindow : Window
                 {
                     Item.Visibility = Node.Server?.Supports(DatabaseFeatures.Properties) == true && ExplorerPropertiesTarget(Node) is not null
                         ? Visibility.Visible : Visibility.Collapsed;
+                }
+                if (Equals(Item.Tag, "SchemaExport") && Node.Kind is not (ExplorerNodeKind.Database or ExplorerNodeKind.Schema))
+                {
+                    Item.Visibility = Visibility.Collapsed;
+                }
+                if (Equals(Item.Tag, "ScriptCreate") && Node is { Kind: ExplorerNodeKind.TableMember, IsIndex: false })
+                {
+                    Item.Visibility = Visibility.Collapsed;
                 }
                 if (Equals(Item.Tag, "TablePreview"))
                 {
@@ -1052,7 +1062,7 @@ public partial class MainWindow : Window
                     _ => true
                 });
             }
-            UpdateExplorerDdlMenu(Sender, E);
+            UpdateExplorerDdlMenu(Menu, Node);
             foreach (var Separator in Menu.Items.OfType<System.Windows.Controls.Separator>())
             {
                 var Before = Menu.Items.Cast<object>().TakeWhile(Item => !ReferenceEquals(Item, Separator));
@@ -1149,9 +1159,15 @@ public partial class MainWindow : Window
     private void InsertSelect(object Sender, RoutedEventArgs E) =>
         InsertSelectFor(ObjectTree.SelectedItem as ExplorerNode);
 
-    private static ExplorerNode? GetContextNode(object Sender) =>
-        Sender is MenuItem { Parent: ContextMenu { PlacementTarget: FrameworkElement { DataContext: ExplorerNode Node } } }
-            ? Node : null;
+    private static ExplorerNode? GetContextNode(object Sender) => GetContextMenu(Sender)?.PlacementTarget switch
+    {
+        DataGridRow Row => GetPropertiesContextNode(Row),
+        FrameworkElement { DataContext: ExplorerNode Node } => Node,
+        _ => null
+    };
+
+    private static ContextMenu? GetContextMenu(object Sender) =>
+        Sender as ContextMenu ?? (Sender as MenuItem)?.Parent as ContextMenu;
 
     private void InsertSelectFor(ExplorerNode? Node)
     {
@@ -1774,7 +1790,7 @@ public partial class MainWindow : Window
         RefreshButton.IsEnabled = WorkspaceIdle && Servers.Count > 0;
         ObjectTree.IsEnabled = Servers.Count > 0 && !IsClosing;
         UpdateExplorerSearch();
-        InsertSelectButton.IsEnabled = !IsClosing && ExplorerSearchPanel.Visibility != Visibility.Visible && ActiveQuery is not null &&
+        InsertSelectButton.IsEnabled = !IsClosing && ActiveQuery is not null &&
             ObjectTree.SelectedItem is ExplorerNode { Kind: ExplorerNodeKind.Table or ExplorerNodeKind.View };
     }
 

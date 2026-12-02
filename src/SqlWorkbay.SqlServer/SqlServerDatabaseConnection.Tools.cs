@@ -6,6 +6,17 @@ namespace SqlWorkbay.SqlServer;
 
 internal sealed partial class SqlServerDatabaseConnection
 {
+    internal override Task<IReadOnlyList<DatabaseObject>> ListScriptObjectsAsync(string Database, string? Schema, CancellationToken Token) =>
+        Catalog.ListScriptObjectsAsync(Database, Schema, Token);
+
+    internal override Task<string> ScriptCreateAsync(DatabaseObject Item, CancellationToken Token) => Catalog.ScriptCreateAsync(Item, Token);
+
+    internal override Task<string> ScriptIndexCreateAsync(DatabaseObject Table, CatalogMember Index, CancellationToken Token) =>
+        Catalog.ScriptIndexCreateAsync(Table, Index, Token);
+
+    internal override Task<string> ExportSchemaAsync(IReadOnlyList<DatabaseObject> Objects, CancellationToken Token) =>
+        Catalog.ExportSchemaAsync(Objects, Token);
+
     internal override Task<IReadOnlyList<DatabaseObject>> ListRoutinesAsync(string Database, string Schema, DatabaseObjectKind Kind, CancellationToken Token) =>
         Catalog.ListRoutinesAsync(Database, Schema, Kind, Token);
 

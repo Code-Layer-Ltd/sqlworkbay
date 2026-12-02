@@ -40,6 +40,7 @@ internal static partial class Program
                 CheckSafeUpdates();
                 CheckEditorLanguage();
                 CheckEditorFormatting();
+                await CheckSchemaExportFormattingAsync();
                 CheckSqlServerLanguage();
                 CheckPostgreSqlConfirmation();
                 await CheckMariaDbProviderAsync();
@@ -426,6 +427,11 @@ internal static partial class Program
             if (Environment.GetEnvironmentVariable("SQLWORKBAY_TEST_ROUTINES") == "1")
             {
                 await CheckMySqlRoutinesAsync(Catalog, Options, Token);
+                var Preferences = new ConnectionPreferences(Options.Host, Options.Port, Options.User, Options.Database,
+                    Options.TlsMode == MySqlTlsMode.VerifyIdentity ? ConnectionTlsMode.VerifyIdentity : ConnectionTlsMode.RequireEncryption,
+                    Options.CaCertificateFile, DatabaseEngine.MySql);
+                var Connection = DatabaseProviders.Get(DatabaseEngine.MySql).CreateConnection(new(Preferences, Options.Password));
+                await CheckMySqlStyleScriptingAsync(Connection, Session, Options.Database, Token);
             }
             if (Environment.GetEnvironmentVariable("SQLWORKBAY_TEST_SECURITY") == "1")
             {

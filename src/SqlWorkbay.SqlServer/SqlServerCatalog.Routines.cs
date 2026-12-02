@@ -101,7 +101,10 @@ public sealed partial class SqlServerCatalog
         _ => throw new ArgumentOutOfRangeException(nameof(Kind))
     };
 
-    private static string? ScriptRoutineChange(DatabaseObject Routine, string Definition, bool AnsiNulls, bool QuotedIdentifier)
+    private static string? ScriptRoutineChange(DatabaseObject Routine, string Definition, bool AnsiNulls, bool QuotedIdentifier) =>
+        ScriptModule(Routine, Definition, AnsiNulls, QuotedIdentifier, Create: false);
+
+    private static string? ScriptModule(DatabaseObject Item, string Definition, bool AnsiNulls, bool QuotedIdentifier, bool Create)
     {
         var Parser = new TSql170Parser(QuotedIdentifier);
         var Parsed = Parser.Parse(new StringReader(Definition), out var Errors);
@@ -111,8 +114,9 @@ public sealed partial class SqlServerCatalog
         }
         var Name = Statement switch
         {
-            ProcedureStatementBody Procedure when Routine.Kind == DatabaseObjectKind.Procedure => Procedure.ProcedureReference.Name,
-            FunctionStatementBody Function when Routine.Kind == DatabaseObjectKind.Function => Function.Name,
+            ProcedureStatementBody Procedure when Item.Kind == DatabaseObjectKind.Procedure => Procedure.ProcedureReference.Name,
+            FunctionStatementBody Function when Item.Kind == DatabaseObjectKind.Function => Function.Name,
+            ViewStatementBody View when Item.Kind == DatabaseObjectKind.View => View.SchemaObjectName,
             _ => null
         };
         if (Name is null)
@@ -123,19 +127,19 @@ public sealed partial class SqlServerCatalog
         var Tokens = Statement.ScriptTokenStream;
         var Verb = Tokens[Statement.FirstTokenIndex];
         var Declaration = Tokens.Skip(Statement.FirstTokenIndex + 1).Take(Name.FirstTokenIndex - Statement.FirstTokenIndex - 1)
-            .FirstOrDefault(Token => Token.TokenType is TSqlTokenType.Procedure or TSqlTokenType.Proc or TSqlTokenType.Function);
+            .FirstOrDefault(Token => Token.TokenType is TSqlTokenType.Procedure or TSqlTokenType.Proc or TSqlTokenType.Function or TSqlTokenType.View);
         if (Declaration is null)
         {
             return null;
         }
-        string Target = SqlServerLanguage.QualifiedName(Routine with { Database = null });
-        return $"""
-            USE {SqlServerLanguage.QuoteIdentifier(Routine.DatabaseName)};
-            GO
+        string Target = SqlServerLanguage.QualifiedName(Item with { Database = null });
+        string Context = Create ? "" : $"USE {SqlServerLanguage.QuoteIdentifier(Item.DatabaseName)};\nGO\n";
+        string Action = Create ? "CREATE" : "ALTER";
+        return Context + $"""
             SET ANSI_NULLS {(AnsiNulls ? "ON" : "OFF")};
             SET QUOTED_IDENTIFIER {(QuotedIdentifier ? "ON" : "OFF")};
             GO
-            {Definition[..Verb.Offset]}ALTER {Definition[Declaration.Offset..Name.StartOffset]}{Target}{Definition[(Name.StartOffset + Name.FragmentLength)..]}
+            {Definition[..Verb.Offset]}{Action} {Definition[Declaration.Offset..Name.StartOffset]}{Target}{Definition[(Name.StartOffset + Name.FragmentLength)..]}
             """;
     }
 }
