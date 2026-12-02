@@ -134,7 +134,7 @@
                                     <Setter Property="ContentTemplate">
                                         <Setter.Value>
                                             <DataTemplate>
-                                                <TextBlock Text="{Binding}" />
+                                                <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" />
                                             </DataTemplate>
                                         </Setter.Value>
                                     </Setter>

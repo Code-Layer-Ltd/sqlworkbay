@@ -566,14 +566,39 @@ internal static partial class WindowChecks
         try
         {
             string[] columns = Enumerable.Range(1, 16).Select(index => $"Column {index}").ToArray();
+            columns[0] = "ID";
+            columns[2] = "Text";
+            columns[3] = "Descriptive column";
+            columns[^1] = "A heading that is much wider than the initial column width";
+            string longValue = new('W', 80);
+            var values = Enumerable.Repeat<string?>(longValue, columns.Length).ToArray();
+            values[0] = "1";
+            values[2] = "a wider value";
+            values[3] = null;
             var publish = query.CreateResultPublisher();
             await publish(new ResultStarted(columns));
-            await publish(new RowsReceived(Enumerable.Repeat(new ResultRow(columns), 40).ToArray()));
+            double headerWidth = grid.Columns[2].Width.Value;
+            await publish(new RowsReceived(Enumerable.Repeat(new ResultRow(values), 40).ToArray()));
             window.UpdateLayout();
+            Program.Check(grid.Columns[0].ActualWidth < 80 &&
+                grid.Columns[2].ActualWidth > headerWidth && grid.Columns[2].ActualWidth < 200 &&
+                grid.Columns[3].ActualWidth > grid.Columns[0].ActualWidth,
+                "Results must fit both narrow values and wider values or headings.");
+            Program.Check(grid.Columns[1].ActualWidth == 200 && grid.Columns[^1].Width.Value == 200,
+                "Long values and off-screen headings must be capped at an initial width of 200.");
             var scroll = FindChild<ScrollViewer>(grid, _ => true)!;
             CheckCompactScrollbar(scroll, Orientation.Horizontal);
             CheckCompactScrollbar(scroll, Orientation.Vertical);
-            await CheckShiftWheelAsync(scroll, FindChild<DataGridColumnHeader>(grid, header => Equals(header.Content, columns[0]))!);
+            await CheckShiftWheelAsync(scroll, FindChild<DataGridColumnHeader>(grid, header => Equals(header.Content, columns[1]))!);
+
+            grid.Columns[0].Width = new DataGridLength(260);
+            var laterValues = (string?[])values.Clone();
+            laterValues[0] = longValue;
+            laterValues[2] = longValue;
+            await publish(new RowsReceived([new ResultRow(laterValues)]));
+            window.UpdateLayout();
+            Program.Check(grid.Columns[0].ActualWidth == 260 && grid.Columns[2].ActualWidth == 200,
+                "Later rows must grow untouched columns while preserving a manual width beyond the initial cap.");
         }
         finally
         {

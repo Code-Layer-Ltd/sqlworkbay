@@ -13,6 +13,10 @@ namespace SqlWorkbay.App;
 
 public partial class QueryPane : UserControl
 {
+    private const double MinInitialResultColumnWidth = 36;
+    private const double MaxInitialResultColumnWidth = 200;
+    private const double ResultColumnHorizontalPadding = 16;
+    private const string NullResultLabel = "NULL";
     private readonly List<TabItem> _resultTabs = [];
     private bool _queryEnded;
     private string _emptyCaption = "Run a query to see its results.";
@@ -228,6 +232,10 @@ public partial class QueryPane : UserControl
                         {
                             destination.FirstPage.Add(new ResultGridRow(destination, received.Rows[index], destination.FirstPage.Count));
                         }
+                        if (write.FirstPageRows > 0)
+                        {
+                            GrowResultColumns(destination, received.Rows, write.FirstPageRows);
+                        }
                         destination.PageCount = write.PageCount;
                         destination.TotalRows = write.TotalRows;
                         if (ReferenceEquals(destination, SelectedResult))
@@ -254,6 +262,12 @@ public partial class QueryPane : UserControl
 
     private void AddResult(ResultView result)
     {
+        var measurer = CreateResultColumnMeasurer();
+        for (int ordinal = 0; ordinal < result.Columns.Count; ordinal++)
+        {
+            result.InitialColumnWidths[ordinal] = MeasureResultColumnWidth(measurer, result.Columns[ordinal]);
+        }
+
         var tab = new TabItem { Header = $"Result {_resultTabs.Count + 1:N0}", Tag = result, Padding = new Thickness(10, 3, 10, 3) };
         var export = new MenuItem { Header = "Export to _CSV…" };
         tab.ContextMenu = new ContextMenu { Items = { export } };
@@ -350,12 +364,57 @@ public partial class QueryPane : UserControl
                 Header = columns[index],
                 IsReadOnly = result.Origins?[index] is null,
                 // A one-way column binding makes WPF's BeginEdit command unavailable.
-                Binding = new Binding(path) { Mode = BindingMode.TwoWay, TargetNullValue = "NULL" },
+                Binding = new Binding(path) { Mode = BindingMode.TwoWay, TargetNullValue = NullResultLabel },
                 ElementStyle = cellStyle,
                 EditingElementStyle = (Style)FindResource("ResultCellEditor"),
-                Width = new DataGridLength(148)
+                Width = new DataGridLength(result.InitialColumnWidths[index])
             });
         }
+    }
+
+    private void GrowResultColumns(ResultView result, IReadOnlyList<ResultRow> rows, int firstPageRows)
+    {
+        var measurer = CreateResultColumnMeasurer();
+        bool selected = ReferenceEquals(result, SelectedResult);
+        double[] widths = result.InitialColumnWidths;
+        for (int ordinal = 0; ordinal < widths.Length; ordinal++)
+        {
+            double previousWidth = widths[ordinal];
+            double width = previousWidth;
+            for (int index = 0; index < firstPageRows && width < MaxInitialResultColumnWidth; index++)
+            {
+                string? value = rows[index][ordinal];
+                measurer.FontStyle = value is null ? FontStyles.Italic : ResultsGrid.FontStyle;
+                width = Math.Max(width, MeasureResultColumnWidth(measurer, value ?? NullResultLabel));
+            }
+
+            widths[ordinal] = width;
+            // A resize during streaming takes precedence over further autofitting.
+            if (selected && width > previousWidth && ResultsGrid.Columns[ordinal].Width.IsAbsolute &&
+                ResultsGrid.Columns[ordinal].Width.Value == previousWidth)
+            {
+                ResultsGrid.Columns[ordinal].Width = new DataGridLength(width);
+            }
+        }
+    }
+
+    private TextBlock CreateResultColumnMeasurer() => new()
+    {
+        FontFamily = ResultsGrid.FontFamily,
+        FontSize = ResultsGrid.FontSize,
+        FontStretch = ResultsGrid.FontStretch,
+        FontStyle = ResultsGrid.FontStyle,
+        FontWeight = ResultsGrid.FontWeight,
+        FlowDirection = ResultsGrid.FlowDirection,
+        Language = ResultsGrid.Language
+    };
+
+    private static double MeasureResultColumnWidth(TextBlock measurer, string text)
+    {
+        measurer.Text = text;
+        measurer.Measure(new Size(MaxInitialResultColumnWidth - ResultColumnHorizontalPadding, double.PositiveInfinity));
+        return Math.Clamp(Math.Ceiling(measurer.DesiredSize.Width) + ResultColumnHorizontalPadding,
+            MinInitialResultColumnWidth, MaxInitialResultColumnWidth);
     }
 
     private async void PreviousPage(object sender, RoutedEventArgs e)

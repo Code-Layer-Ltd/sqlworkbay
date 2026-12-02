@@ -8,6 +8,7 @@ internal sealed class ResultView(IReadOnlyList<string> columns)
     private readonly Dictionary<long, Dictionary<int, StoredCell>> _appliedEdits = [];
 
     internal IReadOnlyList<string> Columns { get; } = columns;
+    internal double[] InitialColumnWidths { get; } = new double[columns.Count];
     internal IReadOnlyList<ResultColumnOrigin?>? Origins { get; init; }
     internal IDatabaseSession? Session { get; init; }
     internal ObservableCollection<ResultGridRow> FirstPage { get; } = [];
