@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>MySQL Workbench Alternative for Windows | SQL Workbay</title>
+    <meta name="description" content="Compare MySQL Workbench and SQL Workbay for MySQL 8 on Windows, from SQL editing and schema browsing to result paging and visual modeling.">
+    <meta property="og:type" content="article">
+    <meta property="og:title" content="Comparing SQL Workbay and MySQL Workbench">
+    <meta property="og:description" content="Compare daily SQL workflows, schema tools, and result handling in two MySQL clients.">
+    <link rel="stylesheet" href="site.css">
+</head>
+<body>
+    <header>
+        <nav aria-label="Main navigation">
+            <a href="./">SQL Workbay</a>
+            <a href="https://github.com/effyteva/sqlworkbay">GitHub</a>
+        </nav>
+    </header>
+    <main>
+        <h1>SQL Workbay and MySQL Workbench</h1>
+        <p class="intro">SQL Workbay is an open-source MySQL Workbench alternative for Windows users who prefer an SSMS-style workspace. Its design takes cues from Microsoft’s desktop database tooling, including a keyboard-friendly Object Explorer and predictable query commands. <a href="https://learn.microsoft.com/en-us/ssms/components-features">SSMS components and features</a></p>
+        <section>
+            <h2>SQL editing and results</h2>
+            <p>SQL Workbay puts the database selector, Execute, Cancel, and results toggle in one toolbar. Each query tab owns its MySQL session. Each result set gets a tab with CSV export, and supported cells offer an UPDATE preview before changes are sent.</p>
+        </section>
+        <section>
+            <h2>Schema and server tools</h2>
+            <p>SQL Workbay focuses on browsing MySQL 8 schemas, previewing rows, reviewing column and index changes, and monitoring processes. MySQL Workbench covers SQL development alongside visual EER modeling, server administration, and database migration. <a href="https://dev.mysql.com/doc/refman/8.0/en/workbench.html">MySQL Workbench in the MySQL reference manual</a></p>
+        </section>
+        <section>
+            <h2>Performance priorities</h2>
+            <p>Asynchronous execution, cancellable reads, and a virtualized grid help keep the app responsive. Large result sets are paged, with later pages stored on disk. A configurable default SELECT limit gives you control over how much data an exploratory query retrieves.</p>
+        </section>
+        <a class="action" href="https://github.com/effyteva/sqlworkbay">View the Windows client on GitHub</a>
+    </main>
+    <footer>MySQL 8.0 and 8.4 · Windows · MIT License</footer>
+</body>
+</html>

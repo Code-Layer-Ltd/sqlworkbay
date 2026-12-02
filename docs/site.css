@@ -1,0 +1,95 @@
+:root {
+    color: #172e4d;
+    background: #f0f5fd;
+    font: 16px/1.65 "Segoe UI", system-ui, sans-serif;
+}
+
+body {
+    margin: 0;
+}
+
+header, footer {
+    color: #eef5ff;
+    background: #142945;
+}
+
+nav, main, footer {
+    padding-inline: max(1.25rem, calc((100% - 58rem) / 2));
+}
+
+nav {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .5rem 1.5rem;
+    padding-block: 1rem;
+}
+
+nav a {
+    color: inherit;
+}
+
+main {
+    padding-block: clamp(2rem, 6vw, 5rem);
+}
+
+h1, h2 {
+    line-height: 1.15;
+    text-wrap: balance;
+}
+
+h1 {
+    margin: 0 0 1rem;
+    font-size: clamp(2.2rem, 5.5vw, 4.2rem);
+    letter-spacing: -.035em;
+}
+
+h2 {
+    margin: 0 0 .65rem;
+    font-size: 1.45rem;
+}
+
+p {
+    max-width: 70ch;
+    margin: 0;
+}
+
+.intro {
+    color: #415b7b;
+    font-size: 1.22rem;
+    margin-bottom: 1.3rem;
+}
+
+section {
+    border-top: 1px solid #becfe6;
+    margin-top: 1.6rem;
+    padding-top: 1.5rem;
+}
+
+a {
+    color: #174e97;
+}
+
+.action {
+    display: inline-block;
+    background: #1359a8;
+    color: white;
+    border-radius: .32rem;
+    padding: .6rem 1rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+section + .action {
+    margin-top: 1.6rem;
+}
+
+a:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+}
+
+footer {
+    padding-block: 1rem;
+    font-size: .9rem;
+}

@@ -1,0 +1,841 @@
+<Window x:Class="SqlWorkbay.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:SqlWorkbay.App"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="SQL Workbay" Width="1180" Height="760" MinWidth="800" MinHeight="520"
+        WindowStartupLocation="CenterScreen" Style="{StaticResource WorkbayWindow}" Closing="OnClosing"
+        PreviewMouseMove="TrackExplorerDrag" PreviewMouseLeftButtonUp="StopTrackingExplorerDrag" MouseLeave="StopTrackingExplorerDrag"
+        Icon="Assets/SqlWorkbay.ico">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="31" ResizeBorderThickness="5" GlassFrameThickness="0"
+                            CornerRadius="0" UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+    <Window.Resources>
+        <Geometry x:Key="MinimizeWindowIcon">M1,6.5 H11</Geometry>
+        <Geometry x:Key="MaximizeWindowIcon">M1.5,1.5 H10.5 V10.5 H1.5 Z</Geometry>
+        <Geometry x:Key="RestoreWindowIcon">M1.5,3.5 H8.5 V10.5 H1.5 Z M3.5,3.5 V1.5 H10.5 V8.5 H8.5</Geometry>
+        <Geometry x:Key="CloseWindowIcon">M1.5,1.5 L10.5,10.5 M10.5,1.5 L1.5,10.5</Geometry>
+        <Style x:Key="CaptionButton" TargetType="Button">
+            <Setter Property="Width" Value="46" />
+            <Setter Property="IsTabStop" Value="False" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource MenuInk}" />
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <Path Width="12" Height="12" Data="{Binding}" Stretch="None"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource MenuHotSurface}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Geometry x:Key="AddQueryTabIcon">M2,7 H12 M7,2 V12</Geometry>
+        <Geometry x:Key="WorkspaceDocumentIcon">M3,1 H9 L13,5 V14 H3 Z M9,1 V5 H13 M5,8 H11 M5,11 H10</Geometry>
+        <Geometry x:Key="PinnedTabIcon">M5,2 H10 M6,2 V6 L3,9 H12 L9,6 V2 M7.5,9 V14</Geometry>
+        <Geometry x:Key="ToolbarOverflowIcon">M3,6 L7.5,10.5 L12,6</Geometry>
+        <Geometry x:Key="ComparePlansIcon">M1,3 H6 V13 H1 Z M9,3 H14 V13 H9 Z M2.5,6 H4.5 M2.5,9 H4.5 M10.5,6 H12.5 M10.5,9 H12.5</Geometry>
+        <Geometry x:Key="EditorFindIcon">M10,6 A4,4 0 1 1 2,6 A4,4 0 1 1 10,6 Z M9,9 L13,13</Geometry>
+        <Geometry x:Key="EditorReplaceIcon">M1,5 H13 M10,2 L13,5 10,8 M14,10 H2 M5,7 L2,10 5,13</Geometry>
+        <Geometry x:Key="EditorFindNextIcon">M7.5,2 V13 M3,8.5 L7.5,13 12,8.5</Geometry>
+        <Geometry x:Key="EditorFindPreviousIcon">M7.5,13 V2 M3,6.5 L7.5,2 12,6.5</Geometry>
+        <Geometry x:Key="ReportIssueIcon">M7.5,1 A6.5,6.5 0 1 1 7.5,14 A6.5,6.5 0 1 1 7.5,1 Z M7.5,4 V8 M7.5,10 V11</Geometry>
+        <Geometry x:Key="FeatureRequestIcon">M5,12 V10 L3,8.5 V5 A4.5,4.5 0 0 1 12,5 V8.5 L10,10 V12 Z M6,14 H9</Geometry>
+        <Geometry x:Key="AboutIcon">M7.5,1 A6.5,6.5 0 1 1 7.5,14 A6.5,6.5 0 1 1 7.5,1 Z M7.5,4 V5 M7.5,7 V11</Geometry>
+        <ContextMenu x:Key="ToolbarOptionsMenu" x:Shared="False" Opened="PopulateToolbarOptions">
+            <MenuItem Header="_Add or Remove Buttons" />
+            <Separator />
+            <MenuItem Header="_Customize Toolbar…" Click="CustomizeToolbar" />
+            <MenuItem Header="_Reset Toolbar" Click="ResetToolbar" />
+        </ContextMenu>
+        <Style x:Key="MainToolbarStyle" TargetType="ToolBar">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToolBar">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+                            <DockPanel KeyboardNavigation.TabNavigation="Local">
+                                <Button x:Name="ToolbarOptionsButton" DockPanel.Dock="Right" Margin="4,0,0,0"
+                                        Style="{StaticResource ToolbarAction}" MinWidth="22" Padding="5,3"
+                                        ContextMenu="{StaticResource ToolbarOptionsMenu}" Click="ShowToolbarOptions"
+                                        ToolTip="Toolbar options" AutomationProperties.Name="Toolbar options">
+                                    <Grid Width="8" Height="8" IsHitTestVisible="False">
+                                        <Path Data="M0,1.5 H8" Stroke="{DynamicResource Ink}" />
+                                        <Path Data="M0,4 H8 L4,8 Z" Fill="{DynamicResource Ink}" />
+                                    </Grid>
+                                </Button>
+                                <Grid x:Name="OverflowControls" DockPanel.Dock="Right" Visibility="Collapsed">
+                                    <ToggleButton x:Name="ToolbarOverflowButton" Style="{StaticResource ToolbarToggleAction}"
+                                                  Content="{StaticResource ToolbarOverflowIcon}"
+                                                  IsChecked="{Binding IsOverflowOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                                  ToolTip="More toolbar commands" AutomationProperties.Name="More toolbar commands" />
+                                    <Popup x:Name="OverflowPopup" Placement="Bottom" PlacementTarget="{Binding ElementName=ToolbarOverflowButton}"
+                                           IsOpen="{Binding IsOverflowOpen, RelativeSource={RelativeSource TemplatedParent}}"
+                                           StaysOpen="False" Focusable="False" AllowsTransparency="True">
+                                        <Border Background="{DynamicResource ToolbarSurface}" BorderBrush="{DynamicResource Line}"
+                                                BorderThickness="1" Padding="4">
+                                            <ToolBarOverflowPanel x:Name="PART_ToolBarOverflowPanel" Focusable="True" WrapWidth="320"
+                                                                  KeyboardNavigation.TabNavigation="Cycle"
+                                                                  KeyboardNavigation.DirectionalNavigation="Cycle" />
+                                        </Border>
+                                    </Popup>
+                                </Grid>
+                                <ToolBarPanel x:Name="PART_ToolBarPanel" IsItemsHost="True" />
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="HasOverflowItems" Value="True">
+                                <Setter TargetName="OverflowControls" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <ContextMenu x:Key="QueryTabMenu" Opened="OnQueryTabMenuOpened">
+            <MenuItem x:Name="CloseTabAction" Header="_Close Tab" Click="CloseTabFromMenu" InputGestureText="Ctrl+F4" />
+            <MenuItem x:Name="CloseRightAction" Header="Close All Tabs to the _Right" Click="CloseTabsToRightFromMenu" />
+            <MenuItem x:Name="CloseAllAction" Header="Close _All Tabs" Click="CloseAllTabsFromMenu" />
+            <Separator />
+            <MenuItem x:Name="RenameQueryAction" Header="_Rename Tab…" Click="RenameQueryFromMenu" />
+            <MenuItem x:Name="PinQueryAction" Header="_Pin Tab" Click="TogglePinFromMenu" />
+        </ContextMenu>
+        <Style x:Key="WorkspaceTabStyle" TargetType="local:WorkspaceTabItem">
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryInk}" />
+            <Setter Property="MaxWidth" Value="240" />
+            <Setter Property="Margin" Value="0,0,2,2" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="local:WorkspaceTabItem">
+                        <Grid>
+                            <Border x:Name="TabSurface" CornerRadius="5" Background="Transparent">
+                                <ContentPresenter ContentSource="Header" />
+                            </Border>
+                            <Border x:Name="ActiveIndicator" Height="2" Margin="9,0" CornerRadius="1"
+                                    Background="{DynamicResource Accent}" VerticalAlignment="Bottom"
+                                    Visibility="Collapsed" IsHitTestVisible="False" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabSurface" Property="Background" Value="{DynamicResource ActionHover}" />
+                                <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="TabSurface" Property="Background" Value="{DynamicResource DocumentSurface}" />
+                                <Setter TargetName="ActiveIndicator" Property="Visibility" Value="Visible" />
+                                <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="WorkspaceTabCloseButton" TargetType="Button" BasedOn="{StaticResource ToolbarIconAction}">
+            <Setter Property="Content" Value="{StaticResource CloseTabIcon}" />
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <Path Data="{Binding}" Style="{StaticResource WorkbayIcon}" Width="10" Height="10" />
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="MinWidth" Value="22" />
+            <Setter Property="MinHeight" Value="22" />
+            <Setter Property="Padding" Value="3" />
+            <Setter Property="Visibility" Value="Hidden" />
+            <Setter Property="Command" Value="{x:Static local:MainWindow.CloseQueryCommand}" />
+            <Setter Property="CommandParameter" Value="{Binding RelativeSource={RelativeSource AncestorType=TabItem}}" />
+            <Setter Property="CommandTarget" Value="{Binding RelativeSource={RelativeSource AncestorType=Window}}" />
+            <Setter Property="AutomationProperties.Name" Value="Close tab" />
+            <Setter Property="ToolTip" Value="Close tab (Ctrl+F4 or Ctrl+W)" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=TabItem}}" Value="True">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=TabItem}}" Value="True">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <DataTemplate x:Key="QueryTabHeader">
+            <Border ContextMenu="{StaticResource QueryTabMenu}" Background="Transparent" Padding="8,3,4,3"
+                    Tag="{Binding RelativeSource={RelativeSource AncestorType=TabItem}}"
+                    ToolTip="{Binding ToolTip, RelativeSource={RelativeSource AncestorType=TabItem}}"
+                    PreviewMouseLeftButtonDown="StartTrackingTabDrag">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid Width="22" Height="22" Margin="0,0,4,0" VerticalAlignment="Center">
+                        <Path x:Name="DocumentGlyph" Data="{StaticResource WorkspaceDocumentIcon}" Stretch="Uniform"
+                              Width="14" Height="14" Stroke="{DynamicResource SecondaryInk}" StrokeThickness="1.25" />
+                        <Button x:Name="UnpinTabButton" Visibility="Collapsed" Style="{StaticResource ToolbarIconAction}"
+                                Content="{StaticResource PinnedTabIcon}" Foreground="{DynamicResource Accent}"
+                                MinWidth="22" MinHeight="22" Padding="3"
+                                Command="{x:Static local:MainWindow.UnpinQueryTabCommand}"
+                                CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=local:WorkspaceTabItem}}"
+                                CommandTarget="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
+                                ToolTip="Unpin tab" AutomationProperties.Name="Unpin tab" />
+                    </Grid>
+                    <DockPanel Grid.Column="1" Margin="0,0,6,0" VerticalAlignment="Center">
+                        <Ellipse Width="6" Height="6" Fill="{DynamicResource Accent}" Margin="0,0,5,0" DockPanel.Dock="Left"
+                             VerticalAlignment="Center" ToolTip="Operation in progress">
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=TabItem}}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
+                        <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <Button Grid.Column="2" Style="{StaticResource WorkspaceTabCloseButton}" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsPinned, RelativeSource={RelativeSource AncestorType=local:WorkspaceTabItem}}" Value="True">
+                    <Setter TargetName="UnpinTabButton" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="DocumentGlyph" Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </Window.Resources>
+    <Window.InputBindings>
+        <KeyBinding Key="N" Modifiers="Control" Command="{x:Static local:MainWindow.NewQueryCommand}" />
+        <KeyBinding Key="O" Modifiers="Control" Command="{x:Static local:MainWindow.OpenQueryFileCommand}" />
+        <KeyBinding Key="S" Modifiers="Control" Command="{x:Static local:MainWindow.SaveQueryFileCommand}" />
+        <KeyBinding Gesture="Ctrl+Shift+S" Command="{x:Static local:MainWindow.SaveQueryFileAsCommand}" />
+        <KeyBinding Key="F" Modifiers="Control" Command="{x:Static local:MainWindow.FindInEditorCommand}" />
+        <KeyBinding Key="H" Modifiers="Control" Command="{x:Static local:MainWindow.ReplaceInEditorCommand}" />
+        <KeyBinding Key="F3" Command="{x:Static local:MainWindow.FindNextInEditorCommand}" />
+        <KeyBinding Key="F3" Modifiers="Shift" Command="{x:Static local:MainWindow.FindPreviousInEditorCommand}" />
+        <KeyBinding Key="W" Modifiers="Control" Command="{x:Static local:MainWindow.CloseQueryCommand}" />
+        <KeyBinding Key="F4" Modifiers="Control" Command="{x:Static local:MainWindow.CloseQueryCommand}" />
+        <KeyBinding Key="R" Modifiers="Control" Command="{x:Static local:MainWindow.ToggleResultsCommand}" />
+        <KeyBinding Key="L" Modifiers="Control" Command="{x:Static local:MainWindow.ExplainQueryCommand}" />
+        <KeyBinding Gesture="Ctrl+Shift+L" Command="{x:Static local:MainWindow.ExecuteActualPlanCommand}" />
+        <KeyBinding Key="F5" Command="{x:Static local:MainWindow.ExecuteQueryCommand}" />
+        <KeyBinding Key="Enter" Modifiers="Control" Command="{x:Static local:MainWindow.RunCurrentStatementCommand}" />
+        <KeyBinding Key="F5" Modifiers="Shift" Command="{x:Static local:MainWindow.CancelOperationCommand}" />
+    </Window.InputBindings>
+    <Window.CommandBindings>
+        <CommandBinding Command="{x:Static local:MainWindow.ConnectCommand}" CanExecute="CanConnect" Executed="ConnectToServer" />
+        <CommandBinding Command="{x:Static local:MainWindow.DisconnectCommand}" CanExecute="CanDisconnect" Executed="DisconnectFromServer" />
+        <CommandBinding Command="{x:Static local:MainWindow.NewQueryCommand}" CanExecute="CanNewQuery" Executed="NewQuery" />
+        <CommandBinding Command="{x:Static local:MainWindow.OpenQueryFileCommand}" CanExecute="CanNewQuery" Executed="OpenQueryFile" />
+        <CommandBinding Command="{x:Static local:MainWindow.SaveQueryFileCommand}" CanExecute="CanSaveQueryFile" Executed="SaveQueryFile" />
+        <CommandBinding Command="{x:Static local:MainWindow.SaveQueryFileAsCommand}" CanExecute="CanSaveQueryFile" Executed="SaveQueryFile" />
+        <CommandBinding Command="{x:Static local:MainWindow.FindInEditorCommand}" CanExecute="CanSearchEditor" Executed="OpenEditorSearch" />
+        <CommandBinding Command="{x:Static local:MainWindow.ReplaceInEditorCommand}" CanExecute="CanSearchEditor" Executed="OpenEditorSearch" />
+        <CommandBinding Command="{x:Static local:MainWindow.FindNextInEditorCommand}" CanExecute="CanNavigateEditorSearch" Executed="NavigateEditorSearch" />
+        <CommandBinding Command="{x:Static local:MainWindow.FindPreviousInEditorCommand}" CanExecute="CanNavigateEditorSearch" Executed="NavigateEditorSearch" />
+        <CommandBinding Command="{x:Static local:MainWindow.CloseQueryCommand}" CanExecute="CanCloseQuery" Executed="CloseQuery" />
+        <CommandBinding Command="{x:Static local:MainWindow.UnpinQueryTabCommand}" CanExecute="CanUnpinQueryTab" Executed="UnpinQueryTab" />
+        <CommandBinding Command="{x:Static local:MainWindow.ToggleResultsCommand}" CanExecute="CanToggleResults" Executed="ToggleResults" />
+        <CommandBinding Command="{x:Static local:MainWindow.ExecuteQueryCommand}" CanExecute="CanExecuteQuery" Executed="ExecuteQuery" />
+        <CommandBinding Command="{x:Static local:MainWindow.RunCurrentStatementCommand}" CanExecute="CanRunCurrentStatement" Executed="RunCurrentStatement" />
+        <CommandBinding Command="{x:Static local:MainWindow.ExplainQueryCommand}" CanExecute="CanExplainQuery" Executed="ExplainQuery" />
+        <CommandBinding Command="{x:Static local:MainWindow.ExecuteActualPlanCommand}" CanExecute="CanExplainQuery" Executed="ExecuteActualPlan" />
+        <CommandBinding Command="{x:Static local:MainWindow.ComparePlansCommand}" CanExecute="CanComparePlans" Executed="ComparePlans" />
+        <CommandBinding Command="{x:Static local:MainWindow.CancelOperationCommand}" CanExecute="CanCancelOperation" Executed="CancelOperation" />
+    </Window.CommandBindings>
+
+    <DockPanel Background="{DynamicResource WorkspaceSurface}">
+        <Grid x:Name="TitleBar" DockPanel.Dock="Top" Height="36" Background="{DynamicResource MenuSurface}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Image Source="{Binding Icon, RelativeSource={RelativeSource AncestorType=Window}}"
+                   Width="16" Height="16" Margin="9,0,4,0" IsHitTestVisible="False" />
+            <Menu x:Name="MenuBar" Grid.Column="1" Background="Transparent" Padding="4,2" VerticalAlignment="Center"
+                      shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                <Menu.Resources>
+                    <DataTemplate DataType="{x:Type Geometry}">
+                        <Path Data="{Binding}" Style="{StaticResource WorkbayIcon}"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}" />
+                    </DataTemplate>
+                </Menu.Resources>
+                <MenuItem Header="_File" Style="{StaticResource WorkbayMenuBarItem}">
+                    <MenuItem Header="_New Query" Icon="{StaticResource NewQueryIcon}" Command="{x:Static local:MainWindow.NewQueryCommand}" InputGestureText="Ctrl+N" />
+                    <MenuItem Header="_Open SQL File…" Icon="{StaticResource OpenSqlIcon}" Command="{x:Static local:MainWindow.OpenQueryFileCommand}" InputGestureText="Ctrl+O" />
+                    <Separator />
+                    <MenuItem Header="_Save SQL File" Icon="{StaticResource SaveSqlIcon}" Command="{x:Static local:MainWindow.SaveQueryFileCommand}" InputGestureText="Ctrl+S" />
+                    <MenuItem Header="Save SQL File _As…" Icon="{StaticResource SaveSqlAsIcon}" Command="{x:Static local:MainWindow.SaveQueryFileAsCommand}" InputGestureText="Ctrl+Shift+S" />
+                    <Separator />
+                    <MenuItem Header="_Close Tab" Icon="{StaticResource CloseTabIcon}" Command="{x:Static local:MainWindow.CloseQueryCommand}" InputGestureText="Ctrl+F4" />
+                </MenuItem>
+                <MenuItem Header="_Edit" Style="{StaticResource WorkbayMenuBarItem}">
+                    <MenuItem Header="_Find…" Icon="{StaticResource EditorFindIcon}" Command="{x:Static local:MainWindow.FindInEditorCommand}" InputGestureText="Ctrl+F" />
+                    <MenuItem Header="_Replace…" Icon="{StaticResource EditorReplaceIcon}" Command="{x:Static local:MainWindow.ReplaceInEditorCommand}" InputGestureText="Ctrl+H" />
+                    <Separator />
+                    <MenuItem Header="Find _Next" Icon="{StaticResource EditorFindNextIcon}" Command="{x:Static local:MainWindow.FindNextInEditorCommand}" InputGestureText="F3" />
+                    <MenuItem Header="Find _Previous" Icon="{StaticResource EditorFindPreviousIcon}" Command="{x:Static local:MainWindow.FindPreviousInEditorCommand}" InputGestureText="Shift+F3" />
+                </MenuItem>
+                <MenuItem Header="_Connection" Style="{StaticResource WorkbayMenuBarItem}">
+                    <MenuItem Header="_Connect…" Icon="{StaticResource ConnectIcon}" Command="{x:Static local:MainWindow.ConnectCommand}" />
+                    <MenuItem Header="_Disconnect" Icon="{StaticResource DisconnectIcon}" Command="{x:Static local:MainWindow.DisconnectCommand}" />
+                </MenuItem>
+                <MenuItem Header="_Query" Style="{StaticResource WorkbayMenuBarItem}">
+                    <MenuItem Header="_Execute" Icon="{StaticResource ExecuteIcon}" Command="{x:Static local:MainWindow.ExecuteQueryCommand}" InputGestureText="F5" />
+                    <MenuItem Header="Run Current _Statement" Icon="{StaticResource ExecuteIcon}" Command="{x:Static local:MainWindow.RunCurrentStatementCommand}" InputGestureText="Ctrl+Enter" />
+                    <MenuItem Header="_Cancel" Icon="{StaticResource StopIcon}" Command="{x:Static local:MainWindow.CancelOperationCommand}" InputGestureText="Shift+F5" />
+                    <MenuItem Header="E_xplain (Estimated Plan)" Icon="{StaticResource ExplainIcon}" Command="{x:Static local:MainWindow.ExplainQueryCommand}" InputGestureText="Ctrl+L" />
+                    <MenuItem Header="Execute with _Actual Plan" Icon="{StaticResource ExecuteIcon}" Command="{x:Static local:MainWindow.ExecuteActualPlanCommand}" InputGestureText="Ctrl+Shift+L" />
+                    <MenuItem Header="Co_mpare Plans…" Icon="{StaticResource ComparePlansIcon}" Command="{x:Static local:MainWindow.ComparePlansCommand}"
+                              ToolTipService.ShowOnDisabled="True" ToolTip="Capture two plans for the same database engine to compare them." />
+                    <Separator />
+                    <MenuItem Header="Toggle _Results Pane" Icon="{StaticResource ResultsPaneIcon}" Command="{x:Static local:MainWindow.ToggleResultsCommand}" InputGestureText="Ctrl+R" />
+                    <MenuItem x:Name="WordWrapMenuItem" Header="_Word Wrap" Icon="{StaticResource WordWrapIcon}" IsCheckable="True" Checked="ChangeWordWrap" Unchecked="ChangeWordWrap" />
+                    <MenuItem Header="Query _History…" Icon="{StaticResource HistoryIcon}" Click="OpenQueryHistory" />
+                    <MenuItem x:Name="QueryProfilerMenuItem" Header="Query _Profiler…" Icon="{StaticResource ProfilerIcon}" Click="OpenQueryProfilerFromMenu" />
+                </MenuItem>
+                <MenuItem Header="_Tools" Style="{StaticResource WorkbayMenuBarItem}">
+                    <MenuItem x:Name="SettingsMenuItem" Header="_Settings…" Icon="{StaticResource SettingsIcon}" Click="OpenSettings" />
+                    <MenuItem Header="_Customize Toolbar…" Icon="{StaticResource CustomizeToolbarIcon}" Click="CustomizeToolbar" />
+                </MenuItem>
+                <MenuItem Header="_Help" Style="{StaticResource WorkbayMenuBarItem}">
+                    <MenuItem Header="_Report an Issue" Icon="{StaticResource ReportIssueIcon}" Click="OpenNewIssue" />
+                    <MenuItem Header="_Feature Request" Icon="{StaticResource FeatureRequestIcon}" Click="OpenNewIssue" />
+                    <MenuItem Header="_About" Icon="{StaticResource AboutIcon}" Click="OpenProjectHome" />
+                </MenuItem>
+            </Menu>
+            <TextBlock x:Name="WindowTitle" Grid.Column="2" Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
+                       Margin="8,0" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       Foreground="{DynamicResource MenuInk}" IsHitTestVisible="False" />
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="0,5,5,0" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                <Button x:Name="WindowMinimizeButton" Style="{StaticResource CaptionButton}"
+                        Content="{StaticResource MinimizeWindowIcon}" AutomationProperties.Name="Minimize" ToolTip="Minimize"
+                        Click="MinimizeWindow" />
+                <Button x:Name="WindowSizeButton" Click="ToggleWindowState">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource CaptionButton}">
+                            <Setter Property="Content" Value="{StaticResource MaximizeWindowIcon}" />
+                            <Setter Property="AutomationProperties.Name" Value="Maximize" />
+                            <Setter Property="ToolTip" Value="Maximize" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+                                    <Setter Property="Content" Value="{StaticResource RestoreWindowIcon}" />
+                                    <Setter Property="AutomationProperties.Name" Value="Restore" />
+                                    <Setter Property="ToolTip" Value="Restore" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <Button x:Name="WindowCloseButton" Content="{StaticResource CloseWindowIcon}"
+                        AutomationProperties.Name="Close" ToolTip="Close" Click="CloseWindow">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource CaptionButton}">
+                            <Style.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource CloseHover}" />
+                                    <Setter Property="Foreground" Value="White" />
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <Border DockPanel.Dock="Top" Background="{DynamicResource ToolbarSurface}" BorderBrush="{DynamicResource Line}"
+                BorderThickness="0,1,0,1" ContextMenu="{StaticResource ToolbarOptionsMenu}">
+            <ToolBarTray Background="Transparent" IsLocked="True">
+                <ToolBar x:Name="CommandToolbar" Style="{StaticResource MainToolbarStyle}"
+                         Background="Transparent" BorderThickness="0" Padding="5,2"
+                         AutomationProperties.Name="Main toolbar">
+                    <Button x:Name="ConnectButton" Content="{StaticResource ConnectIcon}" Style="{StaticResource ToolbarIconAction}"
+                            Command="{x:Static local:MainWindow.ConnectCommand}" CommandTarget="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
+                            AutomationProperties.Name="Connect" ToolTip="Connect" />
+                    <Button x:Name="DisconnectButton" Content="{StaticResource DisconnectIcon}" Style="{StaticResource ToolbarIconAction}"
+                            Command="{x:Static local:MainWindow.DisconnectCommand}" CommandTarget="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
+                            AutomationProperties.Name="Disconnect" ToolTip="Disconnect all query tabs" />
+                    <Button x:Name="NewQueryButton" Style="{StaticResource ToolbarAction}"
+                            Command="{x:Static local:MainWindow.NewQueryCommand}" CommandTarget="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
+                            AutomationProperties.Name="New Query" ToolTip="New Query (Ctrl+N)">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{StaticResource NewQueryIcon}" Style="{StaticResource WorkbayIcon}" />
+                            <TextBlock x:Name="NewQueryToolbarLabel" Text="New Query" Margin="6,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <StackPanel x:Name="DatabaseToolbarItem" Orientation="Horizontal" Margin="5,0,3,0"
+                                ToolBar.OverflowMode="Never">
+                        <Label Content="_Server" Target="{Binding ElementName=ActiveServerBox}"
+                               VerticalAlignment="Center" Padding="4,0,5,0" />
+                        <ComboBox x:Name="ActiveServerBox" Style="{StaticResource WorkbayPicker}"
+                                  Width="192" MinHeight="24" Margin="0,0,6,0"
+                                  ToolTip="Server for the selected query tab"
+                                  AutomationProperties.Name="Active server" SelectedValuePath="Server"
+                                  TextSearch.TextPath="Label" SelectionChanged="ChooseServer">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel ToolTip="{Binding Label}">
+                                        <Path x:Name="ServerChoiceIcon" Tag="{Binding Engine}" Style="{StaticResource EngineIcon}"
+                                              DockPanel.Dock="Left" Margin="0,0,6,0" Stroke="{DynamicResource Ink}" />
+                                        <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Engine}" Value="{x:Null}">
+                                            <Setter TargetName="ServerChoiceIcon" Property="Data" Value="{StaticResource ConnectIcon}" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Label Content="_Database" Target="{Binding ElementName=ActiveDatabaseBox}"
+                               VerticalAlignment="Center" Padding="4,0,5,0" />
+                        <ComboBox x:Name="ActiveDatabaseBox" Style="{StaticResource WorkbayPicker}"
+                                  Width="160" MinHeight="24" Margin="0,0,6,0"
+                                  ToolTip="Active database for the selected query tab"
+                                  AutomationProperties.Name="Active database" SelectionChanged="ChooseDatabase" />
+                    </StackPanel>
+                    <Button x:Name="ExecuteButton" Style="{StaticResource ToolbarAction}" Foreground="{DynamicResource Accent}"
+                            Command="{x:Static local:MainWindow.ExecuteQueryCommand}" CommandTarget="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
+                            AutomationProperties.Name="Execute" ToolTip="Execute the selection or editor (F5)">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{StaticResource ExecuteIcon}" Style="{StaticResource WorkbayIcon}" Fill="{DynamicResource Accent}" />
+                            <TextBlock x:Name="ExecuteToolbarLabel" Text="Execute" Margin="6,0,0,0" VerticalAlignment="Center" FontWeight="SemiBold" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="CancelButton" Style="{StaticResource ToolbarAction}" Foreground="{DynamicResource Danger}"
+                            Command="{x:Static local:MainWindow.CancelOperationCommand}" CommandTarget="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
+                            AutomationProperties.Name="Cancel" ToolTip="Cancel (Shift+F5)">
+                        <Path Data="{StaticResource StopIcon}" Style="{StaticResource WorkbayIcon}" Fill="{DynamicResource Danger}" />
+                    </Button>
+                    <Button x:Name="ExplainButton" Style="{StaticResource ToolbarAction}"
+                            Command="{x:Static local:MainWindow.ExplainQueryCommand}" CommandTarget="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
+                            AutomationProperties.Name="Explain query" ToolTip="Show the estimated execution plan (Ctrl+L)">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{StaticResource ExplainIcon}" Style="{StaticResource WorkbayIcon}" />
+                            <TextBlock x:Name="ExplainToolbarLabel" Text="Explain" Margin="6,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <ToggleButton x:Name="ToggleResultsButton" Content="{StaticResource ResultsPaneIcon}" Style="{StaticResource ToolbarToggleAction}"
+                                  Checked="ChangeResultsPaneVisibility" Unchecked="ChangeResultsPaneVisibility"
+                                  AutomationProperties.Name="Toggle Results Pane" />
+                    <ToggleButton x:Name="WordWrapButton" Content="{StaticResource WordWrapIcon}" Style="{StaticResource ToolbarToggleAction}"
+                                  Checked="ChangeWordWrap" Unchecked="ChangeWordWrap"
+                                  AutomationProperties.Name="Word Wrap" ToolTip="Word Wrap" />
+                    <Button x:Name="QueryHistoryButton" Content="{StaticResource HistoryIcon}" Style="{StaticResource ToolbarIconAction}" Click="OpenQueryHistory"
+                            AutomationProperties.Name="Query History" ToolTip="Query History" />
+                    <Button x:Name="OpenSqlButton" Content="{StaticResource OpenSqlIcon}" Style="{StaticResource ToolbarIconAction}"
+                            Command="{x:Static local:MainWindow.OpenQueryFileCommand}" CommandTarget="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
+                            AutomationProperties.Name="Open SQL File" ToolTip="Open SQL File (Ctrl+O)" />
+                    <Button x:Name="SaveSqlButton" Content="{StaticResource SaveSqlIcon}" Style="{StaticResource ToolbarIconAction}"
+                            Command="{x:Static local:MainWindow.SaveQueryFileCommand}" CommandTarget="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
+                            AutomationProperties.Name="Save SQL File" ToolTip="Save SQL File (Ctrl+S)" />
+                    <Button x:Name="SaveSqlAsButton" Content="{StaticResource SaveSqlAsIcon}" Style="{StaticResource ToolbarIconAction}"
+                            Command="{x:Static local:MainWindow.SaveQueryFileAsCommand}" CommandTarget="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
+                            AutomationProperties.Name="Save SQL File As" ToolTip="Save SQL File As (Ctrl+Shift+S)" />
+                    <Button x:Name="CloseTabToolbarButton" Content="{StaticResource CloseTabIcon}" Style="{StaticResource ToolbarIconAction}"
+                            Command="{x:Static local:MainWindow.CloseQueryCommand}" CommandTarget="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
+                            AutomationProperties.Name="Close Tab" ToolTip="Close Tab (Ctrl+F4 or Ctrl+W)" />
+                </ToolBar>
+            </ToolBarTray>
+        </Border>
+
+        <Border DockPanel.Dock="Bottom" Padding="10,5" Background="{DynamicResource StatusSurface}" BorderBrush="{DynamicResource Line}"
+                BorderThickness="0,1,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="3*" />
+                    <ColumnDefinition Width="2*" />
+                </Grid.ColumnDefinitions>
+                <DockPanel>
+                    <Path x:Name="ConnectionEngineIcon" Style="{StaticResource EngineIcon}" Stroke="{DynamicResource StatusInk}"
+                          DockPanel.Dock="Left" Margin="0,0,7,0" Visibility="Collapsed" />
+                    <TextBlock x:Name="ConnectionStatus" Text="Disconnected" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource StatusInk}"
+                               VerticalAlignment="Center" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                </DockPanel>
+                <DockPanel Grid.Column="1" Margin="8,0,0,0">
+                    <ProgressBar x:Name="ActivityProgress" DockPanel.Dock="Right" Width="48" Height="4"
+                                 IsIndeterminate="True" Visibility="Collapsed" Margin="8,0,0,0" />
+                    <TextBlock x:Name="ExecutionElapsed" DockPanel.Dock="Right" Margin="8,0,0,0" Visibility="Collapsed"
+                               FontFamily="Cascadia Mono, Consolas" Foreground="{DynamicResource StatusSecondaryInk}"
+                               AutomationProperties.Name="Query elapsed time" />
+                    <TextBlock x:Name="ActivityStatus" Text="Ready" TextAlignment="Right" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource StatusInk}"
+                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                </DockPanel>
+            </Grid>
+        </Border>
+
+        <Grid Margin="6,6,6,5">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="270" MinWidth="205" />
+                <ColumnDefinition Width="5" />
+                <ColumnDefinition Width="*" MinWidth="420" />
+            </Grid.ColumnDefinitions>
+
+            <Border BorderBrush="{DynamicResource Line}" BorderThickness="1" Background="{DynamicResource DocumentSurface}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <Border Background="{DynamicResource PanelHeader}" Padding="9,5">
+                            <TextBlock Text="Object Explorer" Foreground="White" FontWeight="SemiBold" />
+                        </Border>
+                        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
+                            <ToolBarTray Background="Transparent" IsLocked="True">
+                                <ToolBar Background="Transparent" BorderThickness="0" Padding="4,1"
+                                         AutomationProperties.Name="Object Explorer toolbar">
+                                    <Button x:Name="RefreshButton" Content="{StaticResource RefreshIcon}" Style="{StaticResource ToolbarIconAction}"
+                                            AutomationProperties.Name="Refresh Object Explorer" ToolTip="Refresh Object Explorer" Click="RefreshExplorer" />
+                                    <Button x:Name="InsertSelectButton" Content="{StaticResource InsertSqlIcon}" Style="{StaticResource ToolbarIconAction}"
+                                            AutomationProperties.Name="Insert SELECT" ToolTip="Insert SELECT for the selected object" Click="InsertSelect" />
+                                </ToolBar>
+                            </ToolBarTray>
+                        </Border>
+                        <DockPanel Margin="6,5" LastChildFill="True">
+                            <Button DockPanel.Dock="Right" x:Name="ClearExplorerSearchButton" Margin="4,0,0,0"
+                                    Content="{StaticResource CloseTabIcon}" Style="{StaticResource ToolbarIconAction}"
+                                    Visibility="{Binding Visibility, ElementName=ExplorerSearchPanel}"
+                                    Click="ClearExplorerSearch" AutomationProperties.Name="Clear object search" ToolTip="Clear object search" />
+                            <Grid>
+                                <TextBox x:Name="ExplorerSearchInput" MinHeight="24" Padding="5,2" VerticalContentAlignment="Center"
+                                         IsEnabled="{Binding IsEnabled, ElementName=ObjectTree}" TextChanged="ExplorerSearchChanged"
+                                         PreviewKeyDown="ExplorerSearchKeyDown" AutomationProperties.Name="Find database objects"
+                                         ToolTip="Find tables, views, and schemas in the selected or active database" />
+                                <TextBlock Text="Find objects…" Margin="6,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                           Foreground="{DynamicResource SecondaryInk}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=ExplorerSearchInput}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                        </DockPanel>
+                    </StackPanel>
+
+                    <Grid>
+                        <TreeView x:Name="ObjectTree" BorderThickness="0" Padding="3,4"
+                                  Background="{DynamicResource DocumentSurface}" Foreground="{DynamicResource Ink}"
+                                  AutomationProperties.Name="Object Explorer" SelectedItemChanged="OnExplorerSelectionChanged"
+                                  PreviewKeyDown="OpenSelectedExplorerItem"
+                                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                                  ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                            <TreeView.Resources>
+                                <ContextMenu x:Key="DatabaseMenu" Opened="OnExplorerMenuOpened">
+                                    <MenuItem Header="_Set Active Database" Tag="Activate" Click="ActivateDatabaseFromMenu" />
+                                    <MenuItem Header="_New Query" Click="NewExplorerQuery" />
+                                    <MenuItem Header="_Create Table…" Tag="TableDesigner" Click="CreateTableFromMenu" />
+                                    <MenuItem Header="_Users and Permissions…" Tag="DatabaseSecurity" Click="OpenSecurityFromMenu" />
+                                    <Separator />
+                                    <MenuItem Header="_Drop…" Tag="Drop" Click="DropExplorerObject" />
+                                    <MenuItem Header="_Properties…" Tag="Properties" Click="OpenObjectPropertiesFromMenu" />
+                                </ContextMenu>
+                                <ContextMenu x:Key="DatabasesFolderMenu" Opened="OnExplorerMenuOpened">
+                                    <MenuItem Header="New _Database…" Tag="CreateDatabase" Click="CreateExplorerDatabase" />
+                                    <MenuItem Header="_New Query" Click="NewExplorerQuery" />
+                                    <Separator />
+                                    <MenuItem Header="_Refresh" Tag="Refresh" Click="RefreshExplorerBranch" />
+                                </ContextMenu>
+                                <ContextMenu x:Key="TablesFolderMenu" Opened="OnExplorerMenuOpened">
+                                    <MenuItem Header="_Create Table…" Tag="TableDesigner" Click="CreateTableFromMenu" />
+                                    <Separator />
+                                    <MenuItem Header="_Refresh" Tag="Refresh" Click="RefreshExplorerBranch" />
+                                </ContextMenu>
+                                <ContextMenu x:Key="DatabaseObjectMenu" Opened="OnExplorerMenuOpened">
+                                    <MenuItem Header="_Refresh" Tag="Refresh" Click="RefreshExplorerBranch" />
+                                    <Separator />
+                                    <MenuItem Header="_Rename…" Tag="Rename" Click="RenameExplorerObject" />
+                                    <MenuItem Header="_Drop…" Tag="Drop" Click="DropExplorerObject" />
+                                    <MenuItem Header="_Properties…" Tag="Properties" Click="OpenObjectPropertiesFromMenu" />
+                                </ContextMenu>
+                                <ContextMenu x:Key="TableMenu" Opened="OnExplorerMenuOpened">
+                                    <MenuItem Header="Select Top _100 Rows" Tag="TablePreview" Click="SelectTopRowsFromMenu" />
+                                    <MenuItem Header="_Design…" Tag="TableDesigner" Click="DesignTableFromMenu" />
+                                    <Separator />
+                                    <MenuItem Header="_Rename…" Tag="Rename" Click="RenameExplorerObject" />
+                                    <MenuItem Header="_Drop…" Tag="Drop" Click="DropExplorerObject" />
+                                    <MenuItem Tag="TableStatistics" Click="OpenTableStatisticsFromMenu" Visibility="Collapsed" />
+                                    <MenuItem Header="_Properties…" Tag="Properties" Click="OpenObjectPropertiesFromMenu" />
+                                </ContextMenu>
+                                <ContextMenu x:Key="TableMemberMenu" Opened="OnExplorerMenuOpened">
+                                    <MenuItem Header="_Rename…" Tag="Rename" Click="RenameExplorerObject" />
+                                    <MenuItem Header="_Drop…" Tag="Drop" Click="DropExplorerObject" />
+                                    <MenuItem Header="_Properties…" Tag="Properties" Click="OpenObjectPropertiesFromMenu" />
+                                </ContextMenu>
+                                <ContextMenu x:Key="CatalogFolderMenu" Opened="OnExplorerMenuOpened">
+                                    <MenuItem Header="_Refresh" Tag="Refresh" Click="RefreshExplorerBranch" />
+                                </ContextMenu>
+                                <ContextMenu x:Key="RoutineMenu" Opened="OnExplorerMenuOpened">
+                                    <MenuItem Header="_View Definition" Click="OpenRoutineDefinitionFromMenu" />
+                                    <MenuItem Header="_Script Changes" Click="ScriptRoutineChangesFromMenu" />
+                                    <MenuItem Header="View De_pendencies" Click="OpenRoutineDependenciesFromMenu" />
+                                </ContextMenu>
+                                <ContextMenu x:Key="ServerMenu" Opened="OnExplorerMenuOpened">
+                                    <MenuItem Header="Open _Process List" Tag="ProcessList" Click="OpenProcessListFromMenu" />
+                                    <MenuItem Header="Open Query P_rofiler" Tag="Profiler" Click="OpenQueryProfilerFromMenu" />
+                                    <MenuItem Header="_New Query" Click="NewExplorerQuery" />
+                                    <MenuItem Header="_Users and Permissions…" Tag="Security" Click="OpenSecurityFromMenu" />
+                                    <MenuItem Header="Server _Diagnostics…" Tag="Diagnostics" Click="OpenServerDiagnosticsFromMenu" />
+                                    <Separator />
+                                    <MenuItem Header="_Disconnect" Click="DisconnectExplorerServer" />
+                                </ContextMenu>
+                                <Style x:Key="ExplorerRowMenu" TargetType="Grid">
+                                    <EventSetter Event="PreviewMouseRightButtonDown" Handler="SelectExplorerRow" />
+                                    <EventSetter Event="PreviewMouseLeftButtonDown" Handler="StartTrackingExplorerDrag" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.Server}">
+                                            <Setter Property="ContextMenu" Value="{StaticResource ServerMenu}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.Database}">
+                                            <Setter Property="ContextMenu" Value="{StaticResource DatabaseMenu}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.DatabasesFolder}">
+                                            <Setter Property="ContextMenu" Value="{StaticResource DatabasesFolderMenu}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.TablesFolder}">
+                                            <Setter Property="ContextMenu" Value="{StaticResource TablesFolderMenu}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.Schema}">
+                                            <Setter Property="ContextMenu" Value="{StaticResource TablesFolderMenu}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.ViewsFolder}">
+                                            <Setter Property="ContextMenu" Value="{StaticResource CatalogFolderMenu}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.Table}">
+                                            <Setter Property="ContextMenu" Value="{StaticResource TableMenu}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.View}">
+                                            <Setter Property="ContextMenu" Value="{StaticResource DatabaseObjectMenu}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.TableMember}">
+                                            <Setter Property="ContextMenu" Value="{StaticResource TableMemberMenu}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.RoutineFolder}">
+                                            <Setter Property="ContextMenu" Value="{StaticResource CatalogFolderMenu}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.TableFolder}">
+                                            <Setter Property="ContextMenu" Value="{StaticResource CatalogFolderMenu}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.Routine}">
+                                            <Setter Property="ContextMenu" Value="{StaticResource RoutineMenu}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                                <Style TargetType="TreeViewItem" BasedOn="{StaticResource ExplorerTreeItem}">
+                                    <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                                    <Setter Property="Padding" Value="1,0" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.Placeholder}">
+                                            <Setter Property="Focusable" Value="False" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TreeView.Resources>
+                            <TreeView.ItemTemplate>
+                                <HierarchicalDataTemplate ItemsSource="{Binding Children}">
+                                    <ContentControl Background="Transparent" Padding="2,2" Focusable="False" IsTabStop="False" ToolTip="{Binding Hint}"
+                                                    MouseDoubleClick="OnExplorerHeaderDoubleClick">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Tag="{Binding IconEngine}" Margin="0,0,5,0">
+                                                <Path.Style>
+                                                    <Style TargetType="Path" BasedOn="{StaticResource EngineIcon}">
+                                                        <Setter Property="Stroke" Value="{DynamicResource SecondaryInk}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.Server}">
+                                                                <Setter Property="Stroke" Value="{DynamicResource Accent}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.Folder}">
+                                                                <Setter Property="Data" Value="{StaticResource FolderIcon}" />
+                                                                <Setter Property="Stroke" Value="{DynamicResource FolderInk}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.DatabasesFolder}">
+                                                                <Setter Property="Data" Value="{StaticResource FolderIcon}" />
+                                                                <Setter Property="Stroke" Value="{DynamicResource FolderInk}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.TablesFolder}">
+                                                                <Setter Property="Data" Value="{StaticResource FolderIcon}" />
+                                                                <Setter Property="Stroke" Value="{DynamicResource FolderInk}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.ViewsFolder}">
+                                                                <Setter Property="Data" Value="{StaticResource FolderIcon}" />
+                                                                <Setter Property="Stroke" Value="{DynamicResource FolderInk}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.TableFolder}">
+                                                                <Setter Property="Data" Value="{StaticResource FolderIcon}" />
+                                                                <Setter Property="Stroke" Value="{DynamicResource FolderInk}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.RoutineFolder}">
+                                                                <Setter Property="Data" Value="{StaticResource FolderIcon}" />
+                                                                <Setter Property="Stroke" Value="{DynamicResource FolderInk}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.TableMember}">
+                                                                <Setter Property="Data" Value="{StaticResource TableMemberIcon}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.Database}">
+                                                                <Setter Property="Stroke" Value="{DynamicResource Accent}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.Table}">
+                                                                <Setter Property="Data" Value="{StaticResource TableIcon}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.View}">
+                                                                <Setter Property="Data" Value="{StaticResource ViewIcon}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.Routine}">
+                                                                <Setter Property="Data" Value="{StaticResource InsertSqlIcon}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.ProcessList}">
+                                                                <Setter Property="Data" Value="{StaticResource ProcessIcon}" />
+                                                                <Setter Property="Stroke" Value="{DynamicResource Accent}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.QueryProfiler}">
+                                                                <Setter Property="Data" Value="{StaticResource ProfilerIcon}" />
+                                                                <Setter Property="Stroke" Value="{DynamicResource Accent}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.Security}">
+                                                                <Setter Property="Data" Value="{StaticResource SecurityIcon}" />
+                                                                <Setter Property="Stroke" Value="{DynamicResource Accent}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:ExplorerNodeKind.ServerDiagnostics}">
+                                                                <Setter Property="Data" Value="{StaticResource ProcessIcon}" />
+                                                                <Setter Property="Stroke" Value="{DynamicResource Accent}" />
+                                                            </DataTrigger>
+                                                            <MultiDataTrigger>
+                                                                <MultiDataTrigger.Conditions>
+                                                                    <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=TreeViewItem}}" Value="True" />
+                                                                    <Condition Binding="{Binding IsSelectionActive, RelativeSource={RelativeSource AncestorType=TreeViewItem}}" Value="True" />
+                                                                </MultiDataTrigger.Conditions>
+                                                                <Setter Property="Stroke" Value="{DynamicResource ExplorerFocusInk}" />
+                                                            </MultiDataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Path.Style>
+                                            </Path>
+                                            <TextBlock Text="{Binding Name}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                                <Setter Property="FontWeight" Value="Bold" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </ContentControl>
+                                </HierarchicalDataTemplate>
+                            </TreeView.ItemTemplate>
+                        </TreeView>
+                        <TextBlock x:Name="ExplorerHint" Text="Connect to browse databases." Margin="11,12"
+                                   VerticalAlignment="Top" TextWrapping="Wrap" IsHitTestVisible="False"
+                                   Foreground="{DynamicResource SecondaryInk}" />
+                        <DockPanel x:Name="ExplorerSearchPanel" Visibility="Collapsed">
+                            <StackPanel DockPanel.Dock="Top" Margin="8,3,8,7">
+                                <TextBlock x:Name="ExplorerSearchScopeLabel" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Foreground="{DynamicResource Ink}" />
+                                <TextBlock x:Name="ExplorerSearchStatus" Margin="0,3,0,0" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource SecondaryInk}" AutomationProperties.LiveSetting="Polite" />
+                            </StackPanel>
+                            <ListBox x:Name="ExplorerSearchResults" BorderThickness="0" Padding="3,0"
+                                     AutomationProperties.Name="Object search results" PreviewKeyDown="ExplorerSearchKeyDown"
+                                     ToolTip="Press Enter or double-click to show an object in the tree"
+                                     MouseDoubleClick="RevealExplorerSearchResult"
+                                     ScrollViewer.CanContentScroll="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Margin="8,0,0,0" Text="{Binding Type}" />
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Label}" />
+                                                <TextBlock Text="{Binding Location}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Location}"
+                                                           Foreground="{DynamicResource SecondaryInk}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="Transparent"
+                          ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                          AutomationProperties.Name="Resize Object Explorer" />
+            <TabControl x:Name="QueryTabs" Grid.Column="2" Padding="0" BorderBrush="{DynamicResource Line}"
+                        AllowDrop="True" PreviewMouseMove="TrackTabDrag" PreviewMouseLeftButtonUp="StopTrackingTabDrag"
+                        PreviewDragOver="PreviewTabDragOver" PreviewDragLeave="OnTabDragLeave" PreviewDrop="DropWorkspaceTab"
+                        AutomationProperties.Name="Workspace tabs" SelectionChanged="QueryTabChanged">
+                <TabControl.Template>
+                    <ControlTemplate TargetType="TabControl">
+                        <Grid ClipToBounds="True" KeyboardNavigation.TabNavigation="Local">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Grid x:Name="WorkspaceTabStrip" Background="{DynamicResource ToolbarSurface}" Panel.ZIndex="1"
+                                  KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
+                                <Grid HorizontalAlignment="Left" Margin="3,3,3,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ScrollViewer x:Name="WorkspaceTabScroller" HorizontalScrollBarVisibility="Auto"
+                                                  VerticalScrollBarVisibility="Disabled" CanContentScroll="False" Focusable="False"
+                                                  AutomationProperties.Name="Scroll workspace tabs"
+                                                  PreviewMouseWheel="ScrollWorkspaceTabWheel" ScrollChanged="WorkspaceTabScrollChanged">
+                                        <WrapPanel IsItemsHost="True" Background="Transparent" />
+                                    </ScrollViewer>
+                                    <Button x:Name="NewQueryTabButton" Grid.Column="1" VerticalAlignment="Top"
+                                            Style="{StaticResource ToolbarIconAction}" Content="{StaticResource AddQueryTabIcon}"
+                                            Padding="4" Margin="3,0,0,2"
+                                            Command="{x:Static local:MainWindow.NewQueryCommand}"
+                                            CommandTarget="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
+                                            AutomationProperties.Name="New query tab" ToolTip="New Query (Ctrl+N)" />
+                                </Grid>
+                                <Canvas IsHitTestVisible="False">
+                                    <Border x:Name="TabDropIndicator" Background="{DynamicResource Accent}" Width="3"
+                                            CornerRadius="1.5" Visibility="Collapsed" />
+                                </Canvas>
+                            </Grid>
+                            <Border Grid.Row="1" Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                    KeyboardNavigation.DirectionalNavigation="Contained" KeyboardNavigation.TabNavigation="Local"
+                                    KeyboardNavigation.TabIndex="2">
+                                <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"
+                                                  Margin="{TemplateBinding Padding}" />
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding WrapWorkspaceTabs, RelativeSource={RelativeSource AncestorType=local:MainWindow}}" Value="True">
+                                <Setter TargetName="WorkspaceTabScroller" Property="HorizontalScrollBarVisibility" Value="Disabled" />
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </TabControl.Template>
+            </TabControl>
+        </Grid>
+    </DockPanel>
+</Window>

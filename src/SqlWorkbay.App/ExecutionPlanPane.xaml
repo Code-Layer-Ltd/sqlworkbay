@@ -1,0 +1,60 @@
+<UserControl x:Class="SqlWorkbay.App.ExecutionPlanPane"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SqlWorkbay.App"
+             Background="{DynamicResource DocumentSurface}">
+    <TabControl x:Name="PlanViews" BorderThickness="0" SelectionChanged="SelectPlanView"
+                AutomationProperties.Name="Execution plan views">
+        <TabItem Header="_Visual Plan">
+            <DockPanel>
+                <Border DockPanel.Dock="Top" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}"
+                        BorderThickness="0,0,0,1" Padding="9,4">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="_Compare Plans…" Style="{StaticResource WorkbayButton}" Margin="0,0,9,0"
+                                    Command="{x:Static local:MainWindow.ComparePlansCommand}"
+                                    CommandTarget="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
+                                    ToolTipService.ShowOnDisabled="True" ToolTip="Capture two plans for the same database engine to compare them." />
+                            <Label Content="_Zoom" Padding="0,0,5,0" Target="{Binding ElementName=ZoomInput}" />
+                            <Slider x:Name="ZoomInput" Minimum="0.35" Maximum="1.5" Value="1" Width="78"
+                                    SmallChange="0.05" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Value, ElementName=ZoomInput, StringFormat=P0}"
+                                       Width="45" TextAlignment="Right" Foreground="{DynamicResource SecondaryInk}" />
+                        </StackPanel>
+                        <TextBlock x:Name="PlanStatus" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource SecondaryInk}" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                    </DockPanel>
+                </Border>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="3*" MinWidth="140" />
+                        <ColumnDefinition Width="5" />
+                        <ColumnDefinition Width="2*" MinWidth="140" />
+                    </Grid.ColumnDefinitions>
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                  AutomationProperties.Name="Operator graph">
+                        <Canvas x:Name="Graph" Width="0" Height="0" Background="{DynamicResource DocumentSurface}">
+                            <Canvas.LayoutTransform>
+                                <ScaleTransform ScaleX="{Binding Value, ElementName=ZoomInput}"
+                                                ScaleY="{Binding Value, ElementName=ZoomInput}" />
+                            </Canvas.LayoutTransform>
+                        </Canvas>
+                    </ScrollViewer>
+                    <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="{DynamicResource Surface}"
+                                  ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" AutomationProperties.Name="Resize plan details" />
+                    <DockPanel Grid.Column="2" Margin="8,4,8,7">
+                        <TextBlock x:Name="OperatorTitle" DockPanel.Dock="Top" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,6" />
+                        <TextBox x:Name="OperatorDetails" IsReadOnly="True" TextWrapping="Wrap" Padding="6,4"
+                                 VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Selected operator details" />
+                    </DockPanel>
+                </Grid>
+            </DockPanel>
+        </TabItem>
+        <TabItem x:Name="RawTab" Header="_JSON">
+            <TextBox x:Name="RawJson" IsReadOnly="True" Padding="8" BorderThickness="0"
+                     FontFamily="Cascadia Mono, Consolas" HorizontalScrollBarVisibility="Auto"
+                     VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Raw execution plan" />
+        </TabItem>
+    </TabControl>
+</UserControl>

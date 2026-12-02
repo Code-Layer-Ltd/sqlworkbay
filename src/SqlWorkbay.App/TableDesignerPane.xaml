@@ -1,0 +1,93 @@
+<UserControl x:Class="SqlWorkbay.App.TableDesignerPane"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Background="{DynamicResource DocumentSurface}">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="3*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="2*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <StackPanel>
+            <TextBlock x:Name="TableTitle" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"
+                       TextTrimming="CharacterEllipsis" />
+            <DockPanel x:Name="TableNameEntry" Visibility="Collapsed" Margin="0,0,0,12">
+                <Label Content="_Table name" Target="{Binding ElementName=TableNameInput}" DockPanel.Dock="Left"
+                       Padding="0,3,8,3" />
+                <TextBox x:Name="TableNameInput" MaxLength="64" MinWidth="230" Padding="5,3"
+                         HorizontalAlignment="Left" />
+            </DockPanel>
+        </StackPanel>
+        <TabControl x:Name="DesignTabs" Grid.Row="1" SelectionChanged="UpdateActions"
+                    AutomationProperties.Name="Table design sections">
+            <TabItem x:Name="ColumnsTab" Header="_Columns">
+                <DataGrid x:Name="ColumnsGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                          SelectionMode="Single" AlternatingRowBackground="{DynamicResource AlternateRow}"
+                          AutomationProperties.Name="Column design">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Name" Width="140" Binding="{Binding Name}" />
+                        <DataGridComboBoxColumn x:Name="ColumnTypeColumn" Header="MySQL type" Width="143"
+                                                SelectedItemBinding="{Binding Type, UpdateSourceTrigger=PropertyChanged}">
+                            <DataGridComboBoxColumn.ElementStyle>
+                                <Style TargetType="ComboBox" BasedOn="{StaticResource WorkbayPicker}">
+                                    <Setter Property="IsHitTestVisible" Value="False" />
+                                    <Setter Property="Focusable" Value="False" />
+                                </Style>
+                            </DataGridComboBoxColumn.ElementStyle>
+                            <DataGridComboBoxColumn.EditingElementStyle>
+                                <Style TargetType="ComboBox" BasedOn="{StaticResource WorkbayPicker}">
+                                    <Setter Property="MaxDropDownHeight" Value="290" />
+                                </Style>
+                            </DataGridComboBoxColumn.EditingElementStyle>
+                        </DataGridComboBoxColumn>
+                        <DataGridTextColumn Header="Size / values" Width="100" Binding="{Binding Size}" />
+                        <DataGridCheckBoxColumn Header="Not null" Width="73"
+                                                Binding="{Binding IsNotNull, UpdateSourceTrigger=PropertyChanged}" />
+                        <DataGridTextColumn Header="Attributes" Width="*" MinWidth="118" Binding="{Binding Attributes}" />
+                        <DataGridCheckBoxColumn x:Name="PrimaryKeyColumn" Header="Primary key" Width="84"
+                                                Visibility="Collapsed" Binding="{Binding IsPrimaryKey, UpdateSourceTrigger=PropertyChanged}" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+            <TabItem x:Name="IndexesTab" Header="_Indexes">
+                <DockPanel>
+                    <TextBlock x:Name="PrimaryKeyText" DockPanel.Dock="Top" Padding="8,5" TextTrimming="CharacterEllipsis"
+                               Background="{DynamicResource Surface}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                    <DataGrid x:Name="IndexesGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                              SelectionMode="Single" AlternatingRowBackground="{DynamicResource AlternateRow}"
+                              AutomationProperties.Name="Secondary index design">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Name" Width="150" Binding="{Binding Name}" />
+                            <DataGridTextColumn Header="Kind" Width="110" Binding="{Binding Kind}" />
+                            <DataGridTextColumn Header="MySQL definition" Width="*" MinWidth="190" Binding="{Binding Definition}" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+        </TabControl>
+        <DockPanel Grid.Row="2" Margin="0,8,0,8">
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                <Button x:Name="AddButton" Content="Add Column" Style="{StaticResource WorkbayButton}"
+                        Click="AddDraft" Margin="0,0,6,0" />
+                <Button Content="Remove Selected" Style="{StaticResource WorkbayButton}" Click="RemoveDraft" />
+            </StackPanel>
+            <Button x:Name="ReviewSqlButton" Content="_Review SQL" DockPanel.Dock="Right" Style="{StaticResource WorkbayButton}"
+                    Click="ReviewSql" Margin="6,0,0,0" />
+            <TextBlock x:Name="DefinitionHint" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       Foreground="{DynamicResource SecondaryInk}" />
+        </DockPanel>
+        <GroupBox x:Name="SqlPreviewGroup" Grid.Row="3" Header="Proposed ALTER TABLE">
+            <TextBox x:Name="SqlPreview" IsReadOnly="True" Padding="6" BorderThickness="0"
+                     FontFamily="Cascadia Mono, Consolas" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                     AutomationProperties.Name="Proposed table SQL" />
+        </GroupBox>
+        <TextBlock x:Name="ValidationText" Grid.Row="4" Margin="0,5,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Danger}" />
+        <StackPanel Grid.Row="5" Margin="0,12,0,0" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="OpenInQueryButton" Content="_Open in Query" Style="{StaticResource PrimaryButton}"
+                    Click="OpenQuery" Margin="0,0,8,0" />
+        </StackPanel>
+    </Grid>
+</UserControl>

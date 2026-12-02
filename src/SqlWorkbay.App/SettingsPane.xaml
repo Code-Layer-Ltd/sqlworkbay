@@ -1,0 +1,120 @@
+<UserControl x:Class="SqlWorkbay.App.SettingsPane"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:SqlWorkbay.App"
+        Background="{DynamicResource DocumentSurface}">
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="176" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Border Background="{DynamicResource ToolbarSurface}" BorderBrush="{DynamicResource Line}" BorderThickness="1,1,0,1">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="Settings" FontWeight="SemiBold" FontSize="17" Margin="12,11,10,9" />
+                <ListBox x:Name="Categories" Background="Transparent" BorderThickness="0" Padding="4,0"
+                         SelectionChanged="SelectCategory" AutomationProperties.Name="Settings categories">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                            <Setter Property="Padding" Value="8,7" />
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBoxItem Content="Appearance" />
+                    <ListBoxItem Content="Query execution" />
+                    <ListBoxItem Content="Query history" />
+                    <ListBoxItem x:Name="EditorCategory" Content="Query editor" />
+                    <ListBoxItem x:Name="ToolbarCategory" Content="Toolbar" />
+                </ListBox>
+            </DockPanel>
+        </Border>
+        <Border Grid.Column="1" Background="{DynamicResource DocumentSurface}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+            <ScrollViewer Padding="20,16" VerticalScrollBarVisibility="Auto">
+                <Grid>
+                    <StackPanel x:Name="AppearancePage">
+                        <TextBlock Text="Appearance" FontSize="21" FontWeight="SemiBold" Margin="0,0,0,15" />
+                        <Label Target="{Binding ElementName=ThemeInput}" Content="Color _theme" Padding="0,0,0,4" />
+                        <ComboBox x:Name="ThemeInput" Width="190" HorizontalAlignment="Left" MinHeight="29" SelectedValuePath="Tag"
+                                  SelectionChanged="ChangeSetting">
+                            <ComboBoxItem Content="Default" Tag="{x:Static local:WorkbayThemeName.CoolBreeze}" />
+                            <ComboBoxItem Content="Light gray" Tag="{x:Static local:WorkbayThemeName.DarkGray}" />
+                            <ComboBoxItem Content="Sand" Tag="{x:Static local:WorkbayThemeName.Sand}" />
+                            <ComboBoxItem Content="Sage" Tag="{x:Static local:WorkbayThemeName.Sage}" />
+                            <ComboBoxItem Content="Lavender" Tag="{x:Static local:WorkbayThemeName.Lavender}" />
+                            <ComboBoxItem Content="Dark Blue" Tag="{x:Static local:WorkbayThemeName.DarkBlue}" />
+                            <ComboBoxItem Content="Charcoal" Tag="{x:Static local:WorkbayThemeName.Charcoal}" />
+                            <ComboBoxItem Content="Dark Teal" Tag="{x:Static local:WorkbayThemeName.DarkTeal}" />
+                            <ComboBoxItem Content="Dark Plum" Tag="{x:Static local:WorkbayThemeName.DarkPlum}" />
+                        </ComboBox>
+                        <CheckBox x:Name="WrapWorkspaceTabsInput" Content="_Wrap workspace tabs onto multiple rows"
+                                  Margin="0,18,0,0" Checked="ChangeSetting" Unchecked="ChangeSetting" />
+                    </StackPanel>
+                    <StackPanel x:Name="ExecutionPage" Visibility="Collapsed">
+                        <TextBlock Text="Query execution" FontSize="21" FontWeight="SemiBold" Margin="0,0,0,15" />
+                        <Label Target="{Binding ElementName=RowLimitInput}" Content="Default SELECT row _limit" Padding="0,0,0,4" />
+                        <TextBox x:Name="RowLimitInput" Width="120" MinHeight="27" Padding="5,2" HorizontalAlignment="Left"
+                                 MaxLength="10" VerticalContentAlignment="Center" TextChanged="ChangeSetting" />
+                        <TextBlock Text="MySQL applies its default SELECT limit. SQL Server caps retained rows for eligible SELECT batches without TOP or FETCH." Foreground="{DynamicResource SecondaryInk}"
+                                   TextWrapping="Wrap" Margin="0,5,0,18" />
+                        <CheckBox x:Name="SafeUpdatesInput" Content="SAFE _UPDATES" FontWeight="SemiBold"
+                                  Checked="ChangeSetting" Unchecked="ChangeSetting" />
+                        <TextBlock Text="Ask before running an UPDATE without a WHERE clause." Foreground="{DynamicResource SecondaryInk}"
+                                   TextWrapping="Wrap" Margin="0,5,0,0" />
+                        <TextBlock x:Name="ValidationText" Foreground="{DynamicResource Danger}" TextWrapping="Wrap"
+                                   Visibility="Collapsed" Margin="0,10,0,0" />
+                    </StackPanel>
+                    <StackPanel x:Name="HistoryPage" Visibility="Collapsed">
+                        <TextBlock Text="Query history" FontSize="21" FontWeight="SemiBold" Margin="0,0,0,15" />
+                        <CheckBox x:Name="RecordHistoryInput" Content="_Record query history" FontWeight="SemiBold"
+                                  Checked="ChangeSetting" Unchecked="ChangeSetting" />
+                        <TextBlock Text="Keeps up to 100 recent statements in query-history.json beside the app. Open Query History to search or clear it."
+                                   Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" Margin="0,5,0,0" />
+                    </StackPanel>
+                    <StackPanel x:Name="EditorPage" Visibility="Collapsed">
+                        <TextBlock Text="Query editor" FontSize="21" FontWeight="SemiBold" Margin="0,0,0,15" />
+                        <CheckBox x:Name="WordWrapInput" Content="_Word wrap" FontWeight="SemiBold"
+                                  Checked="ChangeSetting" Unchecked="ChangeSetting" />
+                    </StackPanel>
+                    <StackPanel x:Name="ToolbarPage" Visibility="Collapsed">
+                        <TextBlock Text="Toolbar" FontSize="21" FontWeight="SemiBold" Margin="0,0,0,15" />
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ListBox x:Name="ToolbarCommandsList" Height="268" SelectionChanged="UpdateToolbarMoveButtons"
+                                     Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Toolbar buttons">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                                        <Setter Property="Padding" Value="6,4" />
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <CheckBox Content="{Binding Label}" IsChecked="{Binding Visible, Mode=OneWay}"
+                                                  Checked="ChangeToolbarVisibility" Unchecked="ChangeToolbarVisibility" />
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                                <Button x:Name="MoveToolbarUpButton" Content="Move _Up" Style="{StaticResource WorkbayButton}"
+                                        Click="MoveToolbarButton" Margin="0,0,0,6" />
+                                <Button x:Name="MoveToolbarDownButton" Content="Move _Down" Style="{StaticResource WorkbayButton}"
+                                        Click="MoveToolbarButton" />
+                            </StackPanel>
+                        </Grid>
+                        <CheckBox x:Name="ToolbarIconsOnlyInput" Content="_Icons only" Checked="ChangeSetting" Unchecked="ChangeSetting" />
+                        <Button x:Name="RestoreToolbarButton" Content="_Restore Defaults" Style="{StaticResource WorkbayButton}"
+                                Click="RestoreToolbarDefaults" HorizontalAlignment="Left" Margin="0,12,0,0" />
+                    </StackPanel>
+                </Grid>
+            </ScrollViewer>
+        </Border>
+        <TextBlock x:Name="SaveStatus" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,9,0,0"
+                   Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" />
+    </Grid>
+</UserControl>

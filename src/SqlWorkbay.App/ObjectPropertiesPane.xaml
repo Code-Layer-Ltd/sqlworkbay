@@ -1,0 +1,163 @@
+<UserControl x:Class="SqlWorkbay.App.ObjectPropertiesPane"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:SqlWorkbay.App"
+        Background="{DynamicResource DocumentSurface}" Loaded="LoadProperties">
+    <UserControl.Resources>
+        <local:StorageSizeConverter x:Key="StorageSize" />
+        <Style x:Key="PropertiesGrid" TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+            <Setter Property="AutoGenerateColumns" Value="False" />
+            <Setter Property="IsReadOnly" Value="True" />
+            <Setter Property="CanUserAddRows" Value="False" />
+            <Setter Property="SelectionMode" Value="Single" />
+            <Setter Property="AlternatingRowBackground" Value="{DynamicResource AlternateRow}" />
+            <Setter Property="EnableRowVirtualization" Value="True" />
+        </Style>
+    </UserControl.Resources>
+    <DockPanel Margin="12">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,9">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="RefreshButton" Content="_Refresh" Style="{StaticResource WorkbayButton}"
+                        Click="RefreshProperties" />
+                <Button x:Name="CountRowsButton" Content="_Count Rows" Style="{StaticResource WorkbayButton}"
+                        Margin="6,0,0,0" Click="CountRows"
+                        ToolTip="Count rows visible to this connection. Large tables can take time." />
+                <Button x:Name="CancelButton" Content="Cancel" Style="{StaticResource WorkbayButton}"
+                        Margin="6,0,0,0" Click="CancelRead" Visibility="Collapsed" />
+            </StackPanel>
+            <StackPanel Margin="0,0,8,0">
+                <TextBlock x:Name="ObjectName" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                <TextBlock x:Name="ConnectionName" Foreground="{DynamicResource SecondaryInk}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </DockPanel>
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+            <TextBlock x:Name="CatalogReadText" Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" Visibility="Collapsed" />
+            <TextBlock x:Name="StatusText" TextWrapping="Wrap" Visibility="Collapsed" />
+            <TextBlock x:Name="CountText" Margin="0,3,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+            <TextBlock x:Name="SourceNote" Foreground="{DynamicResource SecondaryInk}" Margin="0,3,0,0"
+                       TextWrapping="Wrap" Visibility="Collapsed" />
+        </StackPanel>
+        <TabControl x:Name="Sections" AutomationProperties.Name="Object properties sections">
+            <TabItem x:Name="OverviewTab" Header="_Overview">
+                <DataGrid x:Name="SummaryGrid" Style="{StaticResource PropertiesGrid}" AutomationProperties.Name="Object overview">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Property" Binding="{Binding Name}" Width="205" />
+                        <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="*" MinWidth="155">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="TextWrapping" Value="Wrap" />
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+            <TabItem x:Name="TablesTab" Header="_Tables" Visibility="Collapsed">
+                <DockPanel>
+                    <Button x:Name="InspectTableButton" Content="Table _Properties…" Style="{StaticResource WorkbayButton}"
+                            DockPanel.Dock="Top" HorizontalAlignment="Left" Margin="0,0,0,5" Click="OpenSelectedTable" />
+                    <DataGrid x:Name="TablesGrid" Style="{StaticResource PropertiesGrid}" SelectionChanged="ChangeSelection"
+                              MouseDoubleClick="OpenTableRow" AutomationProperties.Name="Table storage">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Schema" Binding="{Binding Object.Schema}" Width="105" />
+                            <DataGridTextColumn Header="Table" Binding="{Binding Object.Name}" Width="*" MinWidth="135" />
+                            <DataGridTextColumn Header="Est. rows" Binding="{Binding Space.EstimatedRows, StringFormat=N0, TargetNullValue=Unavailable}" Width="108" />
+                            <DataGridTextColumn Header="Data size" Binding="{Binding Space.DataBytes, Converter={StaticResource StorageSize}}" Width="97" />
+                            <DataGridTextColumn Header="Index size" Binding="{Binding Space.IndexBytes, Converter={StaticResource StorageSize}}" Width="97" />
+                            <DataGridTextColumn x:Name="TableSizeColumn" Header="Total size"
+                                                Binding="{Binding Space.TotalBytes, Converter={StaticResource StorageSize}}" Width="97" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem x:Name="FilesTab" Header="_Files" Visibility="Collapsed">
+                <DataGrid x:Name="FilesGrid" Style="{StaticResource PropertiesGrid}" AutomationProperties.Name="Database files">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="File" Binding="{Binding Name}" Width="*" MinWidth="150" />
+                        <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="140" />
+                        <DataGridTextColumn Header="Allocated" Binding="{Binding AllocatedBytes, Converter={StaticResource StorageSize}}" Width="116" />
+                        <DataGridTextColumn Header="Used" Binding="{Binding UsedBytes, Converter={StaticResource StorageSize}}" Width="116" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+            <TabItem x:Name="PartitionsTab" Header="_Partitions" Visibility="Collapsed">
+                <DataGrid x:Name="PartitionsGrid" Style="{StaticResource PropertiesGrid}" AutomationProperties.Name="Table partitions">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Partition" Binding="{Binding Name}" Width="*" MinWidth="124" />
+                        <DataGridTextColumn Header="Est. rows" Binding="{Binding Space.EstimatedRows, StringFormat=N0, TargetNullValue=Unavailable}" Width="108" />
+                        <DataGridTextColumn Header="Data size" Binding="{Binding Space.DataBytes, Converter={StaticResource StorageSize}}" Width="97" />
+                        <DataGridTextColumn x:Name="PartitionIndexSizeColumn" Header="Index size"
+                                            Binding="{Binding Space.IndexBytes, Converter={StaticResource StorageSize}}" Width="97" />
+                        <DataGridTextColumn x:Name="PartitionReservedColumn" Header="Reserved"
+                                            Binding="{Binding Space.ReservedBytes, Converter={StaticResource StorageSize}}" Width="97" />
+                        <DataGridTextColumn x:Name="PartitionCompressionColumn" Header="Compression" Binding="{Binding Compression}" Width="133" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+            <TabItem x:Name="IndexesTab" Header="_Indexes" Visibility="Collapsed">
+                <DockPanel>
+                    <Button x:Name="InspectIndexButton" Content="Index _Properties…" Style="{StaticResource WorkbayButton}"
+                            DockPanel.Dock="Top" HorizontalAlignment="Left" Margin="0,0,0,5" Click="OpenSelectedIndex" />
+                    <DataGrid x:Name="IndexesGrid" Style="{StaticResource PropertiesGrid}" SelectionChanged="ChangeSelection"
+                              MouseDoubleClick="OpenIndexRow" AutomationProperties.Name="Indexes">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Index" Binding="{Binding Name}" Width="*" MinWidth="155" />
+                            <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="*" MinWidth="140" />
+                            <DataGridCheckBoxColumn Header="Unique" Binding="{Binding IsUnique}" Width="70" />
+                            <DataGridTextColumn Header="Size" Binding="{Binding SizeBytes, Converter={StaticResource StorageSize}}" Width="120" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem x:Name="IndexColumnsTab" Header="_Index Columns" Visibility="Collapsed">
+                <DataGrid x:Name="IndexColumnsGrid" Style="{StaticResource PropertiesGrid}" AutomationProperties.Name="Index columns">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Key position" Binding="{Binding KeyPosition}" Width="90" />
+                        <DataGridTextColumn Header="Column or expression" Binding="{Binding Name}" Width="*" MinWidth="150" />
+                        <DataGridTextColumn Header="Role" Binding="{Binding Role}" Width="85" />
+                        <DataGridTextColumn Header="Order" Binding="{Binding Order}" Width="100" />
+                        <DataGridTextColumn x:Name="PrefixColumn" Header="Prefix length" Binding="{Binding PrefixLength}" Width="90" />
+                        <DataGridTextColumn x:Name="DistinctColumn" Header="Est. distinct" Binding="{Binding EstimatedDistinct, StringFormat=N0}" Width="96" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+            <TabItem x:Name="ColumnsTab" Header="_Columns" Visibility="Collapsed">
+                <DataGrid x:Name="ColumnsGrid" Style="{StaticResource PropertiesGrid}" AutomationProperties.Name="View columns">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Column" Binding="{Binding Name}" Width="*" MinWidth="140" />
+                        <DataGridTextColumn Header="Type" Binding="{Binding Definition}" Width="2*" MinWidth="140" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+            <TabItem x:Name="DefinitionTab" Header="_Definition" Visibility="Collapsed">
+                <TextBox x:Name="DefinitionText" FontFamily="Cascadia Mono, Consolas" Padding="8"
+                         IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="View definition" />
+            </TabItem>
+            <TabItem x:Name="MaintenanceTab" Header="_Maintenance" Visibility="Collapsed">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="10">
+                        <Label Content="_Action" Target="{Binding ElementName=MaintenanceActionInput}" Padding="0,0,0,4" />
+                        <ComboBox x:Name="MaintenanceActionInput" DisplayMemberPath="Name" Width="200" HorizontalAlignment="Left"
+                                  SelectionChanged="ChangeMaintenanceAction" />
+                        <StackPanel x:Name="MaintenanceIndexRow" Margin="0,8,0,0" Visibility="Collapsed">
+                            <Label Content="_Index" Target="{Binding ElementName=MaintenanceIndexInput}" Padding="0,0,0,4" />
+                            <ComboBox x:Name="MaintenanceIndexInput" DisplayMemberPath="Name" SelectedValuePath="Name"
+                                      HorizontalAlignment="Stretch" SelectionChanged="ChangeMaintenanceIndex" />
+                            <TextBlock x:Name="MaintenanceIndexHint" Margin="0,4,0,0" Foreground="{DynamicResource SecondaryInk}"
+                                       TextWrapping="Wrap" Visibility="Collapsed" />
+                        </StackPanel>
+                        <TextBlock x:Name="MaintenanceActionNote" Margin="0,8,0,8" Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" />
+                        <Label Content="_SQL to run" Target="{Binding ElementName=MaintenanceSql}" Padding="0,0,0,4" />
+                        <TextBox x:Name="MaintenanceSql" IsReadOnly="True" Padding="8"
+                                 FontFamily="Cascadia Mono, Consolas" TextWrapping="Wrap" />
+                        <Button x:Name="RunMaintenanceButton" Content="_Run" Style="{StaticResource WorkbayButton}"
+                                HorizontalAlignment="Left" Margin="0,8,0,0" Click="RunMaintenance" />
+                        <TextBox x:Name="MaintenanceOutput" IsReadOnly="True" TextWrapping="Wrap" Padding="8"
+                                 Margin="0,12,0,0" Visibility="Collapsed" AutomationProperties.Name="Maintenance result" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</UserControl>

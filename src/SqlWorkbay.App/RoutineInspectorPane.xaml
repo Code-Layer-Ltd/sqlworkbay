@@ -1,0 +1,27 @@
+<UserControl x:Class="SqlWorkbay.App.RoutineInspectorPane"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Background="{DynamicResource DocumentSurface}">
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <TextBlock x:Name="RoutineName" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8" TextWrapping="Wrap" />
+        <TextBlock x:Name="Note" Grid.Row="1" Margin="0,0,0,8" Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" />
+        <TextBox x:Name="Definition" Grid.Row="2" Visibility="Collapsed" IsReadOnly="True" IsUndoEnabled="False"
+                 AcceptsReturn="True" Padding="8"
+                 FontFamily="Cascadia Mono, Consolas" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                 AutomationProperties.Name="Routine SQL definition" />
+        <DataGrid x:Name="Dependencies" Grid.Row="2" Visibility="Collapsed" AutoGenerateColumns="False"
+                  IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" RowHeight="26"
+                  AlternatingRowBackground="{DynamicResource AlternateRow}" AutomationProperties.Name="Routine dependencies">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Direction" Binding="{Binding Direction}" Width="120" />
+                <DataGridTextColumn Header="Object" Binding="{Binding ObjectName}" Width="*" MinWidth="200" />
+                <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="180" />
+            </DataGrid.Columns>
+        </DataGrid>
+    </Grid>
+</UserControl>

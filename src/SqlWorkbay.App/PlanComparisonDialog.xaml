@@ -1,0 +1,87 @@
+<Window x:Class="SqlWorkbay.App.PlanComparisonDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Compare Execution Plans" Width="1000" Height="680" MinWidth="690" MinHeight="460"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner" Style="{StaticResource WorkbayWindow}">
+    <Window.Resources>
+        <DataTemplate x:Key="OperatorCell">
+            <StackPanel Margin="{Binding Indent}" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding Name}" />
+                <TextBlock Text="{Binding Metrics}" Foreground="{DynamicResource SecondaryInk}"
+                           TextWrapping="Wrap" FontSize="12" />
+            </StackPanel>
+        </DataTemplate>
+    </Window.Resources>
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="2*" />
+            <RowDefinition Height="*" MinHeight="98" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <Label Content="_Baseline" Target="{Binding ElementName=BaselinePlan}" Padding="0,0,0,4" />
+                <ComboBox x:Name="BaselinePlan" DisplayMemberPath="Label" SelectionChanged="RefreshComparison" />
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <Label Content="Co_mparison" Target="{Binding ElementName=ComparisonPlan}" Padding="0,0,0,4" />
+                <ComboBox x:Name="ComparisonPlan" DisplayMemberPath="Label" SelectionChanged="RefreshComparison" />
+            </StackPanel>
+        </Grid>
+        <DockPanel Grid.Row="1" Margin="0,9,0,7">
+            <CheckBox x:Name="ChangesOnly" DockPanel.Dock="Right" Content="_Changes only" Margin="12,0,0,0"
+                      Checked="RefreshComparison" Unchecked="RefreshComparison" />
+            <TextBlock x:Name="ComparisonSummary" Foreground="{DynamicResource SecondaryInk}" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+        <DataGrid x:Name="DifferencesGrid" Grid.Row="2" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False"
+                  SelectionMode="Single" EnableRowVirtualization="True"
+                  SelectionChanged="ShowOperatorDetails" AutomationProperties.Name="Operator differences">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Change" Binding="{Binding Status}" Width="126" />
+                <DataGridTemplateColumn Header="Baseline operator" Width="*" MinWidth="205">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <ContentPresenter Content="{Binding Before}" ContentTemplate="{StaticResource OperatorCell}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Comparison operator" Width="*" MinWidth="205">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <ContentPresenter Content="{Binding After}" ContentTemplate="{StaticResource OperatorCell}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+        <Grid Grid.Row="3" Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <TextBlock x:Name="ChangeDetails" Grid.ColumnSpan="3" FontWeight="SemiBold" Margin="0,0,0,5" TextWrapping="Wrap" />
+            <TextBox x:Name="BaselineDetails" Grid.Row="1" IsReadOnly="True" Padding="6,4" TextWrapping="Wrap"
+                     VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Baseline operator details" />
+            <TextBox x:Name="ComparisonDetails" Grid.Row="1" Grid.Column="2" IsReadOnly="True" Padding="6,4" TextWrapping="Wrap"
+                     VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Comparison operator details" />
+        </Grid>
+        <DockPanel Grid.Row="4" Margin="0,9,0,0">
+            <Button DockPanel.Dock="Right" Content="_Close" Margin="10,0,0,0" IsCancel="True"
+                    Style="{StaticResource WorkbayButton}" />
+            <TextBlock x:Name="ComparisonNote" Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        </DockPanel>
+    </Grid>
+</Window>

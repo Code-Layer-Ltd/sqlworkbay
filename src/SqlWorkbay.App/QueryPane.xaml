@@ -1,0 +1,153 @@
+<UserControl x:Class="SqlWorkbay.App.QueryPane"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SqlWorkbay.App">
+    <Grid Background="{DynamicResource DocumentSurface}">
+        <Grid.RowDefinitions>
+            <RowDefinition x:Name="EditorRow" Height="3*" MinHeight="90" />
+            <RowDefinition x:Name="SplitterRow" Height="5" />
+            <RowDefinition x:Name="OutputRow" Height="2*" MinHeight="92" />
+        </Grid.RowDefinitions>
+
+        <DockPanel>
+            <Border x:Name="EditorSearchPanel" DockPanel.Dock="Top" Visibility="Collapsed" Padding="8,4"
+                    Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1"
+                    PreviewKeyDown="OnEditorSearchKeyDown">
+                <StackPanel>
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Left" Width="64" Text="Find" VerticalAlignment="Center" />
+                        <Button DockPanel.Dock="Right" Content="×" Style="{StaticResource ToolbarAction}"
+                                AutomationProperties.Name="Close Find and Replace" ToolTip="Close (Esc)" Click="CloseEditorSearch" />
+                        <CheckBox x:Name="EditorSearchMatchCase" DockPanel.Dock="Right" Content="Match case" Margin="6,0"
+                                  VerticalAlignment="Center" Checked="OnEditorSearchMatchCaseChanged" Unchecked="OnEditorSearchMatchCaseChanged" />
+                        <Button x:Name="EditorFindNextButton" DockPanel.Dock="Right" Content="↓" Style="{StaticResource ToolbarAction}"
+                                AutomationProperties.Name="Find next" ToolTip="Find next (Enter or F3)" Click="FindNextInEditor" />
+                        <Button x:Name="EditorFindPreviousButton" DockPanel.Dock="Right" Content="↑" Style="{StaticResource ToolbarAction}"
+                                AutomationProperties.Name="Find previous" ToolTip="Find previous (Shift+Enter or Shift+F3)" Click="FindPreviousInEditor" />
+                        <TextBlock x:Name="EditorSearchStatus" DockPanel.Dock="Right" Margin="8,0,4,0" MaxWidth="104"
+                                   VerticalAlignment="Center" Foreground="{DynamicResource SecondaryInk}" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                        <TextBox x:Name="EditorFindInput" Padding="5,2" VerticalContentAlignment="Center"
+                                 AutomationProperties.Name="Find text in SQL editor" TextChanged="OnEditorFindTextChanged" />
+                    </DockPanel>
+                    <DockPanel x:Name="EditorReplaceRow" Visibility="Collapsed" Margin="0,4,0,0">
+                        <TextBlock DockPanel.Dock="Left" Width="64" Text="Replace" VerticalAlignment="Center" />
+                        <Button x:Name="EditorReplaceAllButton" DockPanel.Dock="Right" Content="Replace All" Margin="4,0,0,0"
+                                Style="{StaticResource WorkbayButton}" MinHeight="24" Click="ReplaceAllInEditor" />
+                        <Button x:Name="EditorReplaceButton" DockPanel.Dock="Right" Content="Replace" Margin="4,0,0,0"
+                                Style="{StaticResource WorkbayButton}" MinHeight="24" Click="ReplaceInEditor" />
+                        <TextBox x:Name="EditorReplaceInput" Padding="5,2" VerticalContentAlignment="Center"
+                                 AutomationProperties.Name="Replacement text" />
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+            <local:SqlQueryEditor x:Name="Editor" Style="{StaticResource WorkbayTextBox}"
+                     FontFamily="Cascadia Mono, Consolas" FontSize="15" Foreground="{DynamicResource Ink}"
+                     BorderThickness="0" Padding="12,10" AcceptsReturn="True" AcceptsTab="True" AllowDrop="True"
+                     HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                     SpellCheck.IsEnabled="False" TextWrapping="NoWrap" UndoLimit="100"
+                     AutomationProperties.Name="SQL editor" TextChanged="OnEditorSearchDocumentChanged" KeyDown="OnEditorKeyDownDuringSearch" />
+        </DockPanel>
+
+        <GridSplitter x:Name="OutputSplitter" Grid.Row="1" Height="5" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                      Background="{DynamicResource Surface}" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
+                      ShowsPreview="True" AutomationProperties.Name="Resize query output" />
+
+        <Grid x:Name="OutputArea" Grid.Row="2" Background="{DynamicResource Surface}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <TabControl x:Name="OutputTabs" SelectionChanged="ShowSelectedOutput" AutomationProperties.Name="Query output tabs">
+                <TabControl.Template>
+                    <ControlTemplate TargetType="TabControl">
+                        <WrapPanel IsItemsHost="True" KeyboardNavigation.TabNavigation="Local" />
+                    </ControlTemplate>
+                </TabControl.Template>
+                <TabItem x:Name="ResultsTab" Header="Results" Padding="10,3" />
+                <TabItem x:Name="ExecutionPlanTab" Header="Execution Plan" Visibility="Collapsed" Padding="10,3" />
+                <TabItem x:Name="MessagesTab" Header="Messages" Padding="10,3" />
+            </TabControl>
+            <Border Grid.Row="1" Background="{DynamicResource DocumentSurface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
+                <Grid>
+                    <DockPanel x:Name="ResultPanel">
+                        <Border DockPanel.Dock="Top" Background="{DynamicResource Surface}" Padding="8,4"
+                                BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
+                            <DockPanel>
+                                <StackPanel x:Name="PageNavigation" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
+                                    <Button x:Name="PreviousPageButton" Content="‹" MinWidth="24" Click="PreviousPage"
+                                            Style="{StaticResource ToolbarAction}" ToolTip="Previous result page" AutomationProperties.Name="Previous result page" />
+                                    <TextBox x:Name="PageNumberInput" Width="48" Padding="3,0" TextAlignment="Center"
+                                             VerticalContentAlignment="Center" KeyDown="JumpToPage" MaxLength="10"
+                                             AutomationProperties.Name="Result page number" ToolTip="Enter a page number and press Enter" />
+                                    <TextBlock x:Name="PageTotal" Margin="6,0" VerticalAlignment="Center" />
+                                    <Button x:Name="NextPageButton" Content="›" MinWidth="24" Click="NextPage"
+                                            Style="{StaticResource ToolbarAction}" ToolTip="Next result page" AutomationProperties.Name="Next result page" />
+                                </StackPanel>
+                                <TextBlock x:Name="ResultCaption" Text="Run a query to see its results." VerticalAlignment="Center"
+                                           Foreground="{DynamicResource SecondaryInk}" TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                            </DockPanel>
+                        </Border>
+                        <TextBlock x:Name="QueryWarnings" DockPanel.Dock="Top" Visibility="Collapsed" Margin="8,4,8,4"
+                                   TextWrapping="Wrap" Foreground="{DynamicResource Danger}"
+                                   AutomationProperties.LiveSetting="Polite" />
+                        <Border x:Name="ResultEditPanel" DockPanel.Dock="Bottom" Visibility="Collapsed"
+                                Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}"
+                                BorderThickness="0,1,0,0" Padding="8,5">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,4">
+                                    <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                                        <Button x:Name="DiscardEditsButton" Content="_Discard Edits" Style="{StaticResource WorkbayButton}"
+                                                MinHeight="24" Click="DiscardEdits" Margin="0,0,6,0" />
+                                        <Button x:Name="PreviewEditsButton" Content="_Preview…" Style="{StaticResource PrimaryButton}"
+                                                MinHeight="24" Click="PreviewEdits" />
+                                    </WrapPanel>
+                                    <TextBlock x:Name="EditTarget" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                               Margin="0,0,8,0" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                                </DockPanel>
+                                <TextBlock x:Name="EditProblem" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,4,0,0"
+                                           Foreground="{DynamicResource Danger}" />
+                            </StackPanel>
+                        </Border>
+                        <DataGrid x:Name="ResultsGrid" BorderThickness="0" Background="{DynamicResource DocumentSurface}"
+                                  RowBackground="{DynamicResource DocumentSurface}"
+                                  AlternatingRowBackground="{DynamicResource AlternateRow}" RowHeight="25" ColumnHeaderHeight="28"
+                                  AutoGenerateColumns="False" EnableRowVirtualization="True" BeginningEdit="BeginResultCellEdit"
+                                  CellEditEnding="OnResultCellEditEnding"
+                                  EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                                  ScrollViewer.CanContentScroll="True" CanUserSortColumns="False"
+                                  CanUserAddRows="False" CanUserDeleteRows="False" ClipboardCopyMode="ExcludeHeader"
+                                  PreviewMouseRightButtonDown="SelectContextCell" PreviewKeyDown="OnResultsKeyDown"
+                                  HeadersVisibility="Column" SelectionUnit="Cell" GridLinesVisibility="Horizontal"
+                                  HorizontalGridLinesBrush="{DynamicResource GridLine}" AutomationProperties.Name="Query results">
+                            <DataGrid.ContextMenu>
+                                <ContextMenu Opened="OnCellMenuOpened">
+                                    <MenuItem Header="_Copy" Command="Copy"
+                                              CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                    <MenuItem Header="_Edit Value" InputGestureText="F2" Click="EditCellFromMenu" />
+                                    <MenuItem Header="Set to _NULL" Click="SetNullFromMenu" />
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
+                            <DataGrid.ColumnHeaderStyle>
+                                <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource WorkbayColumnHeader}">
+                                    <Setter Property="ContentTemplate">
+                                        <Setter.Value>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding}" />
+                                            </DataTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </DataGrid.ColumnHeaderStyle>
+                        </DataGrid>
+                    </DockPanel>
+                    <TextBox x:Name="Messages" Visibility="Collapsed" IsReadOnly="True" BorderThickness="0" Padding="12,9"
+                             FontFamily="Cascadia Mono, Consolas" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                             AutomationProperties.Name="Query messages" />
+                    <ContentControl x:Name="PlanHost" Visibility="Collapsed" />
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

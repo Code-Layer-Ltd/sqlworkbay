@@ -1,0 +1,123 @@
+<Window x:Class="SqlWorkbay.App.ConnectionDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Connect to Database" Width="540" SizeToContent="Height" ResizeMode="NoResize"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner" Style="{StaticResource WorkbayWindow}">
+    <StackPanel Margin="20">
+        <Grid x:Name="ConnectionFields">
+            <Grid.Resources>
+                <Style TargetType="Label">
+                    <Setter Property="Padding" Value="0,6,8,7" />
+                    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+                </Style>
+                <Style TargetType="TextBox" BasedOn="{StaticResource WorkbayTextBox}">
+                    <Setter Property="MinHeight" Value="28" />
+                    <Setter Property="VerticalContentAlignment" Value="Center" />
+                    <Setter Property="Padding" Value="5,1" />
+                    <Setter Property="Margin" Value="0,0,0,7" />
+                </Style>
+            </Grid.Resources>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="144" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Label Target="{Binding ElementName=ProfileInput}" Content="_Saved profile" />
+            <ComboBox x:Name="ProfileInput" Grid.Column="1" MinHeight="28" Margin="0,0,0,7"
+                      SelectionChanged="ChangeProfile" DisplayMemberPath="Name" />
+            <Label Grid.Row="1" Target="{Binding ElementName=ProfileNameInput}" Content="Profile _name (optional)" />
+            <TextBox x:Name="ProfileNameInput" Grid.Row="1" Grid.Column="1" MaxLength="80" />
+            <Label Grid.Row="2" Target="{Binding ElementName=EngineInput}" Content="_Engine" />
+            <ComboBox x:Name="EngineInput" Grid.Row="2" Grid.Column="1" MinHeight="28" Margin="0,0,0,7"
+                      SelectionChanged="ChangeEngine" DisplayMemberPath="Name" />
+            <Label x:Name="HostLabel" Grid.Row="3" Target="{Binding ElementName=HostInput}" Content="_Host" />
+            <TextBox x:Name="HostInput" Grid.Row="3" Grid.Column="1" Text="localhost" />
+            <Label x:Name="FileLabel" Grid.Row="3" Target="{Binding ElementName=FileInput}" Content="Database _file" />
+            <DockPanel x:Name="FilePanel" Grid.Row="3" Grid.Column="1" Margin="0,0,0,7">
+                <Button DockPanel.Dock="Right" Style="{StaticResource WorkbayButton}" Content="Browse…"
+                        Click="BrowseDatabaseFile" Margin="6,0,0,0" />
+                <TextBox x:Name="FileInput" Margin="0" />
+            </DockPanel>
+            <Label x:Name="ConnectionStringLabel" Grid.Row="3" Target="{Binding ElementName=ConnectionStringInput}"
+                   Content="Connection _string" />
+            <PasswordBox x:Name="ConnectionStringInput" Grid.Row="3" Grid.Column="1" MinHeight="28" Margin="0,0,0,7"
+                         VerticalContentAlignment="Center" Padding="5,1"
+                         AutomationProperties.Name="Connection string" />
+            <TextBlock x:Name="ConnectionStringHint" Grid.Row="4" Grid.Column="1" Margin="0,1,0,9"
+                       Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" />
+            <Label x:Name="PortLabel" Grid.Row="4" Target="{Binding ElementName=PortInput}" Content="_Port" />
+            <TextBox x:Name="PortInput" Grid.Row="4" Grid.Column="1" Text="3306" MaxLength="5" />
+            <Label x:Name="AuthenticationLabel" Grid.Row="5" Target="{Binding ElementName=AuthenticationInput}" Content="_Authentication" />
+            <ComboBox x:Name="AuthenticationInput" Grid.Row="5" Grid.Column="1" MinHeight="28" Margin="0,0,0,7"
+                      SelectionChanged="ChangeAuthentication">
+                <ComboBoxItem Content="SQL Server login" />
+                <ComboBoxItem Content="Windows authentication" />
+            </ComboBox>
+            <Label x:Name="UserLabel" Grid.Row="6" Target="{Binding ElementName=UserInput}" Content="_User" />
+            <TextBox x:Name="UserInput" Grid.Row="6" Grid.Column="1" />
+            <TextBlock x:Name="WindowsAccountHint" Grid.Row="6" Grid.Column="1" Margin="0,3,0,9"
+                       Text="Uses your current Windows account" Foreground="{DynamicResource SecondaryInk}" Visibility="Collapsed" />
+            <Label x:Name="PasswordLabel" Grid.Row="7" Target="{Binding ElementName=PasswordInput}" Content="Pass_word" />
+            <PasswordBox x:Name="PasswordInput" Grid.Row="7" Grid.Column="1" MinHeight="28" Margin="0,0,0,7"
+                         VerticalContentAlignment="Center" Padding="5,1" />
+            <Label x:Name="DatabaseLabel" Grid.Row="8" Target="{Binding ElementName=DatabaseInput}" Content="_Database (optional)" />
+            <TextBox x:Name="DatabaseInput" Grid.Row="8" Grid.Column="1" />
+            <Label x:Name="TlsLabel" Grid.Row="9" Target="{Binding ElementName=TlsInput}" Content="_TLS" />
+            <ComboBox x:Name="TlsInput" Grid.Row="9" Grid.Column="1" MinHeight="28" Margin="0,0,0,7"
+                      SelectedIndex="0">
+                <ComboBoxItem Content="Verify server identity" />
+                <ComboBoxItem Content="Encrypt without verifying identity" />
+                <ComboBoxItem x:Name="DisableTlsOption" Content="Disable TLS" Visibility="Collapsed" />
+            </ComboBox>
+            <Label x:Name="CaLabel" Grid.Row="10" Target="{Binding ElementName=CaInput}" Content="C_A file (optional)" />
+            <DockPanel x:Name="CaPanel" Grid.Row="10" Grid.Column="1" Margin="0,0,0,7">
+                <DockPanel.Style>
+                    <Style TargetType="DockPanel">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding SelectedIndex, ElementName=TlsInput}" Value="1">
+                                <Setter Property="IsEnabled" Value="False" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding SelectedIndex, ElementName=TlsInput}" Value="2">
+                                <Setter Property="IsEnabled" Value="False" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </DockPanel.Style>
+                <Button DockPanel.Dock="Right" Style="{StaticResource WorkbayButton}" Content="Browse…"
+                        Click="BrowseCaFile" Margin="6,0,0,0" />
+                <TextBox x:Name="CaInput" Margin="0" ToolTip="PEM file for a private certificate authority" />
+            </DockPanel>
+            <Label x:Name="CertificateNameLabel" Grid.Row="10" Target="{Binding ElementName=CertificateNameInput}" Content="Certificate _host (optional)" />
+            <TextBox x:Name="CertificateNameInput" Grid.Row="10" Grid.Column="1" ToolTip="Expected TLS certificate host name" />
+            <CheckBox x:Name="RememberPasswordInput" Grid.Row="11" Grid.Column="1"
+                      Content="Save password in Windows Credential Manager" Margin="0,0,0,7" />
+        </Grid>
+        <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto" Margin="0,3,0,0"
+                      Visibility="{Binding Visibility, ElementName=ValidationText}">
+            <TextBlock x:Name="ValidationText" Foreground="{DynamicResource Danger}"
+                       TextWrapping="Wrap" Visibility="Collapsed" />
+        </ScrollViewer>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button x:Name="TestButton" Style="{StaticResource WorkbayButton}" Content="Test Connection"
+                    Click="TestConnection" Margin="0,0,8,0" />
+            <Button x:Name="SubmitButton" Style="{StaticResource PrimaryButton}" Content="Connect"
+                    IsDefault="True" Click="Submit" Margin="0,0,8,0" />
+            <Button Style="{StaticResource WorkbayButton}" Content="Cancel" IsCancel="True" />
+        </StackPanel>
+    </StackPanel>
+</Window>

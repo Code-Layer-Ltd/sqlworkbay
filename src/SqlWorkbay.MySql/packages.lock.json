@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net11.0": {
+      "MySqlConnector": {
+        "type": "Direct",
+        "requested": "[3.0.0, )",
+        "resolved": "3.0.0",
+        "contentHash": "ioYpdWl4xa9iVNsnWzIsYUuSr5MJ3KRZJ69QvzQdfDd1ax6s6GDXs65gCTt/eY/fzG4IiYxCgiu5urWUfk3AwQ=="
+      },
+      "sqlworkbay.core": {
+        "type": "Project"
+      }
+    },
+    "net11.0/win-x64": {}
+  }
+}

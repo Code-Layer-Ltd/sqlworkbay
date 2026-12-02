@@ -1,0 +1,44 @@
+namespace SqlWorkbay.Core;
+
+public sealed record ObjectSpace(decimal? EstimatedRows, decimal? DataBytes, decimal? IndexBytes, decimal? ReservedBytes = null)
+{
+    public decimal? TotalBytes => DataBytes + IndexBytes;
+
+    public static ObjectSpace Sum(IEnumerable<ObjectSpace> spaces)
+    {
+        decimal? rows = 0, data = 0, indexes = 0, reserved = 0;
+        foreach (var space in spaces)
+        {
+            rows += space.EstimatedRows;
+            data += space.DataBytes;
+            indexes += space.IndexBytes;
+            reserved += space.ReservedBytes;
+        }
+        return new ObjectSpace(rows, data, indexes, reserved);
+    }
+}
+
+public sealed record TableSpace(DatabaseObject Object, ObjectSpace Space);
+
+public sealed record DatabaseStorageFile(string Name, string Type, decimal AllocatedBytes, decimal? UsedBytes);
+
+public sealed record DatabaseProperties(
+    IReadOnlyList<TableSpace> Tables, IReadOnlyList<DatabaseStorageFile> Files,
+    string? Collation, DateTimeOffset ReadAt, string? Note = null);
+
+public sealed record ObjectProperties(
+    ObjectSpace Space, string? StorageEngine, string? RowFormat, string? Collation,
+    IReadOnlyList<ObjectPartition> Partitions, IReadOnlyList<ObjectIndex> Indexes,
+    IReadOnlyList<CatalogColumn> Columns, string? Definition, DateTimeOffset ReadAt, string? Note = null);
+
+public sealed record ObjectPartition(string Name, ObjectSpace Space, string? Compression = null);
+
+public sealed record ObjectIndex(
+    string Name, string Type, bool IsUnique, bool IsPrimary, IReadOnlyList<ObjectIndexColumn> Columns,
+    decimal? SizeBytes, decimal? ReservedBytes = null, bool? IsVisible = null, bool IsDisabled = false,
+    string? Filter = null, DateTime? StatisticsUpdated = null, bool? AllowsPageLocks = null);
+
+public sealed record ObjectIndexColumn(
+    string Name, int? KeyPosition, string Role, string? Order, int? PrefixLength = null, decimal? EstimatedDistinct = null);
+
+public sealed record TableMaintenanceResult(bool Succeeded, IReadOnlyList<string> Messages);

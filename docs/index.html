@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SQL Workbay | Windows Client for MySQL and SQL Server</title>
+    <meta name="description" content="An open-source Windows client for MySQL and SQL Server with Object Explorer, tabbed queries, editable results, and CSV export.">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="SQL Workbay | Windows Client for MySQL and SQL Server">
+    <meta property="og:description" content="An open-source WPF client with a keyboard-friendly workspace, paged results, and database tools.">
+    <link rel="stylesheet" href="site.css">
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "SQL Workbay",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Windows",
+        "softwareRequirements": ".NET 11 Desktop Runtime and a MySQL or SQL Server connection",
+        "description": "Open-source Windows client for MySQL and SQL Server with tabbed queries, Object Explorer, and a table designer.",
+        "url": "https://github.com/effyteva/sqlworkbay",
+        "license": "https://spdx.org/licenses/MIT.html",
+        "isAccessibleForFree": true
+    }
+    </script>
+</head>
+<body>
+    <header>
+        <nav aria-label="Main navigation">
+            <a href="./">SQL Workbay</a>
+            <a href="mysql-workbench-alternative.html">Compare with MySQL Workbench</a>
+        </nav>
+    </header>
+    <main>
+        <h1>A Windows client for MySQL and SQL Server</h1>
+        <p class="intro">Browse servers, work in independent query tabs, and inspect results from one Windows workspace. Keep MySQL and SQL Server connections open side by side.</p>
+        <a class="action" href="https://github.com/effyteva/sqlworkbay">View the source on GitHub</a>
+        <section>
+            <h2>Query and inspect</h2>
+            <p>Run a selection with F5, check elapsed time, and cancel with Shift+F5. Search query history and reopen SQL in a new tab. Export a result set to CSV, or preview a primary-key-scoped UPDATE before executing an edit.</p>
+        </section>
+        <section>
+            <h2>Browse and design</h2>
+            <p>Explore columns, keys, constraints, triggers, and indexes. Open the first 100 rows or prepare a schema change in the table designer. Follow active connections with the auto-refreshing Process List.</p>
+        </section>
+        <section>
+            <h2>Built to keep results responsive</h2>
+            <p>WPF virtualizes grid cells and rows. The client batches reads, runs queries asynchronously, and stores later pages in temporary files to bound the memory needed to browse results.</p>
+        </section>
+    </main>
+    <footer>Windows · WPF and .NET 11 · MIT License</footer>
+</body>
+</html>

@@ -1,0 +1,93 @@
+<Window x:Class="SqlWorkbay.App.SecurityChangeDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="660" MinWidth="490" SizeToContent="Height" MaxHeight="790" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" Style="{StaticResource WorkbayWindow}" Loaded="LoadForm" Closed="CloseForm">
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <TextBlock x:Name="ContextText" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,9" />
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <Grid>
+                <StackPanel x:Name="FormPanel" KeyboardNavigation.TabNavigation="Continue">
+                    <StackPanel.Resources>
+                        <Style TargetType="Label">
+                            <Setter Property="Padding" Value="0,3" />
+                            <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+                        </Style>
+                        <Style TargetType="ComboBox" BasedOn="{StaticResource WorkbayPicker}">
+                            <Setter Property="MinHeight" Value="28" />
+                            <Setter Property="Margin" Value="0,0,0,7" />
+                        </Style>
+                        <Style TargetType="TextBox" BasedOn="{StaticResource WorkbayTextBox}">
+                            <Setter Property="MinHeight" Value="28" />
+                            <Setter Property="Margin" Value="0,0,0,7" />
+                            <Setter Property="Padding" Value="5,2" />
+                        </Style>
+                    </StackPanel.Resources>
+                    <Label Content="_Action" Target="{Binding ElementName=ActionPicker}" />
+                    <ComboBox x:Name="ActionPicker" DisplayMemberPath="Label" SelectionChanged="ChangeAction" />
+                    <StackPanel x:Name="NameRow" Visibility="Collapsed">
+                        <Label Content="_Name" Target="{Binding ElementName=NameInput}" />
+                        <TextBox x:Name="NameInput" />
+                    </StackPanel>
+                    <StackPanel x:Name="HostRow" Visibility="Collapsed">
+                        <Label Content="_Host" Target="{Binding ElementName=HostInput}" />
+                        <TextBox x:Name="HostInput" Text="localhost" />
+                    </StackPanel>
+                    <StackPanel x:Name="RelatedRow" Visibility="Collapsed">
+                        <Label x:Name="RelatedLabel" Target="{Binding ElementName=RelatedPicker}" />
+                        <ComboBox x:Name="RelatedPicker" DisplayMemberPath="DisplayName" SelectionChanged="ChooseRelated" />
+                    </StackPanel>
+                    <StackPanel x:Name="PasswordRow" Visibility="Collapsed">
+                        <Label Content="Pass_word" Target="{Binding ElementName=PasswordInput}" />
+                        <PasswordBox x:Name="PasswordInput" MinHeight="28" Padding="5,2" Margin="0,0,0,7"
+                                     AutomationProperties.Name="Account password" />
+                    </StackPanel>
+                    <StackPanel x:Name="PermissionRows" Visibility="Collapsed">
+                        <Label Content="_Target type" Target="{Binding ElementName=TargetPicker}" />
+                        <ComboBox x:Name="TargetPicker" DisplayMemberPath="Label" SelectionChanged="ChangePermissionScope" />
+                        <StackPanel x:Name="DatabaseRow" Visibility="Collapsed">
+                            <Label Content="_Database" Target="{Binding ElementName=DatabasePicker}" />
+                            <ComboBox x:Name="DatabasePicker" SelectionChanged="ChangePermissionScope" />
+                        </StackPanel>
+                        <StackPanel x:Name="SchemaRow" Visibility="Collapsed">
+                            <Label Content="_Schema" Target="{Binding ElementName=SchemaPicker}" />
+                            <ComboBox x:Name="SchemaPicker" />
+                        </StackPanel>
+                        <StackPanel x:Name="ObjectRow" Visibility="Collapsed">
+                            <Label Content="_Object" Target="{Binding ElementName=ObjectPicker}" />
+                            <ComboBox x:Name="ObjectPicker" DisplayMemberPath="Label" SelectionChanged="ChangePermissionObject" />
+                        </StackPanel>
+                        <StackPanel x:Name="ColumnRow" Visibility="Collapsed">
+                            <Label Content="_Column" Target="{Binding ElementName=ColumnPicker}" />
+                            <ComboBox x:Name="ColumnPicker" />
+                        </StackPanel>
+                        <Label Content="P_ermission" Target="{Binding ElementName=PermissionPicker}" />
+                        <ComboBox x:Name="PermissionPicker" />
+                    </StackPanel>
+                    <CheckBox x:Name="OptionInput" Margin="0,4,0,0" Visibility="Collapsed" />
+                </StackPanel>
+                <StackPanel x:Name="PreviewPanel" Visibility="Collapsed">
+                    <Label Content="_SQL to apply" Target="{Binding ElementName=SqlPreview}" />
+                    <TextBox x:Name="SqlPreview" IsReadOnly="True" TextWrapping="Wrap" MinHeight="115" Padding="8"
+                             Background="{DynamicResource DocumentSurface}" FontFamily="Cascadia Mono, Consolas"
+                             VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Security SQL preview" />
+                    <TextBlock x:Name="PreviewNote" Margin="0,8,0,0" Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+        <TextBlock x:Name="FormStatus" Grid.Row="2" Foreground="{DynamicResource Danger}" TextWrapping="Wrap" Margin="0,6,0,0" />
+        <StackPanel Grid.Row="3" Margin="0,12,0,0" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="Cancel" IsCancel="True" Style="{StaticResource WorkbayButton}" Margin="0,0,8,0" />
+            <Button x:Name="BackButton" Content="_Back" Style="{StaticResource WorkbayButton}" Click="BackToForm"
+                    Margin="0,0,8,0" Visibility="Collapsed" />
+            <Button x:Name="ReviewButton" Content="_Review SQL" Style="{StaticResource PrimaryButton}" Click="ReviewChange" IsDefault="True" />
+            <Button x:Name="ApplyButton" Content="_Apply Change" Style="{StaticResource PrimaryButton}" Visibility="Collapsed" Click="ApplyChange" />
+        </StackPanel>
+    </Grid>
+</Window>

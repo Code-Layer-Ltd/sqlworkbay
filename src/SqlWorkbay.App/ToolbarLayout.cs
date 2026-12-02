@@ -1,0 +1,51 @@
+namespace SqlWorkbay.App;
+
+internal readonly record struct ToolbarButtonSetting(string Id, bool Visible);
+
+internal static class ToolbarLayout
+{
+    private static readonly ButtonDefinition[] Defaults =
+    [
+        new(nameof(MainWindow.ConnectButton), "Connect"),
+        new(nameof(MainWindow.DisconnectButton), "Disconnect"),
+        new(nameof(MainWindow.NewQueryButton), "New Query"),
+        new(nameof(MainWindow.DatabaseToolbarItem), "Server and database"),
+        new(nameof(MainWindow.ExecuteButton), "Execute"),
+        new(nameof(MainWindow.CancelButton), "Cancel"),
+        new(nameof(MainWindow.ExplainButton), "Explain"),
+        new(nameof(MainWindow.ToggleResultsButton), "Toggle Results Pane"),
+        new(nameof(MainWindow.WordWrapButton), "Word Wrap"),
+        new(nameof(MainWindow.QueryHistoryButton), "Query History"),
+        new(nameof(MainWindow.OpenSqlButton), "Open SQL File", Visible: false),
+        new(nameof(MainWindow.SaveSqlButton), "Save SQL File", Visible: false),
+        new(nameof(MainWindow.SaveSqlAsButton), "Save SQL File As", Visible: false),
+        new(nameof(MainWindow.CloseTabToolbarButton), "Close Tab", Visible: false)
+    ];
+
+    private static readonly Dictionary<string, string> Labels = Defaults.ToDictionary(button => button.Id, button => button.Label);
+
+    internal static string LabelFor(string id) => Labels[id];
+
+    internal static ToolbarButtonSetting[] Normalize(ToolbarButtonSetting[]? stored)
+    {
+        var known = new HashSet<string>(StringComparer.Ordinal);
+        var buttons = new List<ToolbarButtonSetting>(Defaults.Length);
+        foreach (var button in stored ?? [])
+        {
+            if (button.Id is not null && Labels.ContainsKey(button.Id) && known.Add(button.Id))
+            {
+                buttons.Add(button);
+            }
+        }
+        foreach (var button in Defaults)
+        {
+            if (known.Add(button.Id))
+            {
+                buttons.Add(new ToolbarButtonSetting(button.Id, button.Visible));
+            }
+        }
+        return buttons.ToArray();
+    }
+
+    private sealed record ButtonDefinition(string Id, string Label, bool Visible = true);
+}

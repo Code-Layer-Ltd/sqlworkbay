@@ -1,0 +1,29 @@
+<Window x:Class="SqlWorkbay.App.ExplorerDdlPreview"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="650" Height="340" MinWidth="400" MinHeight="315" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" Style="{StaticResource WorkbayWindow}">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <TextBlock x:Name="ObjectName" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <StackPanel x:Name="NameRow" Grid.Row="1" Margin="0,8,0,0" Visibility="Collapsed">
+            <Label x:Name="NameLabel" Content="_New name" Target="{Binding ElementName=NewNameInput}" Padding="0,0,0,4" />
+            <TextBox x:Name="NewNameInput" Padding="6,3" TextChanged="UpdatePreview" />
+        </StackPanel>
+        <Label Grid.Row="2" Content="_SQL to execute" Target="{Binding ElementName=SqlPreview}" Padding="0,8,0,4" />
+        <TextBox x:Name="SqlPreview" Grid.Row="3" IsReadOnly="True" Padding="8" TextWrapping="Wrap"
+                 FontFamily="Cascadia Mono, Consolas" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="SQL to execute" />
+        <TextBlock x:Name="ActionNote" Grid.Row="4" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryInk}" />
+        <StackPanel Grid.Row="5" Margin="0,12,0,0" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="CancelButton" Content="Cancel" IsCancel="True" Style="{StaticResource WorkbayButton}" Margin="0,0,8,0" />
+            <Button x:Name="ApplyButton" Click="Confirm" Style="{StaticResource WorkbayButton}" />
+        </StackPanel>
+    </Grid>
+</Window>

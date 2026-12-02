@@ -1,0 +1,42 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="Ink" Color="#EFF7F5" />
+    <SolidColorBrush x:Key="SecondaryInk" Color="#BCD7D4" />
+    <SolidColorBrush x:Key="Surface" Color="#192E32" />
+    <SolidColorBrush x:Key="DocumentSurface" Color="#132428" />
+    <SolidColorBrush x:Key="InputSurface" Color="#14282C" />
+    <SolidColorBrush x:Key="HeaderSurface" Color="#244044" />
+    <SolidColorBrush x:Key="Line" Color="#3C585B" />
+    <SolidColorBrush x:Key="ControlBorder" Color="#92ABA9" />
+    <SolidColorBrush x:Key="Accent" Color="#8CDED3" />
+    <SolidColorBrush x:Key="PrimaryFill" Color="#20685F" />
+    <SolidColorBrush x:Key="AccentHover" Color="#1B5A52" />
+    <SolidColorBrush x:Key="AccentPressed" Color="#174A45" />
+    <SolidColorBrush x:Key="Danger" Color="#FFADB9" />
+    <SolidColorBrush x:Key="WorkspaceSurface" Color="#101F22" />
+    <SolidColorBrush x:Key="MenuSurface" Color="#172B2E" />
+    <SolidColorBrush x:Key="MenuInk" Color="#EFF7F5" />
+    <SolidColorBrush x:Key="MenuHotSurface" Color="#2B494C" />
+    <SolidColorBrush x:Key="ToolbarSurface" Color="#20373A" />
+    <SolidColorBrush x:Key="StatusSurface" Color="#1E3337" />
+    <SolidColorBrush x:Key="StatusInk" Color="#EFF7F5" />
+    <SolidColorBrush x:Key="StatusSecondaryInk" Color="#BCD7D4" />
+    <SolidColorBrush x:Key="PanelHeader" Color="#315456" />
+    <SolidColorBrush x:Key="AlternateRow" Color="#1A3035" />
+    <SolidColorBrush x:Key="GridLine" Color="#2C4247" />
+    <SolidColorBrush x:Key="ActionHover" Color="#274348" />
+    <SolidColorBrush x:Key="ActionPressed" Color="#345256" />
+    <SolidColorBrush x:Key="SelectionSurface" Color="#2B4D52" />
+    <SolidColorBrush x:Key="ExplorerFocusSurface" Color="#335056" />
+    <SolidColorBrush x:Key="ExplorerFocusInk" Color="#EFF7F5" />
+    <SolidColorBrush x:Key="ScrollThumb" Color="#8AA9AA" />
+    <SolidColorBrush x:Key="ScrollThumbHover" Color="#B0D6D1" />
+    <SolidColorBrush x:Key="FolderInk" Color="#F2CB83" />
+    <SolidColorBrush x:Key="SqlKeyword" Color="#9ECEFF" />
+    <SolidColorBrush x:Key="SqlFunction" Color="#DBBFFF" />
+    <SolidColorBrush x:Key="SqlIdentifier" Color="#A1DFD6" />
+    <SolidColorBrush x:Key="SqlString" Color="#FFCAA9" />
+    <SolidColorBrush x:Key="SqlNumber" Color="#F2D496" />
+    <SolidColorBrush x:Key="SqlComment" Color="#B8DBB0" />
+    <SolidColorBrush x:Key="SqlVariable" Color="#E8BBFC" />
+</ResourceDictionary>
