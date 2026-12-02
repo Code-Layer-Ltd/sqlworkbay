@@ -42,6 +42,12 @@
       },
       "sqlworkbay.core": {
         "type": "Project"
+      },
+      "sqlworkbay.providercontracts": {
+        "type": "Project",
+        "dependencies": {
+          "SqlWorkbay.Core": "[0.1.1, )"
+        }
       }
     },
     "net11.0/win-x64": {}

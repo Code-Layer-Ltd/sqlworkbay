@@ -5,11 +5,11 @@ namespace SqlWorkbay.App;
 
 public partial class ResultUpdatePreview : Window
 {
-    internal ResultUpdatePreview(IReadOnlyList<IResultUpdate> Updates, DatabaseEngine Engine, bool CanExecute)
+    internal ResultUpdatePreview(IReadOnlyList<IResultUpdate> Updates, string Script, bool CanExecute)
     {
         InitializeComponent();
         UpdateSummary.Text = $"{Updates.Count:N0} {(Updates.Count == 1 ? "row" : "rows")} to update";
-        ProposedSql.Text = ResultUpdates.Script(Updates, Engine);
+        ProposedSql.Text = Script;
         ExecuteUpdatesButton.IsEnabled = CanExecute;
         ExecutionNote.Text = !CanExecute ? "Rerun the original query to apply edits. You can copy the SQL from this preview." :
             Updates.Count > 1 ? "Updates run in order on the current session. If a later row fails, earlier updates stay applied." :

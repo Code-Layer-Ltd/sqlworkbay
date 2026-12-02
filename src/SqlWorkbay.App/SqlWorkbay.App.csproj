@@ -17,6 +17,7 @@
           Condition="Exists('$(NuGetPackageRoot)microsoft.data.sqlclient.sni.runtime/8.0.0/LICENSE.txt')" />
     <InternalsVisibleTo Include="SqlWorkbay.SmokeTests" />
     <ProjectReference Include="../SqlWorkbay.Core/SqlWorkbay.Core.csproj" />
+    <ProjectReference Include="../SqlWorkbay.ProviderContracts/SqlWorkbay.ProviderContracts.csproj" />
     <ProjectReference Include="../SqlWorkbay.Providers/SqlWorkbay.Providers.csproj" />
     <Using Include="SqlWorkbay.Providers" />
   </ItemGroup>

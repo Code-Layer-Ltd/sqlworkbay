@@ -1,11 +1,10 @@
 using System.Data.Common;
 using SqlWorkbay.Core;
-using SqlWorkbay.Drivers;
-using SqlWorkbay.SqlServer;
+using SqlWorkbay.Providers;
 
-namespace SqlWorkbay.Providers;
+namespace SqlWorkbay.Drivers;
 
-internal sealed class DriverDatabaseConnection(Func<DbConnection> Create) : DatabaseConnection
+internal sealed class DriverDatabaseConnection(Func<DbConnection> Create, Func<string, int, bool> RequiresConfirmation) : DatabaseConnection
 {
     private readonly DriverCatalog Catalog = new(Create);
     private DriverIdentifierQuoting Quoting = DriverIdentifierQuoting.Ansi;
@@ -38,7 +37,7 @@ internal sealed class DriverDatabaseConnection(Func<DbConnection> Create) : Data
         CancellationToken Token) => Catalog.ListColumnsAsync(Database, Schema, Table, Token);
 
     internal override Task<bool> RequiresConfirmationAsync(string Sql, string Version, int FirstLine) =>
-        Task.Run(() => SqlServerLanguage.RequiresConfirmation(Sql, FirstLine));
+        Task.Run(() => RequiresConfirmation(Sql, FirstLine));
 
     internal override string QuoteIdentifier(string Identifier) => Quoting.Quote(Identifier);
     internal override string QualifiedName(DatabaseObject Item) => Quoting.QualifiedName(Item);

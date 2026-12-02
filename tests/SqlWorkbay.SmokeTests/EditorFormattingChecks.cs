@@ -63,23 +63,24 @@ internal static partial class Program
         const string Script = "select 1;\r\nselect id from Items;\r\nselect 3;";
         int Start = Script.IndexOf("select id", StringComparison.Ordinal);
         const string Statement = "select id from Items;";
-        var Partial = SqlQueryFormatter.Format(Script, DatabaseEngine.MySql, Start, Statement.Length);
+        var Partial = Sql.FormatSql(Script, Start, Statement.Length);
         Check(Partial?.Text == "select 1;\r\nSELECT id\r\nFROM Items;\r\nselect 3;" &&
-            SqlQueryFormatter.Format(Script, DatabaseEngine.MySql, Start + 1, Statement.Length - 1) is null,
+            Sql.FormatSql(Script, Start + 1, Statement.Length - 1) is null,
             "Formatting must stay within the selection and preserve partially selected tokens.");
-        Check(SqlQueryFormatter.Format("select 'unfinished", DatabaseEngine.MySql, 0, 0) is null &&
-            SqlQueryFormatter.Format("select 'it\\'s ambiguous';", DatabaseEngine.MySql, 0, 0) is null &&
-            SqlQueryFormatter.Format("delimiter $$\nselect 1$$", DatabaseEngine.MySql, 0, 0) is null &&
-            SqlQueryFormatter.Format("select id, delimiter from Files;", DatabaseEngine.MySql, 0, 0) is null &&
-            SqlQueryFormatter.Format("copy data from stdin;\nselect 1\n\\.", DatabaseEngine.PostgreSql, 0, 0) is null,
+        Check(Sql.FormatSql("select 'unfinished", 0, 0) is null &&
+            Sql.FormatSql("select 'it\\'s ambiguous';", 0, 0) is null &&
+            Sql.FormatSql("delimiter $$\nselect 1$$", 0, 0) is null &&
+            Sql.FormatSql("select id, delimiter from Files;", 0, 0) is null &&
+            DatabaseProviders.Get(DatabaseEngine.PostgreSql).FormatSql("copy data from stdin;\nselect 1\n\\.", 0, 0) is null,
             "Formatting must preserve incomplete literals, custom delimiters, and PostgreSQL copy data.");
         Console.WriteLine("PASS query formatting across dialects, token preservation, and selection boundaries");
 
         static void CheckFormat(DatabaseEngine Engine, string Original, string Expected)
         {
-            var Result = SqlQueryFormatter.Format(Original, Engine, 0, 0);
+            var Provider = DatabaseProviders.Get(Engine);
+            var Result = Provider.FormatSql(Original, 0, 0);
             Check(Result?.Text == Expected, $"Unexpected {Engine} formatting: {Result?.Text ?? "<unchanged>"}");
-            Check(SqlQueryFormatter.Format(Expected, Engine, 0, 0) is null, $"{Engine} formatting must be idempotent.");
+            Check(Provider.FormatSql(Expected, 0, 0) is null, $"{Engine} formatting must be idempotent.");
         }
     }
 }

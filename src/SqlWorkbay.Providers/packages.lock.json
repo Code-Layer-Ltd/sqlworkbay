@@ -215,6 +215,7 @@
         "type": "Project",
         "dependencies": {
           "SqlWorkbay.Core": "[0.1.1, )",
+          "SqlWorkbay.ProviderContracts": "[0.1.1, )",
           "System.Data.Odbc": "[11.0.0, )",
           "System.Data.OleDb": "[11.0.0, )"
         }
@@ -222,27 +223,37 @@
       "sqlworkbay.mdb": {
         "type": "Project",
         "dependencies": {
-          "SqlWorkbay.Core": "[0.1.1, )"
+          "SqlWorkbay.Core": "[0.1.1, )",
+          "SqlWorkbay.ProviderContracts": "[0.1.1, )"
         }
       },
       "sqlworkbay.mongodb": {
         "type": "Project",
         "dependencies": {
           "MongoDB.Driver": "[3.14.1, )",
-          "SqlWorkbay.Core": "[0.1.1, )"
+          "SqlWorkbay.Core": "[0.1.1, )",
+          "SqlWorkbay.ProviderContracts": "[0.1.1, )"
         }
       },
       "sqlworkbay.mysql": {
         "type": "Project",
         "dependencies": {
           "MySqlConnector": "[3.0.0, )",
-          "SqlWorkbay.Core": "[0.1.1, )"
+          "SqlWorkbay.Core": "[0.1.1, )",
+          "SqlWorkbay.ProviderContracts": "[0.1.1, )"
         }
       },
       "sqlworkbay.postgresql": {
         "type": "Project",
         "dependencies": {
           "Npgsql": "[11.0.0, )",
+          "SqlWorkbay.Core": "[0.1.1, )",
+          "SqlWorkbay.ProviderContracts": "[0.1.1, )"
+        }
+      },
+      "sqlworkbay.providercontracts": {
+        "type": "Project",
+        "dependencies": {
           "SqlWorkbay.Core": "[0.1.1, )"
         }
       },
@@ -250,7 +261,8 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Data.Sqlite": "[11.0.0, )",
-          "SqlWorkbay.Core": "[0.1.1, )"
+          "SqlWorkbay.Core": "[0.1.1, )",
+          "SqlWorkbay.ProviderContracts": "[0.1.1, )"
         }
       },
       "sqlworkbay.sqlserver": {
@@ -258,7 +270,8 @@
         "dependencies": {
           "Microsoft.Data.SqlClient": "[8.0.0, )",
           "Microsoft.SqlServer.TransactSql.ScriptDom": "[180.154.0, )",
-          "SqlWorkbay.Core": "[0.1.1, )"
+          "SqlWorkbay.Core": "[0.1.1, )",
+          "SqlWorkbay.ProviderContracts": "[0.1.1, )"
         }
       }
     },

@@ -2,5 +2,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
     <ProjectReference Include="../SqlWorkbay.Core/SqlWorkbay.Core.csproj" />
+    <ProjectReference Include="../SqlWorkbay.ProviderContracts/SqlWorkbay.ProviderContracts.csproj" />
+    <InternalsVisibleTo Include="SqlWorkbay.Providers" />
   </ItemGroup>
 </Project>

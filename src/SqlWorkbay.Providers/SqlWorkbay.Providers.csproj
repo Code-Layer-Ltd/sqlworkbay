@@ -11,6 +11,7 @@
     <ProjectReference Include="../SqlWorkbay.MongoDb/SqlWorkbay.MongoDb.csproj" />
     <ProjectReference Include="../SqlWorkbay.MySql/SqlWorkbay.MySql.csproj" />
     <ProjectReference Include="../SqlWorkbay.PostgreSql/SqlWorkbay.PostgreSql.csproj" />
+    <ProjectReference Include="../SqlWorkbay.ProviderContracts/SqlWorkbay.ProviderContracts.csproj" />
     <ProjectReference Include="../SqlWorkbay.Sqlite/SqlWorkbay.Sqlite.csproj" />
     <ProjectReference Include="../SqlWorkbay.SqlServer/SqlWorkbay.SqlServer.csproj" />
   </ItemGroup>

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../SqlWorkbay.Core/SqlWorkbay.Core.csproj" />
+    <InternalsVisibleTo Include="SqlWorkbay" />
+    <InternalsVisibleTo Include="SqlWorkbay.Providers" />
+    <InternalsVisibleTo Include="SqlWorkbay.SmokeTests" />
+    <InternalsVisibleTo Include="SqlWorkbay.Drivers" />
+    <InternalsVisibleTo Include="SqlWorkbay.Mdb" />
+    <InternalsVisibleTo Include="SqlWorkbay.MongoDb" />
+    <InternalsVisibleTo Include="SqlWorkbay.MySql" />
+    <InternalsVisibleTo Include="SqlWorkbay.PostgreSql" />
+    <InternalsVisibleTo Include="SqlWorkbay.Sqlite" />
+    <InternalsVisibleTo Include="SqlWorkbay.SqlServer" />
+  </ItemGroup>
+</Project>

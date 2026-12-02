@@ -50,3 +50,16 @@ internal sealed class ConnectionPreferencesFile(string Path)
     internal Task SaveAsync(ConnectionPreferences Settings, CancellationToken Token) =>
         File.SaveAsync(Settings, Token);
 }
+
+internal static class ConnectionPreferencePresentation
+{
+    extension(ConnectionPreferences Preferences)
+    {
+        internal string TargetName => Preferences.DriverConnectionId is not null
+            ? Preferences.Name ?? DatabaseProviders.Get(Preferences.Engine).ConnectionStringTargetName
+            : Preferences.Name is { Length: > 0 } ? $"{Preferences.Name} · {Preferences.Endpoint}" : Preferences.Endpoint;
+
+        internal string ConnectionLabel(string Account) => Preferences.FilePath is null && Preferences.DriverConnectionId is null
+            ? $"{Account}@{Preferences.TargetName}" : Preferences.TargetName;
+    }
+}

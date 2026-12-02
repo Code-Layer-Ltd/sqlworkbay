@@ -184,7 +184,7 @@ public partial class QueryPane
     private void UpdateEditPanel()
     {
         var Result = SelectedResult;
-        int Count = Result is null ? 0 : ResultUpdates.CountRows(Result.PendingEdits.Values);
+        int Count = Result is null ? 0 : Provider.ResultEdits?.CountRows(Result.PendingEdits.Values) ?? 0;
         bool Show = Count > 0 || (Result is not null && (Result.EditError is not null || ActiveCellDraft?.Cell.Result == Result));
         ResultEditPanel.Visibility = Show ? Visibility.Visible : Visibility.Collapsed;
         OutputRow.MinHeight = IsOutputVisible ? (Show ? 132 : 92) : 0;
@@ -215,7 +215,7 @@ public partial class QueryPane
     private async void PreviewEditsAsync(object Sender, RoutedEventArgs E)
     {
         if (SelectedResult is not { } Result || ApplyingEdits || Operation is not null ||
-            ApplyEditsAsync is not { } Apply || Window.GetWindow(this) is not { } OwnerValue)
+            Provider.ResultEdits is not { } Edits || ApplyEditsAsync is not { } Apply || Window.GetWindow(this) is not { } OwnerValue)
         {
             return;
         }
@@ -229,8 +229,8 @@ public partial class QueryPane
         IReadOnlyList<IResultUpdate> Updates;
         try
         {
-            Updates = ResultUpdates.Build(Result.PendingEdits.OrderBy(Entry => Entry.Key.Row)
-                .ThenBy(Entry => Entry.Key.Column).Select(Entry => Entry.Value), Engine);
+            Updates = Edits.Build(Result.PendingEdits.OrderBy(Entry => Entry.Key.Row)
+                .ThenBy(Entry => Entry.Key.Column).Select(Entry => Entry.Value));
             Result.EditError = null;
         }
         catch (Exception Error) when (Error is InvalidOperationException or EncoderFallbackException)
@@ -241,7 +241,7 @@ public partial class QueryPane
         }
 
         bool CanExecute = !Result.EditsRequireRefresh && Session is { IsConnected: true } && ReferenceEquals(Session, Result.Session);
-        var Dialog = new ResultUpdatePreview(Updates, Engine, CanExecute) { Owner = OwnerValue };
+        var Dialog = new ResultUpdatePreview(Updates, Edits.Script(Updates), CanExecute) { Owner = OwnerValue };
         if (Dialog.ShowDialog() != true)
         {
             UpdateEditPanel();

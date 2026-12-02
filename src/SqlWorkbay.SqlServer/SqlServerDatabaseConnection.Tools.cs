@@ -1,8 +1,8 @@
 using System.Globalization;
 using SqlWorkbay.Core;
-using SqlWorkbay.SqlServer;
+using SqlWorkbay.Providers;
 
-namespace SqlWorkbay.Providers;
+namespace SqlWorkbay.SqlServer;
 
 internal sealed partial class SqlServerDatabaseConnection
 {

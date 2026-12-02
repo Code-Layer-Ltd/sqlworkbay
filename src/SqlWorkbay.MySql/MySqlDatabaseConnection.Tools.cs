@@ -1,7 +1,7 @@
 using SqlWorkbay.Core;
-using SqlWorkbay.MySql;
+using SqlWorkbay.Providers;
 
-namespace SqlWorkbay.Providers;
+namespace SqlWorkbay.MySql;
 
 internal sealed partial class MySqlDatabaseConnection
 {
@@ -129,7 +129,7 @@ internal sealed partial class MySqlDatabaseConnection
     internal override async Task<bool> ApplyResultUpdatesAsync(IDatabaseSession Session, IReadOnlyList<IResultUpdate> Updates,
         Action<IResultUpdate> Applied, Action<IResultUpdate, ResultRow> ReadBack, CancellationToken Token)
     {
-        var ByProviderUpdate = Updates.Cast<ResultUpdates.MySqlUpdate>().ToDictionary(Update => Update.Update);
+        var ByProviderUpdate = Updates.Cast<MySqlResultUpdates.MySqlUpdate>().ToDictionary(Update => Update.Update);
         await ((MySqlSession)Session).ApplyResultUpdatesAsync(ByProviderUpdate.Keys.ToArray(), Update => Applied(ByProviderUpdate[Update]),
             Token, (Update, Row) => ReadBack(ByProviderUpdate[Update], Row)).ConfigureAwait(false);
         return false;

@@ -1,6 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:providers="clr-namespace:SqlWorkbay.Providers;assembly=SqlWorkbay.Providers">
+                    xmlns:providers="clr-namespace:SqlWorkbay.Providers;assembly=SqlWorkbay.ProviderContracts">
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="CompactScrollBar.xaml" />
     </ResourceDictionary.MergedDictionaries>

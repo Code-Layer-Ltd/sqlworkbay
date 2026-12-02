@@ -1,7 +1,7 @@
 using SqlWorkbay.Core;
-using SqlWorkbay.Mdb;
+using SqlWorkbay.Providers;
 
-namespace SqlWorkbay.Providers;
+namespace SqlWorkbay.Mdb;
 
 internal sealed class MdbDatabaseConnection(ConnectionRequest Request) : DatabaseConnection
 {

@@ -157,7 +157,8 @@ public sealed partial class SqlQueryEditor : TextBox
     internal async Task RequestCompletionAsync(bool ExplicitRequest = true)
     {
         ResetCompletion();
-        if (!DatabaseProviders.Get(Engine).SupportsSqlCompletion || !IsLoaded || !IsVisible || IsReadOnly || SelectionLength != 0)
+        var Provider = DatabaseProviders.Get(Engine);
+        if (!Provider.SupportsSqlCompletion || !IsLoaded || !IsVisible || IsReadOnly || SelectionLength != 0)
         {
             return;
         }
@@ -174,7 +175,7 @@ public sealed partial class SqlQueryEditor : TextBox
         ActiveCompletionRequest = Request;
         var Token = Request.Cancellation.Token;
         var Highlighted = Highlight?.Text == Sql ? Highlight.Tokens : null;
-        var EngineValue = Engine;
+        var EngineValue = Provider.Engine;
         try
         {
             var Context = Sql.Length <= SynchronousCompletionLimit
@@ -201,7 +202,7 @@ public sealed partial class SqlQueryEditor : TextBox
         catch (OperationCanceledException) when (Token.IsCancellationRequested)
         {
         }
-        catch (Exception Error) when (DatabaseProviders.IsDriverConnectionError(Error) ||
+        catch (Exception Error) when (Provider.IsMetadataError?.Invoke(Error) == true ||
             Error is DbException or IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException)
         {
             // Local completion stays available when catalog metadata cannot be read.
@@ -220,7 +221,7 @@ public sealed partial class SqlQueryEditor : TextBox
 
         SqlCompletionContext? FindContext() => SqlCompletionAnalyzer.FindCompletionContext(Sql, Caret,
             Highlighted ?? Tokenize(Sql, EngineValue, Token), Token,
-            SupportsDatabaseQualifier: DatabaseProviders.Get(EngineValue).DatabaseQualifier);
+            SupportsDatabaseQualifier: Provider.DatabaseQualifier);
     }
 
     private IEnumerable<SqlCompletionOption> FindLocalSuggestions(SqlCompletionContext Context)

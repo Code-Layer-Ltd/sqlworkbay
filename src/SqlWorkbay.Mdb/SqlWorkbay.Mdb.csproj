@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../SqlWorkbay.Core/SqlWorkbay.Core.csproj" />
+    <ProjectReference Include="../SqlWorkbay.ProviderContracts/SqlWorkbay.ProviderContracts.csproj" />
+    <InternalsVisibleTo Include="SqlWorkbay.Providers" />
   </ItemGroup>
 </Project>

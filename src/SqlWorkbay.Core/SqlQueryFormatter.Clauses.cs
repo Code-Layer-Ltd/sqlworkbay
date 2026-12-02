@@ -1,13 +1,7 @@
-using SqlWorkbay.Core;
+namespace SqlWorkbay.Core;
 
-namespace SqlWorkbay.Providers;
-
-internal static partial class SqlQueryFormatter
+public static partial class SqlQueryFormatter
 {
-    private static readonly HashSet<string> MySqlSelectModifiers = new(
-        ["ALL", "DISTINCT", "DISTINCTROW", "HIGH_PRIORITY", "STRAIGHT_JOIN", "SQL_SMALL_RESULT", "SQL_BIG_RESULT",
-            "SQL_BUFFER_RESULT", "SQL_NO_CACHE", "SQL_CALC_FOUND_ROWS"], StringComparer.OrdinalIgnoreCase);
-
     private enum ClauseGap { Default, Tight, Inline, Indented }
     private enum ClauseKind { None, Projection, Predicate }
 
@@ -28,12 +22,13 @@ internal static partial class SqlQueryFormatter
         internal int CaseDepth;
     }
 
-    private static ClauseLayout[] FindClauseLayout(string Sql, DatabaseEngine Engine, SqlToken[] Tokens, string?[] Words)
+    private static ClauseLayout[] FindClauseLayout(string Sql, SqlFormattingRules Rules, SqlToken[] Tokens, string?[] Words)
     {
         var Layout = new ClauseLayout[Tokens.Length + 1];
         var Parents = new Stack<ClauseScope>();
         var Scope = new ClauseScope { IsQuery = true };
-        bool SquareBrackets = Engine == DatabaseEngine.PostgreSql;
+        bool SquareBrackets = Rules.SquareBracketExpressions;
+        bool UncasedEnd = Rules.PreserveKeywordCase?.Contains("END") == true;
         for (int I = 0; I < Tokens.Length; I++)
         {
             var Token = Tokens[I];
@@ -64,8 +59,8 @@ internal static partial class SqlQueryFormatter
                 }
                 else if (Scope.CaseDepth > 0)
                 {
-                    // MySQL also accepts END as an identifier, so its formatter preserves the original casing.
-                    if (Word == "END" || (Engine == DatabaseEngine.MySql && IsMySqlCaseEnd(Sql, Tokens, Words, I)))
+                    // Some dialects accept END as an identifier, so the formatter preserves its original casing.
+                    if (Word == "END" || (UncasedEnd && IsUncasedCaseEnd(Sql, Tokens, Words, I)))
                     {
                         Scope.CaseDepth--;
                     }
@@ -86,7 +81,7 @@ internal static partial class SqlQueryFormatter
                         Layout[I].Gap = ClauseGap.Inline;
                     }
                     Scope.BodyStart = Scope.Kind == ClauseKind.Projection
-                        ? FindProjectionStart(Sql, Engine, Tokens, Words, I)
+                        ? FindProjectionStart(Sql, Rules, Tokens, Words, I)
                         : NextCode(Tokens, I);
                 }
                 else if (Scope.Kind == ClauseKind.Projection && IsSymbol(Sql, Token, ','))
@@ -169,7 +164,7 @@ internal static partial class SqlQueryFormatter
         Tokens[I].Kind == SqlTokenKind.BatchSeparator || IsSymbol(Sql, Tokens[I], ';') ||
         Words[I] is "INTO" or "FOR" or "WINDOW" or "OPTION" || (I > 0 && StartsClause(Sql, Tokens, Words, I));
 
-    private static bool IsMySqlCaseEnd(string Sql, SqlToken[] Tokens, string?[] Words, int I)
+    private static bool IsUncasedCaseEnd(string Sql, SqlToken[] Tokens, string?[] Words, int I)
     {
         if (!SqlStatementLocator.IsWord(Sql, Tokens[I], "END"))
         {
@@ -186,12 +181,12 @@ internal static partial class SqlQueryFormatter
             (Next == Tokens.Length || !IsSymbol(Sql, Tokens[Next], '.'));
     }
 
-    private static int FindProjectionStart(string Sql, DatabaseEngine Engine, SqlToken[] Tokens, string?[] Words, int Select)
+    private static int FindProjectionStart(string Sql, SqlFormattingRules Rules, SqlToken[] Tokens, string?[] Words, int Select)
     {
         int Start = NextCode(Tokens, Select);
-        if (Engine == DatabaseEngine.MySql)
+        if (Rules.SelectModifiers is { } SelectModifiers)
         {
-            var Modifiers = MySqlSelectModifiers.GetAlternateLookup<ReadOnlySpan<char>>();
+            var Modifiers = SelectModifiers.GetAlternateLookup<ReadOnlySpan<char>>();
             while (Start < Tokens.Length && Tokens[Start].Kind is SqlTokenKind.Identifier or SqlTokenKind.Keyword &&
                 Modifiers.Contains(Sql.AsSpan(Tokens[Start].Start, Tokens[Start].Length)))
             {
@@ -209,7 +204,7 @@ internal static partial class SqlQueryFormatter
         {
             bool Distinct = Words[Start] == "DISTINCT";
             Start = NextCode(Tokens, Start);
-            if (Engine == DatabaseEngine.PostgreSql && Distinct && Start < Tokens.Length && Words[Start] == "ON")
+            if (Rules.DistinctOn && Distinct && Start < Tokens.Length && Words[Start] == "ON")
             {
                 Start = NextCode(Tokens, Start);
                 if (Start < Tokens.Length && IsSymbol(Sql, Tokens[Start], '('))
@@ -219,7 +214,7 @@ internal static partial class SqlQueryFormatter
             }
         }
 
-        if (Engine is DatabaseEngine.SqlServer or DatabaseEngine.Mdb or DatabaseEngine.Odbc or DatabaseEngine.OleDb &&
+        if (Rules.Top &&
             Start < Tokens.Length && Words[Start] == "TOP")
         {
             Start = NextCode(Tokens, Start);

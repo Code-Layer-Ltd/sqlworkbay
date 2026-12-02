@@ -1,10 +1,8 @@
 using System.Text;
-using SqlWorkbay.Core;
-using SqlWorkbay.Sqlite;
 
-namespace SqlWorkbay.Providers;
+namespace SqlWorkbay.Core;
 
-internal static partial class SqlQueryFormatter
+public static partial class SqlQueryFormatter
 {
     private static readonly HashSet<string> Keywords = new(
         ("ALL AND AS ASC BETWEEN BY CASE CROSS DELETE DESC DISTINCT ELSE END EXCEPT EXISTS FALSE FETCH FOR FROM FULL GROUP " +
@@ -12,12 +10,20 @@ internal static partial class SqlQueryFormatter
          "RECURSIVE RETURNING RIGHT SELECT SET THEN TOP TRUE UNION UPDATE USING VALUES WHEN WHERE WINDOW WITH").Split(' '),
         StringComparer.OrdinalIgnoreCase);
 
-    internal static (string Text, int Caret)? Format(string Sql, DatabaseEngine Engine, int SelectionStart, int SelectionLength)
+    public static Func<string, int, int, (string Text, int Caret)?> Create(
+        Func<string, CancellationToken, SqlToken[]> Tokenize, SqlFormattingRules? Rules = null)
+    {
+        var Options = Rules ?? new SqlFormattingRules();
+        return (Sql, Start, Length) => Format(Sql, Tokenize, Options, Start, Length);
+    }
+
+    private static (string Text, int Caret)? Format(string Sql, Func<string, CancellationToken, SqlToken[]> Tokenize,
+        SqlFormattingRules Rules, int SelectionStart, int SelectionLength)
     {
         int Start = SelectionLength == 0 ? 0 : SelectionStart;
         int End = SelectionLength == 0 ? Sql.Length : SelectionStart + SelectionLength;
-        var Tokens = Tokenize(Sql, Engine);
-        if (Tokens.Length == 0 || !CanFormat(Sql, Engine, Tokens))
+        var Tokens = Tokenize(Sql, default);
+        if (Tokens.Length == 0 || !CanFormat(Sql, Tokens, Rules))
         {
             return null;
         }
@@ -27,11 +33,11 @@ internal static partial class SqlQueryFormatter
         for (int I = 0; I < Tokens.Length; I++)
         {
             var Token = Tokens[I];
-            if ((Token.Kind == SqlTokenKind.Keyword || (Engine == DatabaseEngine.Sqlite && Token.Kind == SqlTokenKind.Identifier)) &&
+            if ((Token.Kind == SqlTokenKind.Keyword || (Rules.TreatIdentifiersAsKeywords && Token.Kind == SqlTokenKind.Identifier)) &&
                 (I == 0 || !IsNamePrefix(Sql, Tokens[I - 1])) &&
                 (I + 1 == Tokens.Length || !IsSymbol(Sql, Tokens[I + 1], '.')) &&
                 KeywordsValue.TryGetValue(Sql.AsSpan(Token.Start, Token.Length), out string? Keyword) &&
-                (Engine != DatabaseEngine.MySql || Keyword is not ("END" or "FULL" or "OFFSET")))
+                (Rules.PreserveKeywordCase?.Contains(Keyword) != true))
             {
                 Words[I] = Keyword;
             }
@@ -46,7 +52,7 @@ internal static partial class SqlQueryFormatter
             return null;
         }
 
-        var ClauseLayout = FindClauseLayout(Sql, Engine, Tokens, Words);
+        var ClauseLayout = FindClauseLayout(Sql, Rules, Tokens, Words);
         var OperatorGaps = FindOperatorGaps(Sql, Tokens);
         var Formatted = new StringBuilder(Sql.Length);
         var Parentheses = new Stack<bool>();
@@ -146,8 +152,8 @@ internal static partial class SqlQueryFormatter
         }
 
         // Reject layout changes that split or merge tokens or turn a word into a line-oriented client command.
-        var FormattedTokens = Tokenize(Result, Engine);
-        if (!HasSameTokens(Sql, Tokens, Result, FormattedTokens, Words, First, AfterLast) || !CanFormat(Result, Engine, FormattedTokens))
+        var FormattedTokens = Tokenize(Result, default);
+        if (!HasSameTokens(Sql, Tokens, Result, FormattedTokens, Words, First, AfterLast) || !CanFormat(Result, FormattedTokens, Rules))
         {
             return null;
         }
@@ -155,15 +161,9 @@ internal static partial class SqlQueryFormatter
         return (Result, Caret);
     }
 
-    private static SqlToken[] Tokenize(string Sql, DatabaseEngine Engine) => Engine == DatabaseEngine.Sqlite
-        ? SqliteStatements.TokenizeForFormatting(Sql, default)
-        : DatabaseProviders.Get(Engine).Dialect.Tokenize(Sql, default);
-
-    private static bool CanFormat(string Sql, DatabaseEngine Engine, SqlToken[] Tokens)
+    private static bool CanFormat(string Sql, SqlToken[] Tokens, SqlFormattingRules Rules)
     {
         int End = 0;
-        bool StatementStart = true;
-        bool CopyStatement = false;
         foreach (var Token in Tokens)
         {
             var Content = Sql.AsSpan(Token.Start, Token.Length);
@@ -178,37 +178,11 @@ internal static partial class SqlQueryFormatter
                 return false;
             }
             End = Token.End;
-            if (Token.Kind == SqlTokenKind.Comment)
-            {
-                continue;
-            }
-
-            if (Engine == DatabaseEngine.PostgreSql && StatementStart)
-            {
-                CopyStatement = SqlStatementLocator.IsWord(Sql, Token, "COPY");
-            }
-            // Client commands and raw COPY input have their own rules for whitespace and line endings.
-            if ((Engine == DatabaseEngine.MySql && (((StatementStart || Gap.ContainsAny('\r', '\n')) &&
-                    SqlStatementLocator.IsWord(Sql, Token, "DELIMITER")) || IsSymbol(Sql, Token, '\\'))) ||
-                (Engine == DatabaseEngine.PostgreSql && (IsSymbol(Sql, Token, '\\') ||
-                    (CopyStatement && SqlStatementLocator.IsWord(Sql, Token, "STDIN")))) ||
-                (Engine == DatabaseEngine.SqlServer && (IsSymbol(Sql, Token, ':') || Content.StartsWith("$(", StringComparison.Ordinal))))
-            {
-                return false;
-            }
-
-            // A session can change whether a backslash escapes a regular string's quote.
-            if (Token.Kind == SqlTokenKind.String && (Engine == DatabaseEngine.MySql ||
-                (Engine == DatabaseEngine.PostgreSql && Content[0] == '\'')) && HasEscapedQuote(Content))
-            {
-                return false;
-            }
-            StatementStart = IsSymbol(Sql, Token, ';') || Token.Kind == SqlTokenKind.BatchSeparator;
         }
-        return IsWhitespace(Sql.AsSpan(End));
+        return IsWhitespace(Sql.AsSpan(End)) && Rules.CanFormat?.Invoke(Sql, Tokens) != false;
     }
 
-    private static bool HasEscapedQuote(ReadOnlySpan<char> Text)
+    public static bool HasBackslashEscapedQuote(ReadOnlySpan<char> Text)
     {
         // The delimiter is the first character in an ordinary quoted string.
         for (int I = 1; I + 1 < Text.Length; I++)

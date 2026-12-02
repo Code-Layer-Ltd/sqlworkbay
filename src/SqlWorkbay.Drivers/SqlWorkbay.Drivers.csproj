@@ -6,5 +6,7 @@
     <PackageReference Include="System.Data.Odbc" Version="11.0.0" />
     <PackageReference Include="System.Data.OleDb" Version="11.0.0" />
     <ProjectReference Include="../SqlWorkbay.Core/SqlWorkbay.Core.csproj" />
+    <ProjectReference Include="../SqlWorkbay.ProviderContracts/SqlWorkbay.ProviderContracts.csproj" />
+    <InternalsVisibleTo Include="SqlWorkbay.Providers" />
   </ItemGroup>
 </Project>

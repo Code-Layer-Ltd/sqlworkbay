@@ -1291,6 +1291,7 @@ public partial class MainWindow : Window
         QueryPane Query, ResultView Result, IReadOnlyList<IResultUpdate> Updates)
     {
         if (!WorkspaceIdle || Query.Server is not { } Server || !Server.Supports(DatabaseFeatures.ResultEditing) ||
+            Server.Provider.ResultEdits is not { } Edits ||
             Query.Operation is not null || Query.Session is not { IsConnected: true } Session ||
             Session != Result.Session || Result.EditsRequireRefresh)
         {
@@ -1301,7 +1302,7 @@ public partial class MainWindow : Window
         var Applied = new Dictionary<IResultUpdate, ResultRow?>(Updates.Count);
         await RunOperationAsync(Query, "Applying updates…", async Token =>
         {
-            RecordHistory(Query, ResultUpdates.Script(Updates, Query.Engine));
+            RecordHistory(Query, Edits.Script(Updates));
             bool PendingInTransaction;
             try
             {

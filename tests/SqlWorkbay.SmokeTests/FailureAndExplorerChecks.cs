@@ -71,7 +71,7 @@ internal static partial class WindowChecks
         Program.Check(MySqlStatements.RenameTableMember(Table, Column with { Kind = MySqlTableMemberKind.ForeignKey }, "new") is null,
             "The explorer must not offer a rename for a foreign key.");
 
-        var Rename = new ExplorerDdlPreview(Qualified, Column.Name, null, Next => MySqlStatements.RenameTableMember(Table, Column, Next), IdentifierRules.MySql)
+        var Rename = new ExplorerDdlPreview(Qualified, Column.Name, null, Next => MySqlStatements.RenameTableMember(Table, Column, Next), DatabaseProviders.Get(DatabaseEngine.MySql).RenameObjectNameRules)
         {
             WindowStartupLocation = WindowStartupLocation.Manual,
             Left = -10_000,
