@@ -1,7 +1,8 @@
 <Project>
   <PropertyGroup>
     <Product>SQL Workbay</Product>
-    <VersionPrefix>0.1.0</VersionPrefix>
+    <Company>Code Layer Ltd.</Company>
+    <VersionPrefix>0.1.1</VersionPrefix>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

@@ -6,7 +6,7 @@ namespace SqlWorkbay.App;
 
 public partial class MainWindow
 {
-    private const string ProjectUrl = "https://github.com/effyteva/sqlworkbay";
+    private const string ProjectUrl = "https://github.com/Code-Layer-Ltd/sqlworkbay";
 
     private void OpenNewIssue(object sender, RoutedEventArgs e) => OpenHelpPage(ProjectUrl + "/issues/new");
 

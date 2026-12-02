@@ -9,15 +9,16 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$buildProperties = [xml] (Get-Content -LiteralPath (Join-Path $repo 'Directory.Build.props') -Raw)
 if (!$PSBoundParameters.ContainsKey('Version')) {
-    $buildProperties = [xml] (Get-Content -LiteralPath (Join-Path $repo 'Directory.Build.props') -Raw)
     $Version = $buildProperties.Project.PropertyGroup.VersionPrefix
 }
 if ($Version -notmatch '^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,4})$') {
     throw 'The installer version must use major.minor.patch format.'
 }
 
-$productName = 'SQL Workbay'
+$productName = $buildProperties.Project.PropertyGroup.Product
+$manufacturer = $buildProperties.Project.PropertyGroup.Company
 $productId = 'SqlWorkbay'
 # Keep the upgrade family so older installations can be replaced in place.
 $upgradeCode = '{D698F438-D767-46E4-8768-E6D980CFD42A}'
@@ -115,7 +116,7 @@ try {
         $summary = Invoke-InstallerMember $database SummaryInformation GetProperty @(20)
         try {
             # x64, English, Installer 5.0, compressed cabinet, and limited privileges.
-            $properties = @{ 1 = 1252; 2 = 'Installation Database'; 3 = $productName; 4 = $productName; 7 = 'x64;1033';
+            $properties = @{ 1 = 1252; 2 = 'Installation Database'; 3 = $productName; 4 = $manufacturer; 7 = 'x64;1033';
                 9 = [guid]::NewGuid().ToString('B').ToUpperInvariant(); 14 = 500; 15 = 10 }
             foreach ($id in $properties.Keys) {
                 Invoke-InstallerMember $summary Property SetProperty @($id, $properties[$id])
@@ -126,7 +127,7 @@ try {
 
         $productCode = Get-InstallerGuid "product/$Version"
         Import-InstallerTable Property 'Property Value' 's72 l0' Property @(
-            "ProductName`t$productName", "Manufacturer`t$productName", "ProductCode`t$productCode",
+            "ProductName`t$productName", "Manufacturer`t$manufacturer", "ProductCode`t$productCode",
             "UpgradeCode`t$upgradeCode", "ProductVersion`t$Version", "ProductLanguage`t1033", "INSTALLLEVEL`t1",
             "ARPNOMODIFY`t1", "SecureCustomProperties`tPREVIOUSVERSIONS;NEWERFOUND;ACCEPTSNILICENSE"
         )
