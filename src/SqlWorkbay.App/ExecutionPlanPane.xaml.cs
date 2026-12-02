@@ -116,7 +116,7 @@ public partial class ExecutionPlanPane : UserControl
             Labels.Children.Add(new TextBlock { Text = Subject, TextTrimming = TextTrimming.CharacterEllipsis });
         }
         AddMetrics(PlanDisplay.Estimates(Operation));
-        AddMetrics(PlanDisplay.Runtime(Operation, DisplayedPlan.Format == "TREE"));
+        AddMetrics(PlanDisplay.Runtime(Operation, DisplayedPlan.RuntimeLabels));
 
         var ButtonValue = new Button
         {
@@ -159,14 +159,14 @@ public partial class ExecutionPlanPane : UserControl
         SelectedCard = Card;
         Card.SetResourceReference(Border.BorderBrushProperty, "Accent");
         OperatorTitle.Text = Operation.Name;
-        OperatorDetails.Text = PlanDisplay.Describe(Operation, DisplayedPlan.Format == "TREE");
+        OperatorDetails.Text = PlanDisplay.Describe(Operation, DisplayedPlan.RuntimeLabels);
     }
 
     private void SelectPlanView(object Sender, SelectionChangedEventArgs E)
     {
-        if (ReferenceEquals(E.Source, PlanViews) && PlanViews.SelectedItem == RawTab && RawJson?.Text.Length == 0)
+        if (ReferenceEquals(E.Source, PlanViews) && PlanViews.SelectedItem == RawTab && RawPlanText?.Text.Length == 0)
         {
-            RawJson.Text = DisplayedPlan.Raw;
+            RawPlanText.Text = DisplayedPlan.Raw;
         }
     }
 

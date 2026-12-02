@@ -51,8 +51,8 @@
                 </Grid>
             </DockPanel>
         </TabItem>
-        <TabItem x:Name="RawTab" Header="_JSON">
-            <TextBox x:Name="RawJson" IsReadOnly="True" Padding="8" BorderThickness="0"
+        <TabItem x:Name="RawTab">
+            <TextBox x:Name="RawPlanText" IsReadOnly="True" Padding="8" BorderThickness="0"
                      FontFamily="Cascadia Mono, Consolas" HorizontalScrollBarVisibility="Auto"
                      VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Raw execution plan" />
         </TabItem>

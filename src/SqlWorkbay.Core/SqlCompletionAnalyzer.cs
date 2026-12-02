@@ -22,7 +22,8 @@ public sealed record SqlCompletionContext(
 public static class SqlCompletionAnalyzer
 {
     public static SqlCompletionContext? FindCompletionContext(string Sql, int Caret,
-        IReadOnlyList<SqlToken> LexicalTokens, CancellationToken CancellationTokenArgument = default, bool SupportsDatabaseQualifier = false)
+        IReadOnlyList<SqlToken> LexicalTokens, CancellationToken CancellationTokenArgument = default, bool SupportsDatabaseQualifier = false,
+        string? AdditionalJoinKeyword = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(Caret);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(Caret, Sql.Length);
@@ -78,7 +79,7 @@ public static class SqlCompletionAnalyzer
         var Aliases = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var Scope in Scopes.AsEnumerable().Reverse())
         {
-            foreach (var Source in ReadSources(Sql, Tokens, Parentheses, Scope, LocalTables, SupportsDatabaseQualifier))
+            foreach (var Source in ReadSources(Sql, Tokens, Parentheses, Scope, LocalTables, SupportsDatabaseQualifier, AdditionalJoinKeyword))
             {
                 if (Aliases.Add(Source.Alias))
                 {
@@ -87,7 +88,7 @@ public static class SqlCompletionAnalyzer
             }
         }
 
-        bool Table = Previous >= 0 && (ExpectsTable(Sql, Tokens[Previous]) ||
+        bool Table = Previous >= 0 && (ExpectsTable(Sql, Tokens[Previous], AdditionalJoinKeyword) ||
             (IsSymbol(Sql, Tokens[Previous], ',') && IsFromList(Sql, Tokens, Parentheses, Scopes[^1], Previous)));
         bool Schema = Previous >= 0 && IsWord(Sql, Tokens[Previous], "USE");
         return new SqlCompletionContext(Start, Length, Prefix, Table, Schema, Qualifiers, Sources, LocalTables.Values.ToArray())
@@ -172,18 +173,18 @@ public static class SqlCompletionAnalyzer
     }
 
     private static IEnumerable<SqlCompletionSource> ReadSources(string Sql, List<SqlToken> Tokens, Dictionary<int, int> Parentheses,
-        QueryScope Scope, Dictionary<string, SqlCompletionSource> Locals, bool SupportsDatabaseQualifier)
+        QueryScope Scope, Dictionary<string, SqlCompletionSource> Locals, bool SupportsDatabaseQualifier, string? AdditionalJoinKeyword)
     {
         bool FromList = false;
         for (int Index = Scope.Start; Index < Scope.End; Index++)
         {
             var Token = Tokens[Index];
             bool From = IsWord(Sql, Token, "FROM");
-            bool Join = IsWord(Sql, Token, "JOIN") || IsWord(Sql, Token, "STRAIGHT_JOIN");
+            bool Join = IsJoin(Sql, Token, AdditionalJoinKeyword);
             bool Dml = (Index == Scope.Start && IsWord(Sql, Token, "UPDATE")) ||
                 (IsWord(Sql, Token, "INTO") && (IsWord(Sql, Tokens[Scope.Start], "INSERT") || IsWord(Sql, Tokens[Scope.Start], "REPLACE")));
             if ((From || Join || Dml || (FromList && IsSymbol(Sql, Token, ','))) &&
-                TryReadSource(Sql, Tokens, Parentheses, Index + 1, Scope.End, Locals, SupportsDatabaseQualifier) is { } Source)
+                TryReadSource(Sql, Tokens, Parentheses, Index + 1, Scope.End, Locals, SupportsDatabaseQualifier, AdditionalJoinKeyword) is { } Source)
             {
                 yield return Source;
             }
@@ -199,7 +200,7 @@ public static class SqlCompletionAnalyzer
     }
 
     private static SqlCompletionSource? TryReadSource(string Sql, List<SqlToken> Tokens, Dictionary<int, int> Parentheses,
-        int Index, int End, Dictionary<string, SqlCompletionSource> Locals, bool SupportsDatabaseQualifier)
+        int Index, int End, Dictionary<string, SqlCompletionSource> Locals, bool SupportsDatabaseQualifier, string? AdditionalJoinKeyword)
     {
         if (Index >= End)
         {
@@ -211,7 +212,7 @@ public static class SqlCompletionAnalyzer
             return DerivedAlias is null ? null : new SqlCompletionSource(null, DerivedAlias, DerivedAlias,
                 ReadProjection(Sql, Tokens, Parentheses, Index + 1, InnerEnd));
         }
-        if (!IsName(Tokens[Index]) || ExpectsTable(Sql, Tokens[Index]) || EndsFromList(Sql, Tokens[Index]))
+        if (!IsName(Tokens[Index]) || ExpectsTable(Sql, Tokens[Index], AdditionalJoinKeyword) || EndsFromList(Sql, Tokens[Index]))
         {
             return null;
         }
@@ -322,8 +323,11 @@ public static class SqlCompletionAnalyzer
         return From;
     }
 
-    private static bool ExpectsTable(string Sql, SqlToken Token) =>
-        IsWord(Sql, Token, "FROM") || IsWord(Sql, Token, "JOIN") || IsWord(Sql, Token, "STRAIGHT_JOIN") ||
+    private static bool IsJoin(string Sql, SqlToken Token, string? AdditionalJoinKeyword) =>
+        IsWord(Sql, Token, "JOIN") || (AdditionalJoinKeyword is not null && IsWord(Sql, Token, AdditionalJoinKeyword));
+
+    private static bool ExpectsTable(string Sql, SqlToken Token, string? AdditionalJoinKeyword) =>
+        IsWord(Sql, Token, "FROM") || IsJoin(Sql, Token, AdditionalJoinKeyword) ||
         IsWord(Sql, Token, "UPDATE") || IsWord(Sql, Token, "INTO") || IsWord(Sql, Token, "TABLE");
 
     private static bool EndsFromList(string Sql, SqlToken Token) =>

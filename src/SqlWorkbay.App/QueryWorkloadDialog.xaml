@@ -1,7 +1,7 @@
 <Window x:Class="SqlWorkbay.App.QueryWorkloadDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Query Store History" Width="760" Height="525" MinWidth="490" MinHeight="360"
+        Width="760" Height="525" MinWidth="490" MinHeight="360"
         ShowInTaskbar="False" WindowStartupLocation="CenterOwner" Style="{StaticResource WorkbayWindow}">
     <Grid Margin="14">
         <Grid.RowDefinitions>
@@ -29,7 +29,7 @@
             </TabItem>
             <TabItem x:Name="WaitTab" Header="Wait Categories">
                 <DataGrid x:Name="WaitCategoryGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                          RowHeight="26" AutomationProperties.Name="Query Store wait categories">
+                          RowHeight="26" AutomationProperties.Name="Query wait categories">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Category" Binding="{Binding Name}" Width="*" />
                         <DataGridTextColumn Header="Total (ms)" Binding="{Binding TotalMs, StringFormat=N2}" Width="130" />

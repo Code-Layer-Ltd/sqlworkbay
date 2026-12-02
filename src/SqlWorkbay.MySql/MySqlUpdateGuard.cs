@@ -1,8 +1,12 @@
 namespace SqlWorkbay.MySql;
 
+internal sealed record MySqlGuardRules(string ExecutableComment, Func<int, bool> IgnoreStandardCommentVersion, string ExecutingPlanKeyword);
+
 public static class MySqlUpdateGuard
 {
-    public static bool RequiresConfirmation(string Sql, string ServerVersion)
+    public static bool RequiresConfirmation(string Sql, string ServerVersion) => RequiresConfirmation(Sql, ServerVersion, Rules: null);
+
+    internal static bool RequiresConfirmation(string Sql, string ServerVersion, MySqlGuardRules? Rules)
     {
         int VersionLength = 0;
         while (VersionLength < ServerVersion.Length &&
@@ -19,7 +23,7 @@ public static class MySqlUpdateGuard
         foreach (var Mode in Enum.GetValues<QuoteMode>())
         {
             var ScanValue = new StatementScan();
-            bool Complete = Scan(Sql, 0, Sql.Length, VersionNumber, Mode, ref ScanValue);
+            bool Complete = Scan(Sql, 0, Sql.Length, VersionNumber, Mode, ref ScanValue, Rules);
             if (ScanValue.HasCompletedUnsafeStatement || (Complete && ScanValue.IsUnsafeStatement))
             {
                 return true;
@@ -28,7 +32,7 @@ public static class MySqlUpdateGuard
             if (VersionNumber is null)
             {
                 ScanValue = new StatementScan();
-                Complete = Scan(Sql, 0, Sql.Length, 0, Mode, ref ScanValue);
+                Complete = Scan(Sql, 0, Sql.Length, 0, Mode, ref ScanValue, Rules);
                 if (ScanValue.HasCompletedUnsafeStatement || (Complete && ScanValue.IsUnsafeStatement))
                 {
                     return true;
@@ -53,12 +57,12 @@ public static class MySqlUpdateGuard
         return true;
     }
 
-    internal static bool IsExplainableStatement(string Sql)
+    internal static bool IsExplainableStatement(string Sql, MySqlGuardRules? Rules = null)
     {
         foreach (var Mode in Enum.GetValues<QuoteMode>())
         {
             var ScanValue = new StatementScan();
-            if (!Scan(Sql, 0, Sql.Length, Version: null, Mode, ref ScanValue) || !ScanValue.IsExplainable)
+            if (!Scan(Sql, 0, Sql.Length, Version: null, Mode, ref ScanValue, Rules) || !ScanValue.IsExplainable)
             {
                 return false;
             }
@@ -67,12 +71,12 @@ public static class MySqlUpdateGuard
         return true;
     }
 
-    internal static bool IsAnalyzableSelect(string Sql)
+    internal static bool IsAnalyzableSelect(string Sql, MySqlGuardRules? Rules = null)
     {
         foreach (var Mode in Enum.GetValues<QuoteMode>())
         {
             var ScanValue = new StatementScan();
-            if (!Scan(Sql, 0, Sql.Length, Version: null, Mode, ref ScanValue) || !ScanValue.IsAnalyzableSelect)
+            if (!Scan(Sql, 0, Sql.Length, Version: null, Mode, ref ScanValue, Rules) || !ScanValue.IsAnalyzableSelect)
             {
                 return false;
             }
@@ -81,7 +85,8 @@ public static class MySqlUpdateGuard
         return true;
     }
 
-    private static bool Scan(string Sql, int Index, int End, int? Version, QuoteMode Mode, ref StatementScan ScanArgument)
+    private static bool Scan(string Sql, int Index, int End, int? Version, QuoteMode Mode, ref StatementScan ScanArgument,
+        MySqlGuardRules? Rules = null)
     {
         while (Index < End)
         {
@@ -108,11 +113,16 @@ public static class MySqlUpdateGuard
                     return false;
                 }
 
-                if (Index + 1 < Close && Sql[Index + 1] == '!')
+                int CommentStart = Index - 1;
+                bool StandardComment = Index + 1 < Close && Sql[Index + 1] == '!';
+                int PrefixLength = StandardComment ? 3 :
+                    Rules is not null && Sql.AsSpan(CommentStart, Close - CommentStart)
+                        .StartsWith(Rules.ExecutableComment, StringComparison.OrdinalIgnoreCase) ? Rules.ExecutableComment.Length : 0;
+                if (PrefixLength > 0)
                 {
                     ScanArgument.SelectIsAmbiguous = true;
                     ScanArgument.ExplainIsAmbiguous = true;
-                    int Body = Index + 2;
+                    int Body = CommentStart + PrefixLength;
                     int Digits = Body;
                     while (Digits < Close && Digits - Body < 6 && char.IsAsciiDigit(Sql[Digits]))
                     {
@@ -120,8 +130,10 @@ public static class MySqlUpdateGuard
                     }
 
                     bool Versioned = Digits - Body >= 5 && (Digits == Close || !char.IsAsciiDigit(Sql[Digits]));
-                    bool ExecuteComment = !Versioned || Version is null || int.Parse(Sql.AsSpan(Body, Digits - Body)) <= Version;
-                    if (ExecuteComment && !Scan(Sql, Versioned ? Digits : Body, Close, Version, Mode, ref ScanArgument))
+                    int CommentVersion = Versioned ? int.Parse(Sql.AsSpan(Body, Digits - Body)) : 0;
+                    bool Ignored = StandardComment && Versioned && Rules?.IgnoreStandardCommentVersion(CommentVersion) == true;
+                    if (!Ignored && (!Versioned || Version is null || CommentVersion <= Version) &&
+                        !Scan(Sql, Versioned ? Digits : Body, Close, Version, Mode, ref ScanArgument, Rules))
                     {
                         return false;
                     }
@@ -155,7 +167,7 @@ public static class MySqlUpdateGuard
 
                 if (!ScanArgument.QualifiedName)
                 {
-                    ScanArgument.ReadWord(Sql.AsSpan(Start, Index - Start));
+                    ScanArgument.ReadWord(Sql.AsSpan(Start, Index - Start), Rules?.ExecutingPlanKeyword);
                 }
                 ScanArgument.QualifiedName = false;
                 continue;
@@ -234,7 +246,7 @@ public static class MySqlUpdateGuard
             HasWhere = false;
         }
 
-        internal void ReadWord(ReadOnlySpan<char> Word)
+        internal void ReadWord(ReadOnlySpan<char> Word, string? ExecutingPlanKeyword)
         {
             SelectIsAmbiguous |= EqualsWord(Word, "UNION") || EqualsWord(Word, "INTERSECT") || EqualsWord(Word, "EXCEPT");
             HasInto |= EqualsWord(Word, "INTO");
@@ -256,7 +268,9 @@ public static class MySqlUpdateGuard
                     Kind = IsRowChange(Word) ? StatementKind.RowChange :
                         EqualsWord(Word, "TRUNCATE") || EqualsWord(Word, "DROP") ? StatementKind.TruncateOrDrop :
                         EqualsWord(Word, "WITH") ? StatementKind.With :
-                        EqualsWord(Word, "EXPLAIN") ? StatementKind.Explain : StatementKind.Other;
+                        EqualsWord(Word, "EXPLAIN") ? StatementKind.Explain :
+                        ExecutingPlanKeyword is not null && EqualsWord(Word, ExecutingPlanKeyword)
+                            ? StatementKind.ExplainAnalyze : StatementKind.Other;
                     break;
                 case StatementKind.Explain:
                     Kind = EqualsWord(Word, "ANALYZE") ? StatementKind.ExplainAnalyze : StatementKind.Other;

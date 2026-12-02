@@ -1,24 +1,18 @@
 using System.Data.Common;
-using System.Data.Odbc;
-using System.Data.OleDb;
 using System.Globalization;
 using System.Runtime.InteropServices;
 
 namespace SqlWorkbay.Drivers;
 
-public static class DriverConnections
+internal static class DriverConnections
 {
-    public static DbConnection CreateOdbc(string ConnectionString) => new OdbcConnection(ConnectionString);
-
-    public static DbConnection CreateOleDb(string ConnectionString) => new OleDbConnection(ConnectionString);
-
-    internal static DbConnection Open(Func<DbConnection> Create, CancellationToken Token)
+    internal static DbConnection Open(DriverAdapter Driver, CancellationToken Token)
     {
         Token.ThrowIfCancellationRequested();
         DbConnection? Connection = null;
         try
         {
-            Connection = Create();
+            Connection = Driver.CreateConnection();
             Connection.Open();
             Token.ThrowIfCancellationRequested();
             return Connection;
@@ -33,12 +27,7 @@ public static class DriverConnections
             }
 
             // Providers may include connection-string data in diagnostics. Report codes without the original message.
-            string Codes = Error switch
-            {
-                OdbcException Odbc => FormatCodes(Odbc.Errors.Cast<OdbcError>().Select(Error => ((string?)Error.SQLState, Error.NativeError))),
-                OleDbException OleDb => FormatCodes(OleDb.Errors.Cast<OleDbError>().Select(Error => ((string?)Error.SQLState, Error.NativeError))),
-                _ => ""
-            };
+            string Codes = Error is DbException NativeError ? FormatCodes(Driver.GetErrorCodes(NativeError)) : "";
             string Detail = Codes.Length == 0 ? $"0x{Error.HResult:X8}" : Codes;
             throw new DriverConnectionException(
                 $"Could not open the data source ({Detail}). Check the connection string and confirm the matching 64-bit driver or provider is installed.");

@@ -3,6 +3,7 @@
     <ProjectReference Include="../SqlWorkbay.Core/SqlWorkbay.Core.csproj" />
     <ProjectReference Include="../SqlWorkbay.ProviderContracts/SqlWorkbay.ProviderContracts.csproj" />
     <InternalsVisibleTo Include="SqlWorkbay.Providers" />
+    <InternalsVisibleTo Include="SqlWorkbay.MariaDb" />
     <PackageReference Include="MySqlConnector" Version="3.0.0" />
   </ItemGroup>
 </Project>

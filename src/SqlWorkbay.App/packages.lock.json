@@ -176,9 +176,15 @@
         "type": "Project",
         "dependencies": {
           "SqlWorkbay.Core": "[0.1.1, )",
-          "SqlWorkbay.ProviderContracts": "[0.1.1, )",
-          "System.Data.Odbc": "[11.0.0, )",
-          "System.Data.OleDb": "[11.0.0, )"
+          "SqlWorkbay.ProviderContracts": "[0.1.1, )"
+        }
+      },
+      "sqlworkbay.mariadb": {
+        "type": "Project",
+        "dependencies": {
+          "SqlWorkbay.Core": "[0.1.1, )",
+          "SqlWorkbay.MySql": "[0.1.1, )",
+          "SqlWorkbay.ProviderContracts": "[0.1.1, )"
         }
       },
       "sqlworkbay.mdb": {
@@ -204,6 +210,24 @@
           "SqlWorkbay.ProviderContracts": "[0.1.1, )"
         }
       },
+      "sqlworkbay.odbc": {
+        "type": "Project",
+        "dependencies": {
+          "SqlWorkbay.Core": "[0.1.1, )",
+          "SqlWorkbay.Drivers": "[0.1.1, )",
+          "SqlWorkbay.ProviderContracts": "[0.1.1, )",
+          "System.Data.Odbc": "[11.0.0, )"
+        }
+      },
+      "sqlworkbay.oledb": {
+        "type": "Project",
+        "dependencies": {
+          "SqlWorkbay.Core": "[0.1.1, )",
+          "SqlWorkbay.Drivers": "[0.1.1, )",
+          "SqlWorkbay.ProviderContracts": "[0.1.1, )",
+          "System.Data.OleDb": "[11.0.0, )"
+        }
+      },
       "sqlworkbay.postgresql": {
         "type": "Project",
         "dependencies": {
@@ -222,10 +246,12 @@
         "type": "Project",
         "dependencies": {
           "SqlWorkbay.Core": "[0.1.1, )",
-          "SqlWorkbay.Drivers": "[0.1.1, )",
+          "SqlWorkbay.MariaDb": "[0.1.1, )",
           "SqlWorkbay.Mdb": "[0.1.1, )",
           "SqlWorkbay.MongoDb": "[0.1.1, )",
           "SqlWorkbay.MySql": "[0.1.1, )",
+          "SqlWorkbay.Odbc": "[0.1.1, )",
+          "SqlWorkbay.OleDb": "[0.1.1, )",
           "SqlWorkbay.PostgreSql": "[0.1.1, )",
           "SqlWorkbay.ProviderContracts": "[0.1.1, )",
           "SqlWorkbay.SqlServer": "[0.1.1, )",

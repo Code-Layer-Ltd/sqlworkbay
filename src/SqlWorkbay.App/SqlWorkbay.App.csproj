@@ -11,10 +11,6 @@
     <Resource Include="Assets/SqlWorkbay.ico" />
     <None Include="../../LICENSE" Link="LICENSE" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToPublishDirectory="PreserveNewest" />
-    <None Include="../../licenses/MongoDB.txt" Link="licenses/MongoDB.txt" CopyToPublishDirectory="PreserveNewest" />
-    <None Include="$(NuGetPackageRoot)microsoft.data.sqlclient.sni.runtime/8.0.0/LICENSE.txt"
-          Link="licenses/Microsoft.Data.SqlClient.SNI.runtime.txt" CopyToPublishDirectory="PreserveNewest"
-          Condition="Exists('$(NuGetPackageRoot)microsoft.data.sqlclient.sni.runtime/8.0.0/LICENSE.txt')" />
     <InternalsVisibleTo Include="SqlWorkbay.SmokeTests" />
     <ProjectReference Include="../SqlWorkbay.Core/SqlWorkbay.Core.csproj" />
     <ProjectReference Include="../SqlWorkbay.ProviderContracts/SqlWorkbay.ProviderContracts.csproj" />

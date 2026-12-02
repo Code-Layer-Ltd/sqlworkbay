@@ -221,7 +221,7 @@ public sealed partial class SqlQueryEditor : TextBox
 
         SqlCompletionContext? FindContext() => SqlCompletionAnalyzer.FindCompletionContext(Sql, Caret,
             Highlighted ?? Tokenize(Sql, EngineValue, Token), Token,
-            SupportsDatabaseQualifier: Provider.DatabaseQualifier);
+            SupportsDatabaseQualifier: Provider.DatabaseQualifier, AdditionalJoinKeyword: Provider.Dialect.AdditionalJoinKeyword);
     }
 
     private IEnumerable<SqlCompletionOption> FindLocalSuggestions(SqlCompletionContext Context)

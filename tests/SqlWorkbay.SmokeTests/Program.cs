@@ -42,6 +42,7 @@ internal static partial class Program
                 CheckEditorFormatting();
                 CheckSqlServerLanguage();
                 CheckPostgreSqlConfirmation();
+                await CheckMariaDbProviderAsync();
                 await CheckMdbAsync();
                 await CheckSqliteAsync();
                 CheckCurrentStatements();
@@ -62,6 +63,10 @@ internal static partial class Program
                     {
                         await WindowChecks.CheckSqlServerWindowAsync(ReadSqlServerSettings(), Options);
                     }
+                }
+                else if (Args is ["--mariadb"])
+                {
+                    await CheckMariaDbAsync();
                 }
                 else if (Args is ["--sqlserver"])
                 {
@@ -85,7 +90,7 @@ internal static partial class Program
                 }
                 else if (Args.Length != 0)
                 {
-                    throw new ArgumentException("Use --mysql, --sqlserver, --drivers, --postgresql, or --mongodb to run live checks.");
+                    throw new ArgumentException("Use --mysql, --mariadb, --sqlserver, --drivers, --postgresql, or --mongodb to run live checks.");
                 }
 
                 ApplicationValue.Shutdown(0);
@@ -188,6 +193,10 @@ internal static partial class Program
         var Table = Context("SELECT * FROM \u0060demo db\u0060.\u0060exa|");
         Check(Table is { Prefix: "exa", TablePosition: true, Length: 4 } && Table.Qualifiers.SequenceEqual(["demo db"]),
             "Completion must handle an unfinished quoted identifier after a database.");
+        Check(Context("SELECT * FROM orders o STRAIGHT_JOIN |") is { TablePosition: true } &&
+            Context("SELECT u.na| FROM orders o STRAIGHT_JOIN users u ON u.id = o.user_id")?.Sources
+                .Any(Source => Source is { Table: "users", Alias: "u" }) == true,
+            "MySQL completion must find tables and aliases after its join keyword.");
         var Cte = Context("WITH recent (output_id) AS (SELECT id FROM example) SELECT t.out| FROM recent t;");
         Check(Cte?.Sources.Single() is { Alias: "t", Table: "recent", ProjectedColumns: ["output_id"] },
             "CTE aliases must expose their projected column names.");

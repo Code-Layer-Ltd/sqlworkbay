@@ -18,11 +18,11 @@ public sealed class DriverSession : IDatabaseSession
     private readonly SemaphoreSlim Gate = new(1, 1);
     private bool Disposed;
 
-    private DriverSession(DbConnection ConnectionArgument)
+    private DriverSession(DbConnection ConnectionArgument, DriverAdapter Driver)
     {
         Connection = ConnectionArgument;
         Database = DriverCatalog.GetDatabase(ConnectionArgument);
-        IdentifierQuoting = DriverCatalog.GetIdentifierQuoting(ConnectionArgument);
+        IdentifierQuoting = DriverCatalog.GetIdentifierQuoting(ConnectionArgument, Driver);
         ServerVersion = ReadServerVersion(ConnectionArgument);
     }
 
@@ -31,13 +31,13 @@ public sealed class DriverSession : IDatabaseSession
     public bool IsConnected => !Volatile.Read(ref Disposed) && (Connection.State & ConnectionState.Open) != 0;
     public string? CurrentDatabase => IsConnected ? Database : null;
 
-    public static Task<DriverSession> ConnectAsync(Func<DbConnection> Create, string? Database, CancellationToken Token) =>
+    internal static Task<DriverSession> ConnectAsync(DriverAdapter Driver, string? Database, CancellationToken Token) =>
         Task.Run(() =>
         {
-            var Connection = DriverConnections.Open(Create, Token);
+            var Connection = DriverConnections.Open(Driver, Token);
             try
             {
-                var Session = new DriverSession(Connection);
+                var Session = new DriverSession(Connection, Driver);
                 Session.ValidateDatabase(Database);
                 Token.ThrowIfCancellationRequested();
                 return Session;
@@ -64,7 +64,7 @@ public sealed class DriverSession : IDatabaseSession
         try
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref Disposed), this);
-            // ODBC and OLE DB driver calls are synchronous, including the default ADO.NET async implementations.
+            // The default ADO.NET async implementations can run driver calls synchronously.
             return await Task.Run(() => ExecuteCoreAsync(Sql, Publish, Token, DefaultSelectLimit), Token)
                 .ConfigureAwait(false);
         }
@@ -91,7 +91,7 @@ public sealed class DriverSession : IDatabaseSession
         }
     }
 
-#pragma warning disable CA1849, RCS1261 // ODBC and OLE DB run their synchronous ADO.NET calls on a worker thread.
+#pragma warning disable CA1849, RCS1261 // Synchronous driver calls run on a worker thread.
     private async Task<QuerySummary> ExecuteCoreAsync(string Sql, Func<QueryUpdate, ValueTask> Publish, CancellationToken Token,
         int? DefaultSelectLimit)
     {

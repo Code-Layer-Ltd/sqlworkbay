@@ -1113,7 +1113,7 @@ internal static partial class WindowChecks
         Program.Check(Query.OutputTabs.SelectedItem == Query.ExecutionPlanTab && Plan?.Graph.Children.Count > 0,
             "Explain must select a visual plan in the query output.");
         Plan!.PlanViews.SelectedItem = Plan.RawTab;
-        Program.Check(Plan.RawJson.Text.Contains("query_block"), "The JSON view must contain the complete server output.");
+        Program.Check(Plan.RawPlanText.Text.Contains("query_block"), "The JSON view must contain the complete server output.");
     }
 
     private static async Task CheckTabSessionsAsync(MainWindow Window, QueryPane First, string FixtureDatabase)

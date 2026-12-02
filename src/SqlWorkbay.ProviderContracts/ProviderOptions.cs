@@ -6,8 +6,16 @@ internal sealed record IdentifierRules(int MaxLength, string ErrorMessage, bool 
 {
     internal bool IsValid(string Name) => !string.IsNullOrWhiteSpace(Name) && !Name.Contains('\0') &&
         Name.Length <= MaxLength && (!RestrictTrailingSpaceAndSurrogates || (!Name.EndsWith(' ') && !Name.Any(char.IsSurrogate)));
+}
 
-    internal static IdentifierRules Rename { get; } = new(64, "Enter a name with 1 to 64 characters and no trailing space.", true);
+internal sealed record ConnectionHostOptions(string Label, string InvalidHostMessage, Func<string, ushort, string?> ValidateHostAndPort);
+
+internal sealed record DiagnosticsPresentation(
+    string EventSource = "Events", string EventSession = "Event session",
+    string HistoryTitle = "Query History", string LoadingHistory = "Reading query history…",
+    Func<WorkloadQuery, string>? HistoryQueryLabel = null)
+{
+    internal static DiagnosticsPresentation Default { get; } = new();
 }
 
 internal sealed record TableDesignerOptions(int NameMaxLength, string TypeColumnLabel, string ColumnHint, string IndexHint);

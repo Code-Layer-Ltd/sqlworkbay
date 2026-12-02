@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Data.OleDb" Version="11.0.0" />
+    <ProjectReference Include="../SqlWorkbay.Core/SqlWorkbay.Core.csproj" />
+    <ProjectReference Include="../SqlWorkbay.Drivers/SqlWorkbay.Drivers.csproj" />
+    <ProjectReference Include="../SqlWorkbay.ProviderContracts/SqlWorkbay.ProviderContracts.csproj" />
+    <InternalsVisibleTo Include="SqlWorkbay.Providers" />
+  </ItemGroup>
+</Project>

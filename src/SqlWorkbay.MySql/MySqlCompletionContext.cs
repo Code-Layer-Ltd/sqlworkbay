@@ -10,11 +10,13 @@ public sealed record MySqlCompletionContext(
 
 public static partial class MySqlEditorLanguage
 {
+    internal const string AdditionalJoinKeyword = "STRAIGHT_JOIN";
+
     public static MySqlCompletionContext? FindCompletionContext(string Sql, int Caret,
         IReadOnlyList<MySqlToken>? LexicalTokens = null, CancellationToken Token = default)
     {
         var Tokens = ToSharedTokens(LexicalTokens ?? Tokenize(Sql, Token));
-        var Context = SqlCompletionAnalyzer.FindCompletionContext(Sql, Caret, Tokens, Token);
+        var Context = SqlCompletionAnalyzer.FindCompletionContext(Sql, Caret, Tokens, Token, AdditionalJoinKeyword: AdditionalJoinKeyword);
         return Context is null ? null : new MySqlCompletionContext(Context.Start, Context.Length, Context.Prefix,
             Context.TablePosition, Context.SchemaPosition, Context.Qualifiers,
             Context.Sources.Select(ToMySqlSource).ToArray(), Context.LocalTables.Select(ToMySqlSource).ToArray());

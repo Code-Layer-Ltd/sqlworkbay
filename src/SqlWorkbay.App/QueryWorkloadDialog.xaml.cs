@@ -5,11 +5,11 @@ namespace SqlWorkbay.App;
 
 public partial class QueryWorkloadDialog : Window
 {
-    internal QueryWorkloadDialog(WorkloadQuery Query, QueryWorkloadDetail Detail, bool ShowWaits)
+    internal QueryWorkloadDialog(WorkloadQuery Query, QueryWorkloadDetail Detail, bool ShowWaits, DiagnosticsPresentation? Labels = null)
     {
         InitializeComponent();
-        Title = ShowWaits ? "Query Store History" : "Observed Statement Intervals";
-        QueryName.Text = ShowWaits ? $"{Query.Database} · Query {Query.Key}" : Query.Database ?? "Statement digest";
+        Title = Labels?.HistoryTitle ?? "Observed Statement Intervals";
+        QueryName.Text = Labels?.HistoryQueryLabel?.Invoke(Query) ?? Query.Database ?? "Statement digest";
         WaitTab.Visibility = ShowWaits ? Visibility.Visible : Visibility.Collapsed;
         Statement.Text = Query.Statement;
         RuntimeGrid.ItemsSource = Detail.Intervals;

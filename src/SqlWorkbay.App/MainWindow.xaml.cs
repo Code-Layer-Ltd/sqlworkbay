@@ -1601,7 +1601,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ExceptionValue)
         {
-            var (Label, Error) = DatabaseProviders.DescribeError(ExceptionValue);
+            var (Label, Error) = DatabaseProviders.DescribeError(ExceptionValue, Query?.Provider);
             ReportOperationError(Query, MessageTarget, Label, Error, IsQuery, SelectMessagesOnError);
         }
         finally

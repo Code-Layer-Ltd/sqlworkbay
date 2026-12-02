@@ -44,7 +44,7 @@
                 <ComboBoxItem Content="Regressions" />
             </ComboBox>
             <ComboBox x:Name="SessionPicker" Width="245" Height="29" DisplayMemberPath="Name" Visibility="Collapsed"
-                      AutomationProperties.Name="Extended Events session" SelectionChanged="ChangeFilterAsync" />
+                      AutomationProperties.Name="Event session" SelectionChanged="ChangeFilterAsync" />
         </WrapPanel>
         <TextBlock x:Name="StatusText" Grid.Row="1" Margin="0,0,0,8" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryInk}" />
         <TabControl x:Name="Views" Grid.Row="2" SelectionChanged="ChangeViewAsync" AutomationProperties.Name="Server diagnostics views">
@@ -156,13 +156,13 @@
                              Text="{Binding SelectedItem.Statement, ElementName=WorkloadGrid, Mode=OneWay}" AutomationProperties.Name="Historical statement SQL" />
                 </Grid>
             </TabItem>
-            <TabItem x:Name="EventsTab" Header="Extended Events">
+            <TabItem x:Name="EventsTab" Header="Events">
                 <Grid Margin="0,6,0,0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="2*" />
                         <RowDefinition Height="*" MinHeight="90" />
                     </Grid.RowDefinitions>
-                    <DataGrid x:Name="EventsGrid" Style="{StaticResource DiagnosticsGrid}" AutomationProperties.Name="Retained Extended Events">
+                    <DataGrid x:Name="EventsGrid" Style="{StaticResource DiagnosticsGrid}" AutomationProperties.Name="Retained events">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="UTC time" Binding="{Binding Timestamp, StringFormat=yyyy-MM-dd HH:mm:ss}" Width="155" />
                             <DataGridTextColumn Header="Event" Binding="{Binding Name}" Width="160" />

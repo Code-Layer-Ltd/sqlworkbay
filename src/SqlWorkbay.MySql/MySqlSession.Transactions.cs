@@ -6,10 +6,16 @@ namespace SqlWorkbay.MySql;
 
 public sealed partial class MySqlSession
 {
-    private readonly MySqlConnection TransactionObserver;
+    private readonly MySqlConnection? TransactionObserver;
 
     public async Task<TransactionState> ReadTransactionStateAsync(CancellationToken Token)
     {
+        Token.ThrowIfCancellationRequested();
+        if (TransactionObserver is null)
+        {
+            return TransactionState.Unknown;
+        }
+
         // Inspect from another connection so ROW_COUNT(), FOUND_ROWS(), and warnings remain available to the editor.
         if (TransactionObserver.State != ConnectionState.Open)
         {

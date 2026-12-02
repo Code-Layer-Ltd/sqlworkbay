@@ -9,10 +9,23 @@ internal static class PostgreSqlProvider
         new(PostgreSqlEditorLanguage.Tokenize, PostgreSqlEditorLanguage.Keywords, PostgreSqlEditorLanguage.Functions,
             PostgreSqlEditorLanguage.QuoteIdentifier, PostgreSqlEditorLanguage.QualifiedName,
             PostgreSqlEditorLanguage.Preview, PostgreSqlEditorLanguage.MayChangeSchema, PostgreSqlEditorLanguage.FindCurrentStatement,
-            SqlQueryFormatter.Create(PostgreSqlEditorLanguage.Tokenize, new(SquareBracketExpressions: true, DistinctOn: true, CanFormat: CanFormat))),
+            SqlQueryFormatter.Create(PostgreSqlEditorLanguage.Tokenize, new(SquareBracketExpressions: true, ReadDistinctSuffix: ReadDistinctSuffix, CanFormat: CanFormat))),
         "SELECT version() AS version, current_database() AS current_database;",
         DatabaseFeatures.Schemas | DatabaseFeatures.Views | DatabaseFeatures.Indexes, Request => new PostgreSqlDatabaseConnection(Request),
         AllowsDisabledTls: true, ReconnectToChangeDatabase: true, PreviewRequiresActiveDatabase: true, Icon: DatabaseIcon.Cylinder);
+
+    private static int ReadDistinctSuffix(string Sql, SqlToken[] Tokens, string?[] Words, int Index)
+    {
+        if (Index >= Tokens.Length || Words[Index] != "ON")
+        {
+            return Index;
+        }
+
+        int Start = SqlStatementLocator.NextCodeToken(Tokens, Index);
+        return SqlStatementLocator.SymbolAt(Sql, Tokens, Start) == '('
+            ? SqlStatementLocator.NextCodeToken(Tokens, SqlStatementLocator.AfterParentheses(Sql, Tokens, Start) - 1)
+            : Start;
+    }
 
     private static bool CanFormat(string Sql, SqlToken[] Tokens)
     {

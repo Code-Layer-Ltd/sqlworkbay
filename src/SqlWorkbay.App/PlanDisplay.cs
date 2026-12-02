@@ -9,20 +9,20 @@ internal static class PlanDisplay
         Operation.EstimatedRows is { } Rows ? $"{Rows} est. rows" : null,
         Operation.Cost is { } Cost ? $"Cost {Cost}" : null);
 
-    internal static string Runtime(PlanOperator Operation, bool Mysql)
+    internal static string Runtime(PlanOperator Operation, PlanRuntimeLabels Labels)
     {
         return Operation.Runtime switch
         {
             { WasSkipped: true } => "Did not run",
             { } Runtime => Join(
-                Runtime.Rows is { } Rows ? $"{Number(Rows)} {(Mysql ? "rows/loop" : "actual rows")}" : null,
-                Runtime.ElapsedMilliseconds is { } Elapsed ? $"{Number(Elapsed)} {(Mysql ? "ms/loop" : "ms")}" : null,
-                Runtime.Executions is { } Executions ? $"{Executions:N0} {(Mysql ? "loops" : "executions")}" : null),
+                Runtime.Rows is { } Rows ? $"{Number(Rows)} {Labels.RowUnit}" : null,
+                Runtime.ElapsedMilliseconds is { } Elapsed ? $"{Number(Elapsed)} {Labels.ElapsedUnit}" : null,
+                Runtime.Executions is { } Executions ? $"{Executions:N0} {Labels.ExecutionUnit}" : null),
             _ => ""
         };
     }
 
-    internal static string Describe(PlanOperator Operation, bool Mysql)
+    internal static string Describe(PlanOperator Operation, PlanRuntimeLabels Labels)
     {
         var Details = new List<string>();
         if (Operation.Detail is { } Detail && Detail != Operation.Name)
@@ -41,12 +41,12 @@ internal static class PlanDisplay
             {
                 Details.Add("Did not run");
             }
-            Add(Mysql ? "Actual rows per loop" : "Actual rows across workers", Number(Runtime.Rows));
-            Add(Mysql ? "Loops" : "Executions across workers", Runtime.Executions?.ToString("N0", CultureInfo.CurrentCulture));
-            Add("Time to first row per loop (ms)", Number(Runtime.FirstRowMilliseconds));
-            Add(Mysql ? "Elapsed per loop (ms)" : "Longest worker elapsed (ms)", Number(Runtime.ElapsedMilliseconds));
-            Add("CPU across workers (ms)", Number(Runtime.CpuMilliseconds));
-            Add("Rows read across workers", Number(Runtime.RowsRead));
+            Add(Labels.Rows, Number(Runtime.Rows));
+            Add(Labels.Executions, Runtime.Executions?.ToString("N0", CultureInfo.CurrentCulture));
+            Add(Labels.FirstRow, Number(Runtime.FirstRowMilliseconds));
+            Add(Labels.Elapsed, Number(Runtime.ElapsedMilliseconds));
+            Add(Labels.Cpu, Number(Runtime.CpuMilliseconds));
+            Add(Labels.RowsRead, Number(Runtime.RowsRead));
         }
 
         foreach (var Property in Operation.Properties)

@@ -60,6 +60,11 @@ internal static partial class Program
         CheckFormat(DatabaseEngine.Mdb, "select top 1 [Order Date] from [Order] where [Order Date]>=#2026-01-02#;",
             "SELECT TOP 1 [Order Date]\r\nFROM [Order]\r\nWHERE [Order Date] >= #2026-01-02#;");
 
+        CheckFormat(DatabaseEngine.Odbc, "select {fn UCASE(name)},id from t where id=?;",
+            "SELECT\r\n\t{fn UCASE(name)},\r\n\tid\r\nFROM t\r\nWHERE id = ?;");
+        CheckFormat(DatabaseEngine.OleDb, "select top 1 [Order Date] from [Order] where [Order Date]>=#2026-01-02#;",
+            "SELECT TOP 1 [Order Date]\r\nFROM [Order]\r\nWHERE [Order Date] >= #2026-01-02#;");
+
         const string Script = "select 1;\r\nselect id from Items;\r\nselect 3;";
         int Start = Script.IndexOf("select id", StringComparison.Ordinal);
         const string Statement = "select id from Items;";

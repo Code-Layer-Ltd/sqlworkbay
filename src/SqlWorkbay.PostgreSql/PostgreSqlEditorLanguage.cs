@@ -31,8 +31,8 @@ public static class PostgreSqlEditorLanguage
             .Contains(Sql.AsSpan(Token.Start, Token.Length)));
 
     public static bool RequiresConfirmation(string Sql) =>
-        SqlStatementGuard.RequiresConfirmation(Sql, Tokenize(Sql)) ||
-        (Sql.Contains('\\') && SqlStatementGuard.RequiresConfirmation(Sql, Tokenize(Sql, OrdinaryBackslashEscapes: true, default)));
+        PostgreSqlStatementGuard.RequiresConfirmation(Sql, Tokenize(Sql)) ||
+        (Sql.Contains('\\') && PostgreSqlStatementGuard.RequiresConfirmation(Sql, Tokenize(Sql, OrdinaryBackslashEscapes: true, default)));
 
     public static SqlTextSpan? FindCurrentStatement(string Sql, int Caret, CancellationToken Token)
     {

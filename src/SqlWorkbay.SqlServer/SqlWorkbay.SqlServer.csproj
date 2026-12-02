@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <None Include="$(NuGetPackageRoot)microsoft.data.sqlclient.sni.runtime/8.0.0/LICENSE.txt"
+          Link="licenses/Microsoft.Data.SqlClient.SNI.runtime.txt" CopyToPublishDirectory="PreserveNewest"
+          Condition="Exists('$(NuGetPackageRoot)microsoft.data.sqlclient.sni.runtime/8.0.0/LICENSE.txt')" />
     <ProjectReference Include="../SqlWorkbay.Core/SqlWorkbay.Core.csproj" />
     <ProjectReference Include="../SqlWorkbay.ProviderContracts/SqlWorkbay.ProviderContracts.csproj" />
     <InternalsVisibleTo Include="SqlWorkbay.Providers" />

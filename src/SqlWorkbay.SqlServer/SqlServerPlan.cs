@@ -9,6 +9,10 @@ public static class SqlServerPlan
 {
     private static readonly XNamespace Showplan = "http://schemas.microsoft.com/sqlserver/2004/07/showplan";
 
+    private static readonly PlanRuntimeLabels RuntimeLabels = new(
+        Rows: "Actual rows across workers", Executions: "Executions across workers", Elapsed: "Longest worker elapsed (ms)",
+        Cpu: "CPU across workers (ms)", RowsRead: "Rows read across workers");
+
     public static ExecutionPlan Read(IReadOnlyList<string> Documents, bool IsActual = false)
     {
         int Remaining = 200;
@@ -41,8 +45,14 @@ public static class SqlServerPlan
             0 => null,
             1 => Statements[0],
             _ => new PlanOperator("Statement plans", null, null, null, null, [], Statements)
+            {
+                Comparison = new(Grouping: PlanGrouping.Always)
+            }
         };
-        return new ExecutionPlan(string.Join(Environment.NewLine, Documents), "XML", Root, Limited, IsActual);
+        return new ExecutionPlan(string.Join(Environment.NewLine, Documents), "XML", Root, Limited, IsActual)
+        {
+            RuntimeLabels = RuntimeLabels
+        };
 
         PlanOperator ReadOperator(XElement Element)
         {
@@ -78,7 +88,13 @@ public static class SqlServerPlan
             return new PlanOperator(Attribute(Element, "PhysicalOp") ?? Attribute(Element, "LogicalOp") ?? "Operator",
                 Attribute(Source, "Table"), Attribute(Source, "Index"), Attribute(Element, "EstimateRows"),
                 Attribute(Element, "EstimatedTotalSubtreeCost"), Properties, Children,
-                IsActual ? ReadRuntime(Element) : null, Detail.Length == 0 ? null : Detail);
+                IsActual ? ReadRuntime(Element) : null, Detail.Length == 0 ? null : Detail)
+            {
+                Comparison = new(
+                    Source: (Attribute(Source, "Database"), Attribute(Source, "Schema")),
+                    Details: Properties.Where(Property => Property.Key is "LogicalOp" or "Parallel")
+                        .DistinctBy(Property => Property.Key).OrderBy(Property => Property.Key, StringComparer.Ordinal).ToArray())
+            };
         }
     }
 

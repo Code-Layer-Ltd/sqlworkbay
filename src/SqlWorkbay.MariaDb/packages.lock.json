@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net11.0": {
+      "MySqlConnector": {
+        "type": "Transitive",
+        "resolved": "3.0.0",
+        "contentHash": "ioYpdWl4xa9iVNsnWzIsYUuSr5MJ3KRZJ69QvzQdfDd1ax6s6GDXs65gCTt/eY/fzG4IiYxCgiu5urWUfk3AwQ=="
+      },
+      "sqlworkbay.core": {
+        "type": "Project"
+      },
+      "sqlworkbay.mysql": {
+        "type": "Project",
+        "dependencies": {
+          "MySqlConnector": "[3.0.0, )",
+          "SqlWorkbay.Core": "[0.1.1, )",
+          "SqlWorkbay.ProviderContracts": "[0.1.1, )"
+        }
+      },
+      "sqlworkbay.providercontracts": {
+        "type": "Project",
+        "dependencies": {
+          "SqlWorkbay.Core": "[0.1.1, )"
+        }
+      }
+    },
+    "net11.0/win-x64": {}
+  }
+}

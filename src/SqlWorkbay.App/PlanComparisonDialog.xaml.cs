@@ -60,10 +60,9 @@ public partial class PlanComparisonDialog : Window
         }
 
         var Operation = Location.Operator;
-        bool Mysql = Plan.Format == "TREE";
         string Title = PlanDisplay.Join(Operation.Name, Operation.Table, Operation.Index);
-        string Metrics = PlanDisplay.Join(PlanDisplay.Estimates(Operation), PlanDisplay.Runtime(Operation, Mysql));
-        string Details = $"Operator {Location.Path} · {Title}{Environment.NewLine}{PlanDisplay.Describe(Operation, Mysql)}";
+        string Metrics = PlanDisplay.Join(PlanDisplay.Estimates(Operation), PlanDisplay.Runtime(Operation, Plan.RuntimeLabels));
+        string Details = $"Operator {Location.Path} · {Title}{Environment.NewLine}{PlanDisplay.Describe(Operation, Plan.RuntimeLabels)}";
         return new OperatorSide(Title, Metrics, new Thickness(7 + (Math.Min(Location.Depth, 6) * 10), 4, 7, 4), Details);
     }
 

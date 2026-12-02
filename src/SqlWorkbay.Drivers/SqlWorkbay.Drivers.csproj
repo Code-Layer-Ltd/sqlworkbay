@@ -1,12 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <TargetFramework>net11.0-windows</TargetFramework>
-  </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="System.Data.Odbc" Version="11.0.0" />
-    <PackageReference Include="System.Data.OleDb" Version="11.0.0" />
     <ProjectReference Include="../SqlWorkbay.Core/SqlWorkbay.Core.csproj" />
     <ProjectReference Include="../SqlWorkbay.ProviderContracts/SqlWorkbay.ProviderContracts.csproj" />
-    <InternalsVisibleTo Include="SqlWorkbay.Providers" />
+    <InternalsVisibleTo Include="SqlWorkbay.Odbc" />
+    <InternalsVisibleTo Include="SqlWorkbay.OleDb" />
   </ItemGroup>
 </Project>

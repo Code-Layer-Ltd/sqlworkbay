@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <None Include="../../licenses/MongoDB.txt" Link="licenses/MongoDB.txt" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../SqlWorkbay.Core/SqlWorkbay.Core.csproj" />
     <ProjectReference Include="../SqlWorkbay.ProviderContracts/SqlWorkbay.ProviderContracts.csproj" />
     <InternalsVisibleTo Include="SqlWorkbay.Providers" />

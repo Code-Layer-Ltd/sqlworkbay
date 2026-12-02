@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -33,6 +34,9 @@ public partial class ServerDiagnosticsPane : UserControl
         };
         WindowPicker.SelectedIndex = 2;
         EventsTab.Visibility = Show(Server.Supports(DatabaseFeatures.DiagnosticEvents));
+        EventsTab.Header = Labels.EventSource;
+        AutomationProperties.SetName(SessionPicker, Labels.EventSession);
+        AutomationProperties.SetName(EventsGrid, $"Retained {Labels.EventSource}");
         ShowHistoryButton.Content = HasWorkloadHistory ? "_Intervals and Waits…" : "_Observed Intervals…";
         SignalColumn.Visibility = Show(Server.Supports(DatabaseFeatures.WaitSignalTime));
         DeadlockTimeColumn.Visibility = Show(!Server.Supports(DatabaseFeatures.ObservedDeadlocks));
@@ -44,6 +48,7 @@ public partial class ServerDiagnosticsPane : UserControl
 
     internal event Action<WorkloadQuery>? OpenQueryRequested;
 
+    private DiagnosticsPresentation Labels => Server.Provider.Diagnostics ?? DiagnosticsPresentation.Default;
     private bool HasWorkloadHistory => Server.Supports(DatabaseFeatures.WorkloadHistory);
     private int WindowHours => (WindowPicker.SelectedItem as WindowChoice)?.Hours ?? 24;
     private WorkloadRanking Ranking => RankingPicker.SelectedIndex == 1 ? WorkloadRanking.Regressions : WorkloadRanking.TotalTime;
@@ -361,7 +366,7 @@ public partial class ServerDiagnosticsPane : UserControl
         int Hours = WindowHours;
         string Previous = StatusText.Text;
         QueryWorkloadDetail? Detail = null;
-        await RunAsync("Reading Query Store intervals…", async Token =>
+        await RunAsync(Labels.LoadingHistory, async Token =>
         {
             var Snapshot = await Server.Connection.ReadWorkloadDetailAsync(Query, Hours, Token);
             Token.ThrowIfCancellationRequested();
@@ -370,7 +375,7 @@ public partial class ServerDiagnosticsPane : UserControl
         });
         if (!Closed && Detail is not null)
         {
-            new QueryWorkloadDialog(Query, Detail, ShowWaits: true) { Owner = Window.GetWindow(this) }.ShowDialog();
+            new QueryWorkloadDialog(Query, Detail, ShowWaits: true, Labels) { Owner = Window.GetWindow(this) }.ShowDialog();
         }
     }
 

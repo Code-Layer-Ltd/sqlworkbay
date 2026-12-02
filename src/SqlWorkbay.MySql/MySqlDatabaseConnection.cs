@@ -3,7 +3,7 @@ using SqlWorkbay.Providers;
 
 namespace SqlWorkbay.MySql;
 
-internal sealed partial class MySqlDatabaseConnection(ConnectionRequest Request) : DatabaseConnection
+internal partial class MySqlDatabaseConnection(ConnectionRequest Request) : DatabaseConnection
 {
     internal MySqlConnectionOptions Options { get; } = new(Request.Preferences.Host, Request.Preferences.Port,
         Request.Preferences.User, Request.Secret)

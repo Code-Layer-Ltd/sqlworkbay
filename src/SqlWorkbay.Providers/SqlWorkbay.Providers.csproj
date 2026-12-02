@@ -6,10 +6,12 @@
     <InternalsVisibleTo Include="SqlWorkbay" />
     <InternalsVisibleTo Include="SqlWorkbay.SmokeTests" />
     <ProjectReference Include="../SqlWorkbay.Core/SqlWorkbay.Core.csproj" />
-    <ProjectReference Include="../SqlWorkbay.Drivers/SqlWorkbay.Drivers.csproj" />
+    <ProjectReference Include="../SqlWorkbay.MariaDb/SqlWorkbay.MariaDb.csproj" />
     <ProjectReference Include="../SqlWorkbay.Mdb/SqlWorkbay.Mdb.csproj" />
     <ProjectReference Include="../SqlWorkbay.MongoDb/SqlWorkbay.MongoDb.csproj" />
     <ProjectReference Include="../SqlWorkbay.MySql/SqlWorkbay.MySql.csproj" />
+    <ProjectReference Include="../SqlWorkbay.Odbc/SqlWorkbay.Odbc.csproj" />
+    <ProjectReference Include="../SqlWorkbay.OleDb/SqlWorkbay.OleDb.csproj" />
     <ProjectReference Include="../SqlWorkbay.PostgreSql/SqlWorkbay.PostgreSql.csproj" />
     <ProjectReference Include="../SqlWorkbay.ProviderContracts/SqlWorkbay.ProviderContracts.csproj" />
     <ProjectReference Include="../SqlWorkbay.Sqlite/SqlWorkbay.Sqlite.csproj" />

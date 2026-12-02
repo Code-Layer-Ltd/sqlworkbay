@@ -56,7 +56,16 @@ internal static partial class Program
             SqlServerEditorLanguage.Tokenize(Predicate), SupportsDatabaseQualifier: true);
         Check(PredicateContext is { StartsPredicate: true, Prefix: "", Sources: [{ Database: "Logging", Schema: "dbo", Table: "APILogs" }] },
             "T-SQL completion must keep the database and schema when looking up columns after WHERE.");
-        Console.WriteLine("PASS SQL Server batches, editing language, safety analysis, and identifier quoting");
+        var Provider = DatabaseProviders.Get(DatabaseEngine.SqlServer);
+        var HostOptions = Provider.HostOptions!;
+        Check(HostOptions.ValidateHostAndPort(@"local\instance", 1433) is not null &&
+            HostOptions.ValidateHostAndPort("tcp:local", 1433) is not null &&
+            HostOptions.ValidateHostAndPort(@"local\instance", 0) is null &&
+            HostOptions.ValidateHostAndPort("local", 1433) is null,
+            "The SQL Server provider must validate named instances and explicit ports.");
+        Check(Provider.Diagnostics is { EventSource: "Extended Events", HistoryTitle: "Query Store History" },
+            "The SQL Server provider must supply labels for diagnostic events and query history.");
+        Console.WriteLine("PASS SQL Server batches, editing language, safety analysis, identifier quoting, and connection options");
     }
 
     private static SqlServerConnectionOptions ReadSqlServerSettings()

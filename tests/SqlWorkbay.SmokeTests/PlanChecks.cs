@@ -13,17 +13,20 @@ internal static partial class Program
     private static void CheckPlanComparison()
     {
         const string Baseline = """
-            -> Table scan on accounts  (cost=2 rows=10) (actual time=0.11..0.24 rows=5 loops=1)
+            -> Table scan on `accounts`  (cost=2 rows=10) (actual time=0.11..0.24 rows=5 loops=1)
             """;
         const string Changed = """
             -> Filter: (accounts.active = 1)  (cost=3 rows=9) (actual time=6.9e-4..0.15 rows=5 loops=1)
-                -> Table scan on accounts  (cost=2.00 rows=10.0) (actual time=0.10..0.20 rows=5 loops=1)
+                -> Table scan on `accounts`  (cost=2.00 rows=10.0) (actual time=0.10..0.20 rows=5 loops=1)
                 -> Index lookup on shadow using ix  (cost=0.2 rows=1) (never executed)
             """;
         var Left = MySqlActualPlan.Read(Baseline);
         var Right = MySqlActualPlan.Read(Changed);
         Check(Right.Root is { Name: "Filter", Runtime.FirstRowMilliseconds: 0.00069M, Children: [_, { Runtime.WasSkipped: true }] },
             "MySQL TREE must retain inputs, scientific notation, and skipped iterators.");
+        Check(PlanDisplay.Runtime(Left.Root!, Left.RuntimeLabels).Contains("rows/loop", StringComparison.Ordinal) &&
+            PlanDisplay.Describe(Left.Root!, Left.RuntimeLabels).Contains("Time to first row per loop (ms)", StringComparison.Ordinal),
+            "MySQL plans must supply per-loop labels for runtime metrics.");
         var Comparison = ExecutionPlanComparison.Compare(Left, Right);
         Check(Comparison.Count == 3 && Comparison[0] is { Change: PlanChange.Changed, Before.Path: "1", After.Path: "1.1" } &&
             Comparison[0].Description == "Position, Runtime metrics" && Comparison.Skip(1).All(Row => Row.Change == PlanChange.Added),
@@ -53,7 +56,13 @@ internal static partial class Program
             """], IsActual: true);
         Check(Parallel.Root?.Runtime is { Rows: 10, Executions: 3, ElapsedMilliseconds: 3, CpuMilliseconds: 3, RowsRead: 22 },
             "SQL Server parallel operators must sum worker counts and use the longest elapsed time.");
-        Console.WriteLine("PASS actual plan parsing, estimated and actual pairing, and operator and runtime differences");
+        Check(PlanDisplay.Describe(Parallel.Root!, Parallel.RuntimeLabels).Contains("Longest worker elapsed (ms)", StringComparison.Ordinal),
+            "SQL Server plans must supply labels for aggregated worker metrics.");
+        var Combined = SqlServerPlan.Read([Parallel.Raw, Parallel.Raw], IsActual: true);
+        Check(ExecutionPlanComparison.Compare(Parallel, Combined) is
+            [{ Change: PlanChange.Unchanged }, { Change: PlanChange.Added }],
+            "SQL Server statement groups must match their individual statements.");
+        Console.WriteLine("PASS plan parsing, runtime labels, estimated and actual pairing, and operator and runtime differences");
     }
 
     private static async Task CheckMySqlActualPlanAsync(MySqlSession Session, CancellationToken Token)
@@ -171,7 +180,7 @@ internal static partial class WindowChecks
         Program.Check(Query.OutputTabs.SelectedItem == Query.ExecutionPlanTab && Pane.Plan.IsActual && Pane.Graph.Children.Count > 0 &&
             (Mysql || GetResultTabs(Query).Length == 1), "Actual capture must show the operator graph beside any ordinary result tabs.");
         Pane.PlanViews.SelectedItem = Pane.RawTab;
-        Program.Check(Pane.RawJson.Text.Contains(Mysql ? "actual time=" : "RunTimeCountersPerThread", StringComparison.Ordinal),
+        Program.Check(Pane.RawPlanText.Text.Contains(Mysql ? "actual time=" : "RunTimeCountersPerThread", StringComparison.Ordinal),
             "The raw execution plan view must retain runtime counters.");
 
         await ExecuteAsync(Window, Query, "SELECT 52;");

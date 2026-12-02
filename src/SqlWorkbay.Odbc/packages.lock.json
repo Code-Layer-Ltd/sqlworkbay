@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net11.0-windows7.0": {
+      "System.Data.Odbc": {
+        "type": "Direct",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "+WLrdPWvj9Hg/Aj5uSO6XoGIOf8IZRSJFObwp50M2gU7bISlZY/gVAf1FCaqzoMDZrRlX2uUyKeQ8LSv9w+JgA=="
+      },
+      "sqlworkbay.core": {
+        "type": "Project"
+      },
+      "sqlworkbay.drivers": {
+        "type": "Project",
+        "dependencies": {
+          "SqlWorkbay.Core": "[0.1.1, )",
+          "SqlWorkbay.ProviderContracts": "[0.1.1, )"
+        }
+      },
+      "sqlworkbay.providercontracts": {
+        "type": "Project",
+        "dependencies": {
+          "SqlWorkbay.Core": "[0.1.1, )"
+        }
+      }
+    },
+    "net11.0-windows7.0/win-x64": {
+      "System.Data.Odbc": {
+        "type": "Direct",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "+WLrdPWvj9Hg/Aj5uSO6XoGIOf8IZRSJFObwp50M2gU7bISlZY/gVAf1FCaqzoMDZrRlX2uUyKeQ8LSv9w+JgA=="
+      }
+    }
+  }
+}

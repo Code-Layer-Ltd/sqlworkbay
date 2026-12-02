@@ -28,6 +28,12 @@ dotnet run --project tests/SqlWorkbay.SmokeTests -c Release --no-build -- --mysq
 - Set `SQLWORKBAY_TEST_CREATE_DATABASE` to `1` to test the New Database menu on a disposable instance with permission to create and drop a generated database.
 - Set `SQLWORKBAY_TEST_VERSION_PREFIX` to `8.0.` or `8.4.` when checking a specific server line.
 
+For MariaDB, set `SQLWORKBAY_MARIADB_TEST_USER` and `SQLWORKBAY_MARIADB_TEST_PASSWORD` for a disposable fixture account that can create and drop a database. Set `SQLWORKBAY_MARIADB_TEST_HOST` and `SQLWORKBAY_MARIADB_TEST_PORT` when they differ from `127.0.0.1:3306`. The lane requires a TLS-enabled fixture and creates and drops its own database.
+
+```powershell
+dotnet run --project tests/SqlWorkbay.SmokeTests -c Release --no-build -- --mariadb
+```
+
 Run the SQL Server smoke lane on an interactive Windows runner.
 
 ```powershell
@@ -58,7 +64,7 @@ dotnet run --project tests/SqlWorkbay.SmokeTests -c Release --no-build -- --driv
 3. Reference the engine project from `SqlWorkbay.Providers` and add its definition to the registry in `DatabaseProviders.cs`. Give the registry access to the engine project’s internal definition. The Windows app uses the registered capabilities to enable commands and choose controls.
 4. Refresh the NuGet lockfiles and run the smoke checks.
 
-The ODBC and OLE DB providers share `SqlWorkbay.Drivers` for opening sessions, streaming results, and reading metadata through ADO.NET. Their connection-string adapters register the same basic capabilities in the app.
+The ODBC and OLE DB projects own their ADO.NET packages, connection factories, native metadata calls, and error code extraction. `SqlWorkbay.Drivers` shares SQL tokenization, connection and session handling, metadata filtering, and result streaming through `DbConnection`.
 
 The PostgreSQL and SQLite providers share `DbQuerySession` for result streaming and use their own catalogs for metadata. The offline checks create and verify a temporary SQLite file. Set `SQLWORKBAY_POSTGRESQL_TEST_CONNECTION_STRING` to an Npgsql connection string for a disposable database where the account can create a schema. Choose `SSL Mode=VerifyFull`, `Require`, or `Disable` to match the fixture. Optionally set `SQLWORKBAY_POSTGRESQL_TEST_OTHER_DATABASE` to a second disposable database to exercise switching.
 

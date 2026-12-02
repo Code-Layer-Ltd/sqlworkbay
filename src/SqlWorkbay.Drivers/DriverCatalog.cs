@@ -1,20 +1,18 @@
 using System.Data;
 using System.Data.Common;
-using System.Data.Odbc;
-using System.Data.OleDb;
 using System.Globalization;
 using SqlWorkbay.Core;
 
 namespace SqlWorkbay.Drivers;
 
-public sealed class DriverCatalog(Func<DbConnection> Create)
+internal sealed class DriverCatalog(DriverAdapter Driver)
 {
     private const string DefaultDatabase = "Default database";
 
-    public Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken Token) =>
+    internal Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken Token) =>
         ReadAsync<IReadOnlyList<string>>(Connection => [GetDatabase(Connection)], Token);
 
-    public Task<IReadOnlyList<DatabaseObject>> ListObjectsAsync(string Database, CancellationToken Token) =>
+    internal Task<IReadOnlyList<DatabaseObject>> ListObjectsAsync(string Database, CancellationToken Token) =>
         ReadAsync<IReadOnlyList<DatabaseObject>>(Connection =>
         {
             string? NativeDatabase = ReadDatabaseName(Connection);
@@ -22,11 +20,11 @@ public sealed class DriverCatalog(Func<DbConnection> Create)
             return ReadObjects(Connection, Database, NativeDatabase, Token);
         }, Token);
 
-    public async Task<IReadOnlyList<string>> ListSchemasAsync(string Database, CancellationToken Token) =>
+    internal async Task<IReadOnlyList<string>> ListSchemasAsync(string Database, CancellationToken Token) =>
         (await ListObjectsAsync(Database, Token).ConfigureAwait(false)).Select(Item => Item.Schema)
             .Where(Schema => Schema.Length > 0).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
 
-    public Task<IReadOnlyList<CatalogColumn>> ListColumnsAsync(string Database, string? Schema, string Table,
+    internal Task<IReadOnlyList<CatalogColumn>> ListColumnsAsync(string Database, string? Schema, string Table,
         CancellationToken Token) =>
         ReadAsync<IReadOnlyList<CatalogColumn>>(Connection =>
         {
@@ -35,7 +33,7 @@ public sealed class DriverCatalog(Func<DbConnection> Create)
             return ReadColumns(Connection, NativeDatabase, Schema, Table, Token);
         }, Token);
 
-    public static string GetDatabase(DbConnection Connection) => ReadDatabaseName(Connection) ?? DefaultDatabase;
+    internal static string GetDatabase(DbConnection Connection) => ReadDatabaseName(Connection) ?? DefaultDatabase;
 
     private static string? ReadDatabaseName(DbConnection Connection)
     {
@@ -51,13 +49,11 @@ public sealed class DriverCatalog(Func<DbConnection> Create)
         }
     }
 
-    private static DatabaseObject[] ReadObjects(DbConnection Connection, string Database, string? NativeDatabase, CancellationToken Token)
+    private DatabaseObject[] ReadObjects(DbConnection Connection, string Database, string? NativeDatabase, CancellationToken Token)
     {
-        using var Tables = TryRead(() => Connection is OleDbConnection OleDb
-            ? OleDb.GetOleDbSchemaTable(OleDbSchemaGuid.Tables, null)
-            : Connection.GetSchema("Tables"));
+        using var Tables = TryRead(() => Driver.ReadTables(Connection));
         Token.ThrowIfCancellationRequested();
-        using var Views = Connection is OleDbConnection ? null : TryRead(() => Connection.GetSchema("Views"));
+        using var Views = TryRead(() => Driver.ReadViews(Connection));
         if (Tables is null && Views is null)
         {
             throw new NotSupportedException("The selected driver does not provide table metadata.");
@@ -89,13 +85,11 @@ public sealed class DriverCatalog(Func<DbConnection> Create)
         return Objects.OrderBy(Item => Item.Schema, StringComparer.Ordinal).ThenBy(Item => Item.Name, StringComparer.Ordinal).ToArray();
     }
 
-    private static CatalogColumn[] ReadColumns(DbConnection Connection, string? NativeDatabase, string? SchemaArgument, string Table,
+    private CatalogColumn[] ReadColumns(DbConnection Connection, string? NativeDatabase, string? SchemaArgument, string Table,
         CancellationToken Token)
     {
         string? Restriction = string.IsNullOrEmpty(SchemaArgument) ? null : SchemaArgument;
-        using var Columns = TryRead(() => Connection is OleDbConnection OleDb
-            ? OleDb.GetOleDbSchemaTable(OleDbSchemaGuid.Columns, [null, Restriction, Table])
-            : Connection.GetSchema("Columns", [null, Restriction, Table]));
+        using var Columns = TryRead(() => Driver.ReadColumns(Connection, Restriction, Table));
         if (Columns is null)
         {
             throw new NotSupportedException("The selected driver does not provide column metadata.");
@@ -123,8 +117,8 @@ public sealed class DriverCatalog(Func<DbConnection> Create)
             Token.ThrowIfCancellationRequested();
             if (Text(Row, "COLUMN_NAME") is { Length: > 0 } Name)
             {
-                string Definition = Text(Row, "TYPE_NAME") ?? (Connection is OleDbConnection &&
-                    Number(Row, "DATA_TYPE") is { } Code && Enum.IsDefined((OleDbType)Code) ? ((OleDbType)Code).ToString() : "Column");
+                string Definition = Text(Row, "TYPE_NAME") ??
+                    (Number(Row, "DATA_TYPE") is { } Code ? Driver.GetColumnTypeName(Code) : null) ?? "Column";
                 Results.Add((Number(Row, "ORDINAL_POSITION") ?? int.MaxValue, new CatalogColumn(Name, Definition)));
             }
         }
@@ -133,7 +127,7 @@ public sealed class DriverCatalog(Func<DbConnection> Create)
 
     private Task<T> ReadAsync<T>(Func<DbConnection, T> Read, CancellationToken Token) => Task.Run(() =>
     {
-        using var Connection = DriverConnections.Open(Create, Token);
+        using var Connection = DriverConnections.Open(Driver, Token);
         T Result = Read(Connection);
         Token.ThrowIfCancellationRequested();
         return Result;
@@ -183,27 +177,10 @@ public sealed class DriverCatalog(Func<DbConnection> Create)
         }
     }
 
-    public static DriverIdentifierQuoting GetIdentifierQuoting(DbConnection Connection)
+    internal static DriverIdentifierQuoting GetIdentifierQuoting(DbConnection Connection, DriverAdapter Driver)
     {
         const string Probe = "SqlWorkbayIdentifier";
-        string? Quoted = TryRead(() =>
-        {
-            switch (Connection)
-            {
-                case OdbcConnection Odbc:
-                    using (var Builder = new OdbcCommandBuilder())
-                    {
-                        return Builder.QuoteIdentifier(Probe, Odbc);
-                    }
-                case OleDbConnection OleDb:
-                    using (var Builder = new OleDbCommandBuilder())
-                    {
-                        return Builder.QuoteIdentifier(Probe, OleDb);
-                    }
-                default:
-                    return null;
-            }
-        });
+        string? Quoted = TryRead(() => Driver.QuoteIdentifier(Connection, Probe));
 
         if (Quoted == Probe)
         {

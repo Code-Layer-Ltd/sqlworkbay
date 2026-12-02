@@ -1,6 +1,6 @@
 # SQL Workbay
 
-SQL Workbay is an open-source Windows client for **MySQL**, **SQL Server**, **PostgreSQL**, **SQLite**, **MongoDB**, **Access 97 MDB**, **ODBC**, and **OLE DB**. It combines Object Explorer, tabbed query editors, and engine-specific tools in a native .NET 11 WPF workspace. The server matrix targets MySQL 8.0 and 8.4 and standalone SQL Server 2022 and 2025.
+SQL Workbay is an open-source Windows client for **MySQL**, **MariaDB**, **SQL Server**, **PostgreSQL**, **SQLite**, **MongoDB**, **Access 97 MDB**, **ODBC**, and **OLE DB**. It combines Object Explorer, tabbed query editors, and engine-specific tools in a native .NET 11 WPF workspace. The server matrix targets MySQL 8.0 and 8.4, MariaDB 11.8, and standalone SQL Server 2022 and 2025.
 
 ## Get started
 
@@ -31,6 +31,10 @@ On startup, SQL Workbay restores connections that were open when the workspace c
 Choose **Connect** again to open another connection alongside the first one. Each query tab retains its server and database context. Use the status bar and tab tooltip to check the target. Choose **Disconnect** on a server in Object Explorer to close its sessions and server tools.
 
 If the app closes after an unexpected .NET error, an error dialog shows where to find the crash log. Logs normally go in `%LOCALAPPDATA%\SqlWorkbay\CrashLogs`.
+
+### Connect to MariaDB
+
+Select **MariaDB** in the connection dialog and enter the server, account, and TLS settings. You can browse tables, views, columns, indexes, keys, constraints, and triggers in Object Explorer, run SQL, export results, and open the Process List. **Explain** shows estimated JSON plans and **Execute with Actual Plan** captures runtime metrics for a single SELECT.
 
 ### Open an Access 97 MDB file
 

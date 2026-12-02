@@ -118,7 +118,7 @@ public partial class ConnectionDialog : Window
         bool File = Provider.IsFile;
         bool ConnectionString = Provider.UsesConnectionString;
         bool ServerFields = Provider.HasServerFields;
-        HostLabel.Content = Provider.HostLabel;
+        HostLabel.Content = Provider.HostOptions?.Label ?? "_Host";
         PortLabel.Content = Provider.DefaultPort == 0 ? "_TCP port (optional)" : "_Port";
         HostInput.Visibility = HostLabel.Visibility = PortInput.Visibility = PortLabel.Visibility =
             DatabaseLabel.Visibility = DatabaseInput.Visibility = TlsLabel.Visibility = TlsInput.Visibility = Show(ServerFields);
@@ -283,7 +283,7 @@ public partial class ConnectionDialog : Window
         string Host = HostInput.Text.Trim();
         if (Host.Length == 0 || Host.Contains(','))
         {
-            ShowValidation(Provider.SupportsNamedInstances ? $"Enter a {Provider.Name} host or named instance." : $"Enter a single {Provider.Name} host name or IP address.", HostInput);
+            ShowValidation(Provider.HostOptions?.InvalidHostMessage ?? $"Enter a single {Provider.Name} host name or IP address.", HostInput);
             return null;
         }
 
@@ -296,9 +296,9 @@ public partial class ConnectionDialog : Window
             return null;
         }
 
-        if (Provider.SupportsNamedInstances && Port > 0 && (Host.Contains('\\') || Host.StartsWith("tcp:", StringComparison.OrdinalIgnoreCase)))
+        if (Provider.HostOptions?.ValidateHostAndPort(Host, Port) is { } HostError)
         {
-            ShowValidation("With an explicit TCP port, enter the host name by itself.", HostInput);
+            ShowValidation(HostError, HostInput);
             return null;
         }
 

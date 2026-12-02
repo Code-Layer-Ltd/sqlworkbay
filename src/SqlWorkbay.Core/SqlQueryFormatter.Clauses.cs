@@ -1,3 +1,5 @@
+using static SqlWorkbay.Core.SqlStatementLocator;
+
 namespace SqlWorkbay.Core;
 
 public static partial class SqlQueryFormatter
@@ -82,11 +84,11 @@ public static partial class SqlQueryFormatter
                     }
                     Scope.BodyStart = Scope.Kind == ClauseKind.Projection
                         ? FindProjectionStart(Sql, Rules, Tokens, Words, I)
-                        : NextCode(Tokens, I);
+                        : NextCodeToken(Tokens, I);
                 }
                 else if (Scope.Kind == ClauseKind.Projection && IsSymbol(Sql, Token, ','))
                 {
-                    int Next = NextCode(Tokens, I);
+                    int Next = NextCodeToken(Tokens, I);
                     if (Next < Tokens.Length && !IsSymbol(Sql, Tokens[Next], ')') && !IsClauseBoundary(Sql, Tokens, Words, Next))
                     {
                         Layout[I].Gap = ClauseGap.Tight;
@@ -106,7 +108,7 @@ public static partial class SqlQueryFormatter
                     }
                     else if (Word is "AND" or "OR" && I > Scope.BodyStart)
                     {
-                        int Next = NextCode(Tokens, I);
+                        int Next = NextCodeToken(Tokens, I);
                         if (Next < Tokens.Length && !IsSymbol(Sql, Tokens[Next], ')') && !IsClauseBoundary(Sql, Tokens, Words, Next))
                         {
                             BreakBeforeItem(I);
@@ -175,7 +177,7 @@ public static partial class SqlQueryFormatter
         {
             Previous--;
         }
-        int Next = NextCode(Tokens, I);
+        int Next = NextCodeToken(Tokens, I);
         return Previous >= 0 && Words[Previous] is not ("CASE" or "WHEN" or "THEN" or "ELSE" or "AND" or "OR") &&
             (Tokens[Previous].Kind != SqlTokenKind.Symbol || IsSymbol(Sql, Tokens[Previous], ')')) &&
             (Next == Tokens.Length || !IsSymbol(Sql, Tokens[Next], '.'));
@@ -183,14 +185,14 @@ public static partial class SqlQueryFormatter
 
     private static int FindProjectionStart(string Sql, SqlFormattingRules Rules, SqlToken[] Tokens, string?[] Words, int Select)
     {
-        int Start = NextCode(Tokens, Select);
+        int Start = NextCodeToken(Tokens, Select);
         if (Rules.SelectModifiers is { } SelectModifiers)
         {
             var Modifiers = SelectModifiers.GetAlternateLookup<ReadOnlySpan<char>>();
             while (Start < Tokens.Length && Tokens[Start].Kind is SqlTokenKind.Identifier or SqlTokenKind.Keyword &&
                 Modifiers.Contains(Sql.AsSpan(Tokens[Start].Start, Tokens[Start].Length)))
             {
-                int Next = NextCode(Tokens, Start);
+                int Next = NextCodeToken(Tokens, Start);
                 if (Next == Tokens.Length || IsSymbol(Sql, Tokens[Next], '.') || IsSymbol(Sql, Tokens[Next], ','))
                 {
                     break;
@@ -203,35 +205,31 @@ public static partial class SqlQueryFormatter
         if (Start < Tokens.Length && Words[Start] is "ALL" or "DISTINCT")
         {
             bool Distinct = Words[Start] == "DISTINCT";
-            Start = NextCode(Tokens, Start);
-            if (Rules.DistinctOn && Distinct && Start < Tokens.Length && Words[Start] == "ON")
+            Start = NextCodeToken(Tokens, Start);
+            if (Distinct && Rules.ReadDistinctSuffix is { } ReadSuffix)
             {
-                Start = NextCode(Tokens, Start);
-                if (Start < Tokens.Length && IsSymbol(Sql, Tokens[Start], '('))
-                {
-                    Start = AfterParenthesizedModifier(Sql, Tokens, Start);
-                }
+                Start = ReadSuffix(Sql, Tokens, Words, Start);
             }
         }
 
         if (Rules.Top &&
             Start < Tokens.Length && Words[Start] == "TOP")
         {
-            Start = NextCode(Tokens, Start);
+            Start = NextCodeToken(Tokens, Start);
             if (Start < Tokens.Length)
             {
-                Start = IsSymbol(Sql, Tokens[Start], '(') ? AfterParenthesizedModifier(Sql, Tokens, Start) : NextCode(Tokens, Start);
+                Start = IsSymbol(Sql, Tokens[Start], '(') ? NextCodeToken(Tokens, AfterParentheses(Sql, Tokens, Start) - 1) : NextCodeToken(Tokens, Start);
             }
             if (Start < Tokens.Length && SqlStatementLocator.IsWord(Sql, Tokens[Start], "PERCENT"))
             {
-                Start = NextCode(Tokens, Start);
+                Start = NextCodeToken(Tokens, Start);
             }
             if (Start < Tokens.Length && Words[Start] == "WITH")
             {
-                int Ties = NextCode(Tokens, Start);
+                int Ties = NextCodeToken(Tokens, Start);
                 if (Ties < Tokens.Length && SqlStatementLocator.IsWord(Sql, Tokens[Ties], "TIES"))
                 {
-                    Start = NextCode(Tokens, Ties);
+                    Start = NextCodeToken(Tokens, Ties);
                 }
             }
         }
@@ -239,35 +237,9 @@ public static partial class SqlQueryFormatter
         return Start;
     }
 
-    private static int AfterParenthesizedModifier(string Sql, SqlToken[] Tokens, int Opening)
-    {
-        int Depth = 1;
-        for (int I = Opening + 1; I < Tokens.Length; I++)
-        {
-            if (IsSymbol(Sql, Tokens[I], '('))
-            {
-                Depth++;
-            }
-            else if (IsSymbol(Sql, Tokens[I], ')') && --Depth == 0)
-            {
-                return NextCode(Tokens, I);
-            }
-        }
-        return Tokens.Length;
-    }
-
     private static bool StartsSubquery(SqlToken[] Tokens, string?[] Words, int Opening)
     {
-        int Next = NextCode(Tokens, Opening);
+        int Next = NextCodeToken(Tokens, Opening);
         return Next < Tokens.Length && Words[Next] is "SELECT" or "WITH" or "VALUES";
-    }
-
-    private static int NextCode(SqlToken[] Tokens, int Index)
-    {
-        do
-        {
-            Index++;
-        } while (Index < Tokens.Length && Tokens[Index].Kind == SqlTokenKind.Comment);
-        return Index;
     }
 }

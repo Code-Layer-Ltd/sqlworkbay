@@ -5,7 +5,12 @@ namespace SqlWorkbay.MySql;
 
 public sealed record MySqlPlanOperator(
     string Name, string? Table, string? Index, string? EstimatedRows, string? Cost,
-    IReadOnlyList<KeyValuePair<string, string>> Properties, IReadOnlyList<MySqlPlanOperator> Children);
+    IReadOnlyList<KeyValuePair<string, string>> Properties, IReadOnlyList<MySqlPlanOperator> Children)
+{
+    internal PlanRuntime? Runtime { get; init; }
+}
+
+internal sealed record MySqlPlanMetrics(string EstimatedRowField, Func<JsonElement, PlanRuntime?>? ReadRuntime);
 
 public sealed record MySqlExecutionPlan(string Json, MySqlPlanOperator? Root, bool GraphLimited)
 {
@@ -17,12 +22,23 @@ public sealed record MySqlExecutionPlan(string Json, MySqlPlanOperator? Root, bo
     {
         string? Description = Operation.Properties.FirstOrDefault(Property => Property.Key == "operation").Value;
         var Parsed = Description is not null ? MySqlActualPlan.ReadOperator(Description) : null;
-        return new PlanOperator(Parsed?.Name ?? Operation.Name, Operation.Table ?? Parsed?.Table, Operation.Index ?? Parsed?.Index,
-            Operation.EstimatedRows, Operation.Cost, Operation.Properties, Operation.Children.Select(ConvertOperator).ToArray(),
-            Detail: Parsed?.Detail ?? Operation.Properties.FirstOrDefault(Property => Property.Key == "attached_condition").Value);
+        string Name = Parsed?.Name ?? Operation.Name;
+        string? Table = Operation.Table ?? Parsed?.Table;
+        string? Index = Operation.Index ?? Parsed?.Index;
+        var Grouping = Name == "Statement plans" ? PlanGrouping.Always :
+            Name.StartsWith("Query block", StringComparison.Ordinal) ||
+            Name is "Join inputs" or "Join input" or "Query input" or "Query inputs" ? PlanGrouping.AcrossFormats : PlanGrouping.None;
+        return new PlanOperator(Name, Table, Index, Operation.EstimatedRows, Operation.Cost, Operation.Properties,
+            Operation.Children.Select(ConvertOperator).ToArray(), Runtime: Operation.Runtime,
+            Detail: Parsed?.Detail ?? Operation.Properties.FirstOrDefault(Property => Property.Key == "attached_condition").Value)
+        {
+            Comparison = MySqlActualPlan.ComparisonFor(Name, Table, Index, Grouping)
+        };
     }
 
-    public static MySqlExecutionPlan FromJson(string Json)
+    public static MySqlExecutionPlan FromJson(string Json) => FromJson(Json, Metrics: null);
+
+    internal static MySqlExecutionPlan FromJson(string Json, MySqlPlanMetrics? Metrics)
     {
         try
         {
@@ -41,7 +57,7 @@ public sealed record MySqlExecutionPlan(string Json, MySqlPlanOperator? Root, bo
             }
             int Remaining = GraphOperatorLimit;
             bool Limited = false;
-            var Graph = ReadOperator(Root, Kind, ref Remaining, ref Limited);
+            var Graph = ReadOperator(Root, Kind, ref Remaining, ref Limited, Metrics);
             return new MySqlExecutionPlan(Json, Graph, Limited);
         }
         catch (JsonException)
@@ -50,7 +66,7 @@ public sealed record MySqlExecutionPlan(string Json, MySqlPlanOperator? Root, bo
         }
     }
 
-    private static MySqlPlanOperator ReadOperator(JsonElement Element, string Kind, ref int Remaining, ref bool Limited)
+    private static MySqlPlanOperator ReadOperator(JsonElement Element, string Kind, ref int Remaining, ref bool Limited, MySqlPlanMetrics? Metrics)
     {
         Remaining--;
         var Inputs = new List<MySqlPlanOperator>();
@@ -72,7 +88,7 @@ public sealed record MySqlExecutionPlan(string Json, MySqlPlanOperator? Root, bo
                 else if (Property.Value.ValueKind == JsonValueKind.Object ||
                     (Property.Value.ValueKind == JsonValueKind.Array && HasOperators(Property.Value)))
                 {
-                    AddInput(Property, Inputs, ref Remaining, ref Limited);
+                    AddInput(Property, Inputs, ref Remaining, ref Limited, Metrics);
                 }
                 else if (Property.Value.ValueKind != JsonValueKind.Null)
                 {
@@ -92,7 +108,7 @@ public sealed record MySqlExecutionPlan(string Json, MySqlPlanOperator? Root, bo
                         "query_specifications" => "query_specification",
                         _ => "subquery"
                     };
-                    Inputs.Add(ReadOperator(Input, ChildKind, ref Remaining, ref Limited));
+                    Inputs.Add(ReadOperator(Input, ChildKind, ref Remaining, ref Limited, Metrics));
                 }
             }
         }
@@ -118,11 +134,15 @@ public sealed record MySqlExecutionPlan(string Json, MySqlPlanOperator? Root, bo
         };
 
         return new MySqlPlanOperator(Name, Scalar(Element, "table_name"), Scalar(Element, "index_name") ?? Scalar(Element, "key"),
-            Scalar(Element, "estimated_rows") ?? Scalar(Element, "rows_produced_per_join") ?? Scalar(Element, "rows_examined_per_scan"),
-            Cost, Properties, Inputs);
+            Scalar(Element, "estimated_rows") ?? Scalar(Element, "rows_produced_per_join") ?? Scalar(Element, "rows_examined_per_scan") ??
+                (Metrics is null ? null : Scalar(Element, Metrics.EstimatedRowField)),
+            Cost, Properties, Inputs)
+        {
+            Runtime = Metrics?.ReadRuntime?.Invoke(Element)
+        };
     }
 
-    private static void AddInput(JsonProperty Property, List<MySqlPlanOperator> Inputs, ref int Remaining, ref bool Limited)
+    private static void AddInput(JsonProperty Property, List<MySqlPlanOperator> Inputs, ref int Remaining, ref bool Limited, MySqlPlanMetrics? Metrics)
     {
         if (Property.Name == "inputs" && Property.Value.ValueKind == JsonValueKind.Array)
         {
@@ -130,7 +150,7 @@ public sealed record MySqlExecutionPlan(string Json, MySqlPlanOperator? Root, bo
             {
                 if (Input.ValueKind == JsonValueKind.Object && LimitAllowsInput(Remaining, ref Limited))
                 {
-                    Inputs.Add(ReadOperator(Input, "plan", ref Remaining, ref Limited));
+                    Inputs.Add(ReadOperator(Input, "plan", ref Remaining, ref Limited, Metrics));
                 }
             }
         }
@@ -139,11 +159,11 @@ public sealed record MySqlExecutionPlan(string Json, MySqlPlanOperator? Root, bo
             // Some MySQL operators wrap a table node without any properties of their own.
             if (Property.Value.ValueKind == JsonValueKind.Object && Property.Name is "join_input" or "subquery")
             {
-                Inputs.Add(ReadOperator(Property.Value, "query_block", ref Remaining, ref Limited));
+                Inputs.Add(ReadOperator(Property.Value, "query_block", ref Remaining, ref Limited, Metrics));
             }
             else
             {
-                Inputs.Add(ReadOperator(Property.Value, Property.Name, ref Remaining, ref Limited));
+                Inputs.Add(ReadOperator(Property.Value, Property.Name, ref Remaining, ref Limited, Metrics));
             }
         }
     }

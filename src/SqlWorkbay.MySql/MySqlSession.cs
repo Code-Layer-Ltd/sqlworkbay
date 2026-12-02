@@ -18,7 +18,7 @@ public sealed partial class MySqlSession : ITransactionSession
     private int? AppliedSelectLimit;
     private readonly Dictionary<(string Schema, string Table), ResultEditMetadata> ResultEditMetadataCache = [];
 
-    private MySqlSession(MySqlConnection ConnectionArgument, MySqlConnection TransactionObserverArgument)
+    private MySqlSession(MySqlConnection ConnectionArgument, MySqlConnection? TransactionObserverArgument)
     {
         Connection = ConnectionArgument;
         TransactionObserver = TransactionObserverArgument;
@@ -33,16 +33,17 @@ public sealed partial class MySqlSession : ITransactionSession
         MySqlConnectionOptions Options,
         CancellationToken Token) => ConnectAsync(Options, Options.Database, Token);
 
-    public static async Task<MySqlSession> ConnectAsync(
-        MySqlConnectionOptions Options,
-        string? Database,
-        CancellationToken Token)
+    public static Task<MySqlSession> ConnectAsync(MySqlConnectionOptions Options, string? Database, CancellationToken Token) =>
+        ConnectAsync(Options, Database, Token, ObserveTransactions: true);
+
+    internal static async Task<MySqlSession> ConnectAsync(
+        MySqlConnectionOptions Options, string? Database, CancellationToken Token, bool ObserveTransactions)
     {
         var Connection = CreateConnection(Options, Database);
         try
         {
             await Connection.OpenAsync(Token).ConfigureAwait(false);
-            return new MySqlSession(Connection, CreateConnection(Options, TargetDatabase: null));
+            return new MySqlSession(Connection, ObserveTransactions ? CreateConnection(Options, TargetDatabase: null) : null);
         }
         catch
         {
@@ -199,7 +200,10 @@ public sealed partial class MySqlSession : ITransactionSession
         }
         finally
         {
-            await TransactionObserver.DisposeAsync().ConfigureAwait(false);
+            if (TransactionObserver is not null)
+            {
+                await TransactionObserver.DisposeAsync().ConfigureAwait(false);
+            }
         }
     }
 
@@ -207,26 +211,28 @@ public sealed partial class MySqlSession : ITransactionSession
         string Sql, CancellationToken Token, int? DefaultSelectLimit = null)
     {
         string Explain = MySqlStatements.Explain(Sql);
-        await ApplyDefaultSelectLimitAsync(DefaultSelectLimit, Token).ConfigureAwait(false);
-        await using var Command = new MySqlCommand(Explain, Connection);
-        object? Result = await Command.ExecuteScalarAsync(Token).ConfigureAwait(false);
-        Token.ThrowIfCancellationRequested();
-        return Result is string Json
-            ? MySqlExecutionPlan.FromJson(Json)
-            : throw new InvalidOperationException("MySQL did not return a JSON execution plan.");
+        string Json = await ReadPlanDocumentAsync(Explain, "MySQL did not return a JSON execution plan.", Token, DefaultSelectLimit)
+            .ConfigureAwait(false);
+        return MySqlExecutionPlan.FromJson(Json);
     }
 
     public async Task<ExecutionPlan> CaptureActualPlanAsync(
         string Sql, CancellationToken Token, int? DefaultSelectLimit = null)
     {
         string Analyze = MySqlStatements.Analyze(Sql, ServerVersion);
+        string Tree = await ReadPlanDocumentAsync(Analyze, "MySQL did not return its actual execution plan.", Token, DefaultSelectLimit)
+            .ConfigureAwait(false);
+        return MySqlActualPlan.Read(Tree);
+    }
+
+    internal async Task<string> ReadPlanDocumentAsync(string Sql, string MissingPlanMessage, CancellationToken Token,
+        int? DefaultSelectLimit)
+    {
         await ApplyDefaultSelectLimitAsync(DefaultSelectLimit, Token).ConfigureAwait(false);
-        await using var Command = new MySqlCommand(Analyze, Connection);
+        await using var Command = new MySqlCommand(Sql, Connection);
         object? Result = await Command.ExecuteScalarAsync(Token).ConfigureAwait(false);
         Token.ThrowIfCancellationRequested();
-        return Result is string Tree
-            ? MySqlActualPlan.Read(Tree)
-            : throw new InvalidOperationException("MySQL did not return its actual execution plan.");
+        return Result as string ?? throw new InvalidOperationException(MissingPlanMessage);
     }
 
     public async Task<MySqlResultEdit> PrepareResultEditAsync(

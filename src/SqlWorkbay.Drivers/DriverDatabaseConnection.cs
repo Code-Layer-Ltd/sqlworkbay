@@ -1,18 +1,17 @@
-using System.Data.Common;
 using SqlWorkbay.Core;
 using SqlWorkbay.Providers;
 
 namespace SqlWorkbay.Drivers;
 
-internal sealed class DriverDatabaseConnection(Func<DbConnection> Create, Func<string, int, bool> RequiresConfirmation) : DatabaseConnection
+internal sealed class DriverDatabaseConnection(DriverAdapter Driver, DriverSqlLanguage Language) : DatabaseConnection
 {
-    private readonly DriverCatalog Catalog = new(Create);
+    private readonly DriverCatalog Catalog = new(Driver);
     private DriverIdentifierQuoting Quoting = DriverIdentifierQuoting.Ansi;
     private string? Database;
 
     internal override async Task<IDatabaseSession> ConnectAsync(string? TargetDatabase, CancellationToken Token)
     {
-        var Session = await DriverSession.ConnectAsync(Create, TargetDatabase, Token).ConfigureAwait(false);
+        var Session = await DriverSession.ConnectAsync(Driver, TargetDatabase, Token).ConfigureAwait(false);
         if (Database is null)
         {
             Quoting = Session.IdentifierQuoting;
@@ -37,7 +36,7 @@ internal sealed class DriverDatabaseConnection(Func<DbConnection> Create, Func<s
         CancellationToken Token) => Catalog.ListColumnsAsync(Database, Schema, Table, Token);
 
     internal override Task<bool> RequiresConfirmationAsync(string Sql, string Version, int FirstLine) =>
-        Task.Run(() => RequiresConfirmation(Sql, FirstLine));
+        Task.Run(() => Language.RequiresConfirmation(Sql));
 
     internal override string QuoteIdentifier(string Identifier) => Quoting.Quote(Identifier);
     internal override string QualifiedName(DatabaseObject Item) => Quoting.QualifiedName(Item);

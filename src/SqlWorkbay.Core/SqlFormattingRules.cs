@@ -5,6 +5,6 @@ public sealed record SqlFormattingRules(
     HashSet<string>? SelectModifiers = null,
     bool TreatIdentifiersAsKeywords = false,
     bool SquareBracketExpressions = false,
-    bool DistinctOn = false,
+    Func<string, SqlToken[], string?[], int, int>? ReadDistinctSuffix = null,
     bool Top = false,
     Func<string, SqlToken[], bool>? CanFormat = null);

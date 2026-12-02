@@ -53,7 +53,7 @@ internal sealed record SqlDialect(
     Func<DatabaseObject, string>? Preview,
     Func<string, bool> MayChangeSchema,
     Func<string, int, CancellationToken, SqlTextSpan?>? FindCurrentStatement = null,
-    Func<string, int, int, (string Text, int Caret)?>? Format = null)
+    Func<string, int, int, (string Text, int Caret)?>? Format = null, string? AdditionalJoinKeyword = null)
 {
     internal static IReadOnlyList<string> CommonKeywords { get; } =
         ("ALTER AND AS BETWEEN BY CASE CREATE CROSS DELETE DESC DISTINCT DROP ELSE END EXISTS FROM GROUP HAVING " +
@@ -71,13 +71,13 @@ internal sealed record DatabaseProvider(
     string ConnectionStringTargetName = "Driver connection", string ObjectFolderName = "Tables",
     DatabaseObjectKind PrimaryObjectKind = DatabaseObjectKind.Table, string? PreviewLabel = null,
     bool PreviewRequiresActiveDatabase = false, DatabaseIcon Icon = DatabaseIcon.None,
-    string HostLabel = "_Host", bool SupportsNamedInstances = false, bool SupportsCertificateName = false,
+    ConnectionHostOptions? HostOptions = null, bool SupportsCertificateName = false,
     string? DefaultAdministrationDatabase = null, SecurityOptions? Security = null,
     TableDesignerOptions? TableDesigner = null, IReadOnlyList<MaintenanceOption>? Maintenance = null,
     IdentifierRules? CreateDatabaseNameRules = null, IdentifierRules? RenameObjectNameRules = null, string? DefaultEventSession = null,
     string? PreviewLimitHelp = null, bool SupportsSyntaxHighlighting = true,
     ResultEditingOptions? ResultEdits = null, Func<Exception, DatabaseOperationError?>? ClassifyError = null,
-    Func<Exception, bool>? IsMetadataError = null)
+    Func<Exception, bool>? IsMetadataError = null, DiagnosticsPresentation? Diagnostics = null)
 {
     internal bool IsFile => FileFilter is not null;
     internal bool UsesConnectionString => ConnectionStringHint is not null;

@@ -1,8 +1,10 @@
 using SqlWorkbay.Core;
-using SqlWorkbay.Drivers;
+using SqlWorkbay.MariaDb;
 using SqlWorkbay.Mdb;
 using SqlWorkbay.MongoDb;
 using SqlWorkbay.MySql;
+using SqlWorkbay.Odbc;
+using SqlWorkbay.OleDb;
 using SqlWorkbay.PostgreSql;
 using SqlWorkbay.Sqlite;
 using SqlWorkbay.SqlServer;
@@ -16,11 +18,13 @@ internal static class DatabaseProviders
     internal static IReadOnlyList<DatabaseProvider> All { get; } = Array.AsReadOnly<DatabaseProvider>(
     [
         MySqlProvider.Definition,
+        MariaDbProvider.Definition,
         SqlServerProvider.Definition,
         MdbProvider.Definition,
-        .. DriverProvider.Create(SqlServerProvider.Definition.Dialect, SqlServerLanguage.RequiresConfirmation),
+        OdbcProvider.Definition,
+        OleDbProvider.Definition,
         PostgreSqlProvider.Definition,
-        SqliteProvider.Create(SqlServerProvider.Definition.Dialect),
+        SqliteProvider.Definition,
         MongoDbProvider.Definition
     ]);
 
@@ -37,15 +41,23 @@ internal static class DatabaseProviders
 
     internal static string NameFor(DatabaseEngine Engine) => TryGet(Engine, out var Provider) ? Provider.Name : Engine.ToString();
 
-    internal static (string Label, string Message) DescribeError(Exception Error)
+    internal static (string Label, string Message) DescribeError(Exception Error, DatabaseProvider? Provider = null)
     {
+        if (Provider?.ClassifyError?.Invoke(Error) is { } ProviderError)
+        {
+            return Describe(ProviderError);
+        }
+
         foreach (var Classify in ErrorClassifiers)
         {
             if (Classify(Error) is { } OperationError)
             {
-                return (OperationError.IsTimeout ? "Operation timed out" : "Operation failed", OperationError.Message);
+                return Describe(OperationError);
             }
         }
         return ("Operation failed", Error.Message);
+
+        static (string Label, string Message) Describe(DatabaseOperationError OperationError) =>
+            (OperationError.IsTimeout ? "Operation timed out" : "Operation failed", OperationError.Message);
     }
 }

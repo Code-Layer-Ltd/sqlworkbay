@@ -3,7 +3,7 @@ using SqlWorkbay.Providers;
 
 namespace SqlWorkbay.MySql;
 
-internal sealed partial class MySqlDatabaseConnection
+internal partial class MySqlDatabaseConnection
 {
     internal override Task<IReadOnlyList<DatabaseObject>> ListRoutinesAsync(string Database, string Schema, DatabaseObjectKind Kind, CancellationToken Token) =>
         Catalog.ListRoutinesAsync(Schema, Kind, Token);

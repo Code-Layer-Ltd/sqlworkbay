@@ -93,6 +93,46 @@ public static class SqlStatementLocator
         bool Ambiguous(int Last) => Start >= 0 && AmbiguousStatement?.Invoke(Tokens.AsSpan(Start, Last - Start)) == true;
     }
 
+    public static int AfterParentheses(string Sql, ReadOnlySpan<SqlToken> Tokens, int Opening)
+    {
+        int Depth = 1;
+        for (int Index = Opening + 1; Index < Tokens.Length; Index++)
+        {
+            switch (Symbol(Sql, Tokens[Index]))
+            {
+                case '(':
+                    Depth++;
+                    break;
+                case ')':
+                    Depth--;
+                    if (Depth == 0)
+                    {
+                        return Index + 1;
+                    }
+                    break;
+            }
+        }
+        return Tokens.Length;
+    }
+
+    public static bool IsWord(string Sql, ReadOnlySpan<SqlToken> Tokens, int Index, string Word) =>
+        Index >= 0 && Index < Tokens.Length && IsWord(Sql, Tokens[Index], Word);
+
+    public static char SymbolAt(string Sql, ReadOnlySpan<SqlToken> Tokens, int Index) =>
+        Index >= 0 && Index < Tokens.Length ? Symbol(Sql, Tokens[Index]) : '\0';
+
+    public static int NextCodeToken(ReadOnlySpan<SqlToken> Tokens, int Index)
+    {
+        do
+        {
+            Index++;
+        } while (Index < Tokens.Length && Tokens[Index].Kind == SqlTokenKind.Comment);
+        return Index;
+    }
+
+    private static char Symbol(string Sql, SqlToken Token) =>
+        Token is { Kind: SqlTokenKind.Symbol, Length: 1 } ? Sql[Token.Start] : '\0';
+
     public static bool IsWord(string Sql, SqlToken Lexeme, string Word) =>
         Lexeme.Kind is SqlTokenKind.Keyword or SqlTokenKind.Identifier or SqlTokenKind.Function &&
         Sql.AsSpan(Lexeme.Start, Lexeme.Length).Equals(Word, StringComparison.OrdinalIgnoreCase);

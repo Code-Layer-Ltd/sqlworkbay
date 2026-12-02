@@ -20,7 +20,7 @@ public static class ExecutionPlanComparison
         Match((First, Second) => First.Path == Second.Path && SameOperator(First, Second));
         Match(SameOperator);
         Match((First, Second) => First.Path == Second.Path &&
-            Identifier(First.Operator.Table) == Identifier(Second.Operator.Table));
+            Table(First.Operator) == Table(Second.Operator));
 
         var Differences = Left.ConvertAll(Item => Pairs.TryGetValue(Item.Path, out var MatchValue)
             ? Difference(Item, MatchValue, DifferentFormats, Before.IsActual && After.IsActual)
@@ -29,9 +29,8 @@ public static class ExecutionPlanComparison
         return Differences;
 
         bool SameOperator(PlanLocation First, PlanLocation Second) =>
-            Name(First.Operator.Name, DifferentFormats).Equals(Name(Second.Operator.Name, DifferentFormats), StringComparison.OrdinalIgnoreCase) &&
-            Identifier(First.Operator.Table) == Identifier(Second.Operator.Table) &&
-            Identifier(First.Operator.Index) == Identifier(Second.Operator.Index);
+            SameName(First.Operator, Second.Operator, DifferentFormats) &&
+            Table(First.Operator) == Table(Second.Operator) && IndexName(First.Operator) == IndexName(Second.Operator);
 
         void Match(Func<PlanLocation, PlanLocation, bool> Matches)
         {
@@ -69,9 +68,8 @@ public static class ExecutionPlanComparison
         }
 
         IEnumerable<PlanOperator> Expand(PlanOperator Operation) =>
-            Operation.Children.Count > 0 && (Operation.Name == "Statement plans" ||
-                (DifferentFormats && (Operation.Name.StartsWith("Query block", StringComparison.Ordinal) ||
-                    Operation.Name is "Join inputs" or "Join input" or "Query input" or "Query inputs")))
+            Operation.Children.Count > 0 && (Operation.Comparison?.Grouping == PlanGrouping.Always ||
+                (DifferentFormats && Operation.Comparison?.Grouping == PlanGrouping.AcrossFormats))
                 ? Operation.Children.SelectMany(Expand)
                 : [Operation];
     }
@@ -81,12 +79,12 @@ public static class ExecutionPlanComparison
         var Left = First.Operator;
         var Right = Second.Operator;
         var Changes = new List<string>();
-        if (!Name(Left.Name, DifferentFormats).Equals(Name(Right.Name, DifferentFormats), StringComparison.OrdinalIgnoreCase))
+        if (!SameName(Left, Right, DifferentFormats))
         {
             Changes.Add("Operator");
         }
-        if (Identifier(Left.Table) != Identifier(Right.Table) || Identifier(Left.Index) != Identifier(Right.Index) ||
-            Property(Left, "Schema") != Property(Right, "Schema") || Property(Left, "Database") != Property(Right, "Database"))
+        if (Table(Left) != Table(Right) || IndexName(Left) != IndexName(Right) ||
+            (Left.Comparison?.Source ?? default) != (Right.Comparison?.Source ?? default))
         {
             Changes.Add("Source or index");
         }
@@ -103,7 +101,7 @@ public static class ExecutionPlanComparison
             Changes.Add("Cost");
         }
         if (!DifferentFormats && (Left.Detail != Right.Detail ||
-            Property(Left, "LogicalOp") != Property(Right, "LogicalOp") || Property(Left, "Parallel") != Property(Right, "Parallel")))
+            !(Left.Comparison?.Details ?? []).SequenceEqual(Right.Comparison?.Details ?? [])))
         {
             Changes.Add("Operator details");
         }
@@ -117,29 +115,15 @@ public static class ExecutionPlanComparison
         return new PlanDifference(First, Second, Change, string.Join(", ", Changes));
     }
 
-    private static string? Property(PlanOperator Operation, string Name) =>
-        Operation.Properties.FirstOrDefault(Property => Property.Key == Name).Value;
-
-    private static string Name(string Name, bool DifferentFormats)
+    private static bool SameName(PlanOperator Left, PlanOperator Right, bool DifferentFormats)
     {
-        if (!DifferentFormats)
-        {
-            return Name;
-        }
-        if (Name.StartsWith("Covering ", StringComparison.OrdinalIgnoreCase))
-        {
-            Name = Name[9..];
-        }
-        return Name switch
-        {
-            "Single-row index lookup" => "Index lookup",
-            "Single row lookup" => "Index lookup",
-            _ => Name
-        };
+        string LeftName = DifferentFormats ? Left.Comparison?.CrossFormatName ?? Left.Name : Left.Name;
+        string RightName = DifferentFormats ? Right.Comparison?.CrossFormatName ?? Right.Name : Right.Name;
+        return LeftName.Equals(RightName, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string? Identifier(string? Name) => Name is { Length: >= 2 } && Name[0] == '`' && Name[^1] == '`'
-        ? Name[1..^1].Replace("``", "`", StringComparison.Ordinal) : Name;
+    private static string? Table(PlanOperator Operation) => Operation.Comparison?.Table ?? Operation.Table;
+    private static string? IndexName(PlanOperator Operation) => Operation.Comparison?.Index ?? Operation.Index;
 
     private static bool SameNumber(string? First, string? Second) => First == Second ||
         (decimal.TryParse(First, NumberStyles.Float, CultureInfo.InvariantCulture, out var Left) &&

@@ -5,9 +5,12 @@
     <InternalsVisibleTo Include="SqlWorkbay.Providers" />
     <InternalsVisibleTo Include="SqlWorkbay.SmokeTests" />
     <InternalsVisibleTo Include="SqlWorkbay.Drivers" />
+    <InternalsVisibleTo Include="SqlWorkbay.MariaDb" />
     <InternalsVisibleTo Include="SqlWorkbay.Mdb" />
     <InternalsVisibleTo Include="SqlWorkbay.MongoDb" />
     <InternalsVisibleTo Include="SqlWorkbay.MySql" />
+    <InternalsVisibleTo Include="SqlWorkbay.Odbc" />
+    <InternalsVisibleTo Include="SqlWorkbay.OleDb" />
     <InternalsVisibleTo Include="SqlWorkbay.PostgreSql" />
     <InternalsVisibleTo Include="SqlWorkbay.Sqlite" />
     <InternalsVisibleTo Include="SqlWorkbay.SqlServer" />

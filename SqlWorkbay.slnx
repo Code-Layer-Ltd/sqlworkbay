@@ -2,9 +2,12 @@
   <Project Path="src/SqlWorkbay.App/SqlWorkbay.App.csproj" />
   <Project Path="src/SqlWorkbay.Core/SqlWorkbay.Core.csproj" />
   <Project Path="src/SqlWorkbay.Drivers/SqlWorkbay.Drivers.csproj" />
+  <Project Path="src/SqlWorkbay.MariaDb/SqlWorkbay.MariaDb.csproj" />
   <Project Path="src/SqlWorkbay.Mdb/SqlWorkbay.Mdb.csproj" />
   <Project Path="src/SqlWorkbay.MongoDb/SqlWorkbay.MongoDb.csproj" />
   <Project Path="src/SqlWorkbay.MySql/SqlWorkbay.MySql.csproj" />
+  <Project Path="src/SqlWorkbay.Odbc/SqlWorkbay.Odbc.csproj" />
+  <Project Path="src/SqlWorkbay.OleDb/SqlWorkbay.OleDb.csproj" />
   <Project Path="src/SqlWorkbay.PostgreSql/SqlWorkbay.PostgreSql.csproj" />
   <Project Path="src/SqlWorkbay.ProviderContracts/SqlWorkbay.ProviderContracts.csproj" />
   <Project Path="src/SqlWorkbay.Providers/SqlWorkbay.Providers.csproj" />

@@ -9,6 +9,17 @@ internal static partial class Program
 {
     private static async Task CheckSqliteAsync()
     {
+        var Dialect = DatabaseProviders.Get(DatabaseEngine.Sqlite).Dialect;
+        const string Script = "PRAGMA user_version; SELECT sqlite_version(), 0x1f, 1_000.0, X'ff', ?12, `DROP` FROM t;";
+        var Tokens = Dialect.Tokenize(Script, default)
+            .Select(Token => (Script.Substring(Token.Start, Token.Length), Token.Kind)).ToArray();
+        Check(Tokens.Contains(("PRAGMA", SqlTokenKind.Keyword)) &&
+            Tokens.Contains(("sqlite_version", SqlTokenKind.Function)) && Tokens.Contains(("0x1f", SqlTokenKind.Number)) &&
+            Tokens.Contains(("1_000.0", SqlTokenKind.Number)) && Tokens.Contains(("X'ff'", SqlTokenKind.String)) &&
+            Tokens.Contains(("?12", SqlTokenKind.Variable)) && Tokens.Contains(("`DROP`", SqlTokenKind.QuotedIdentifier)) &&
+            !Dialect.MayChangeSchema(Script) && Dialect.MayChangeSchema("ATTACH 'store.db' AS archive;"),
+            "The SQLite dialect must recognize native tokens and schema commands.");
+
         var Fixture = Directory.CreateTempSubdirectory("sqlworkbay-sqlite-");
         try
         {

@@ -10,7 +10,7 @@ public readonly record struct DriverIdentifierQuoting(string Prefix, string Suff
     {
         if (string.IsNullOrEmpty(Suffix))
         {
-            // Some ODBC drivers only allow ordinary, unquoted identifiers.
+            // Some drivers only allow ordinary, unquoted identifiers.
             return Identifier.Length > 0 && (char.IsLetter(Identifier[0]) || Identifier[0] == '_') &&
                 Identifier.All(Character => char.IsLetterOrDigit(Character) || Character == '_')
                 ? Identifier : Ansi.Quote(Identifier);

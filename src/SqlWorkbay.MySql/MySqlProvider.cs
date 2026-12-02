@@ -40,7 +40,7 @@ internal static class MySqlProvider
         new(Tokenize, MySqlEditorLanguage.CompletionKeywords, MySqlEditorLanguage.CompletionFunctions,
             MySqlStatements.QuoteIdentifier, Item => MySqlStatements.QualifiedName(Item.Schema, Item.Name),
             Item => MySqlStatements.Preview(Item), MySqlEditorLanguage.MayChangeSchema, MySqlEditorLanguage.FindCurrentStatement,
-            SqlQueryFormatter.Create(Tokenize, FormattingRules)),
+            SqlQueryFormatter.Create(Tokenize, FormattingRules), AdditionalJoinKeyword: MySqlEditorLanguage.AdditionalJoinKeyword),
         "SELECT VERSION() AS mysql_version, DATABASE() AS current_database;",
         DatabaseFeatures.Views | DatabaseFeatures.Routines | DatabaseFeatures.TableDetails |
         DatabaseFeatures.ObjectChanges | DatabaseFeatures.TableDesigner | DatabaseFeatures.Properties |
@@ -52,9 +52,9 @@ internal static class MySqlProvider
         TableDesigner: new(64, "MySQL type", "Size accepts length, precision and scale, or ENUM and SET values.",
             "Example: (`last_name`, `first_name`)"),
         Maintenance: Maintenance, CreateDatabaseNameRules: new(64, "Enter a MySQL name with 1 to 64 characters and no trailing space.", true),
-        RenameObjectNameRules: IdentifierRules.Rename,
+        RenameObjectNameRules: new(64, "Enter a name with 1 to 64 characters and no trailing space.", true),
         PreviewLimitHelp: "MySQL applies the limit to SELECT queries without an explicit limit.",
-        ResultEdits: MySqlResultUpdates.Options, ClassifyError: ClassifyError);
+        ResultEdits: MySqlResultUpdates.Options, ClassifyError: Error => ClassifyError(Error, "MySQL"));
 
     private static SqlToken[] Tokenize(string Sql, CancellationToken Token) =>
         MySqlEditorLanguage.ToSharedTokens(MySqlEditorLanguage.Tokenize(Sql, Token));
@@ -84,8 +84,8 @@ internal static class MySqlProvider
         return true;
     }
 
-    private static DatabaseOperationError? ClassifyError(Exception Error) => Error is MySqlException Mysql
-        ? new(Mysql.SqlState is { } State ? $"MySQL {Mysql.Number} ({State}): {Mysql.Message}" : Mysql.Message,
+    internal static DatabaseOperationError? ClassifyError(Exception Error, string EngineName) => Error is MySqlException Mysql
+        ? new(Mysql.SqlState is { } State ? $"{EngineName} {Mysql.Number} ({State}): {Mysql.Message}" : Mysql.Message,
             Mysql.ErrorCode == MySqlErrorCode.CommandTimeoutExpired)
         : null;
 }

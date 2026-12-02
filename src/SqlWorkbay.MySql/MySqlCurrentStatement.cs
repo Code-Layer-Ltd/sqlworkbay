@@ -4,7 +4,10 @@ namespace SqlWorkbay.MySql;
 
 public static partial class MySqlEditorLanguage
 {
-    public static SqlTextSpan? FindCurrentStatement(string Sql, int Caret, CancellationToken Token)
+    public static SqlTextSpan? FindCurrentStatement(string Sql, int Caret, CancellationToken Token) =>
+        FindCurrentStatement(Sql, Caret, Token, AdditionalExecutableComment: null);
+
+    internal static SqlTextSpan? FindCurrentStatement(string Sql, int Caret, CancellationToken Token, string? AdditionalExecutableComment)
     {
         var Standard = Locate(AnsiQuotes: false, NoBackslashEscapes: false);
         if (Standard is null || !Sql.Contains('\\'))
@@ -18,10 +21,10 @@ public static partial class MySqlEditorLanguage
 
         SqlTextSpan? Locate(bool AnsiQuotes, bool NoBackslashEscapes) =>
             SqlStatementLocator.FindLexical(Sql, Caret, ToSharedTokens(Tokenize(Sql, AnsiQuotes, NoBackslashEscapes, Token)), Token,
-                Statement => Ambiguous(Sql, Statement));
+                Statement => Ambiguous(Sql, Statement, AdditionalExecutableComment));
     }
 
-    private static bool Ambiguous(string Sql, ReadOnlySpan<SqlToken> Statement)
+    private static bool Ambiguous(string Sql, ReadOnlySpan<SqlToken> Statement, string? AdditionalExecutableComment)
     {
         bool FirstCode = true;
         bool Create = false;
@@ -30,7 +33,8 @@ public static partial class MySqlEditorLanguage
             var Text = Sql.AsSpan(Lexeme.Start, Lexeme.Length);
             if (Lexeme.Kind == SqlTokenKind.Comment)
             {
-                if (Text.StartsWith("/*!", StringComparison.Ordinal))
+                if (Text.StartsWith("/*!", StringComparison.Ordinal) ||
+                    (AdditionalExecutableComment is not null && Text.StartsWith(AdditionalExecutableComment, StringComparison.OrdinalIgnoreCase)))
                 {
                     return true;
                 }

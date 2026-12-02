@@ -9,6 +9,10 @@ public static partial class MySqlActualPlan
     private const int OperatorLimit = 200;
     private const string Number = @"[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?";
 
+    private static readonly PlanRuntimeLabels RuntimeLabels = new(
+        Rows: "Actual rows per loop", RowUnit: "rows/loop", Executions: "Loops", ExecutionUnit: "loops",
+        Elapsed: "Elapsed per loop (ms)", ElapsedUnit: "ms/loop", FirstRow: "Time to first row per loop (ms)");
+
     public static ExecutionPlan Read(string Tree)
     {
         var Roots = new List<TreeNode>();
@@ -51,8 +55,11 @@ public static partial class MySqlActualPlan
             0 => null,
             1 => Roots[0].Build(),
             _ => new PlanOperator("Statement plans", null, null, null, null, [], Roots.Select(Node => Node.Build()).ToArray())
+            {
+                Comparison = new(Grouping: PlanGrouping.Always)
+            }
         };
-        return new ExecutionPlan(Tree, "TREE", Root, Limited, IsActual: true);
+        return new ExecutionPlan(Tree, "TREE", Root, Limited, IsActual: true) { RuntimeLabels = RuntimeLabels };
     }
 
     internal static PlanOperator ReadOperator(string Text)
@@ -83,7 +90,24 @@ public static partial class MySqlActualPlan
         string Name = Access.Success ? Access.Groups["name"].Value : Colon >= 0 ? Text[..Colon] : Text;
         string? Table = Value(Access, "table");
         string? Index = Value(Access, "index");
-        return new PlanOperator(Name, Table, Index, Rows, Cost, [], [], Runtime, Detail: Text);
+        return new PlanOperator(Name, Table, Index, Rows, Cost, [], [], Runtime, Detail: Text)
+        {
+            Comparison = ComparisonFor(Name, Table, Index)
+        };
+    }
+
+    internal static PlanOperatorComparison ComparisonFor(string Name, string? Table, string? Index,
+        PlanGrouping Grouping = PlanGrouping.None)
+    {
+        string CrossFormatName = Name.StartsWith("Covering ", StringComparison.OrdinalIgnoreCase) ? Name[9..] : Name;
+        if (CrossFormatName is "Single-row index lookup" or "Single row lookup")
+        {
+            CrossFormatName = "Index lookup";
+        }
+        return new(Grouping, CrossFormatName, Unquote(Table), Unquote(Index));
+
+        static string? Unquote(string? Value) => Value is { Length: >= 2 } && Value[0] == '`' && Value[^1] == '`'
+            ? Value[1..^1].Replace("``", "`", StringComparison.Ordinal) : Value;
     }
 
     private static string? Value(Match MatchArgument, string Group) =>

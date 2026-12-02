@@ -48,15 +48,22 @@ internal static class SqlServerProvider
         DatabaseFeatures.WorkloadHistory | DatabaseFeatures.WaitSignalTime | DatabaseFeatures.DatabaseFiles |
         DatabaseFeatures.ReservedStorage | DatabaseFeatures.FullTextIndexProperties,
         Request => new SqlServerDatabaseConnection(Request), WindowsAuthentication: true, DatabaseQualifier: true,
-        Icon: DatabaseIcon.Stack, HostLabel: "_Host or named instance", SupportsNamedInstances: true, SupportsCertificateName: true,
+        Icon: DatabaseIcon.Stack, SupportsCertificateName: true,
+        HostOptions: new("_Host or named instance", "Enter a SQL Server host or named instance.", ValidateHostAndPort),
         DefaultAdministrationDatabase: "master", Security: Security, Maintenance: Maintenance,
         TableDesigner: new(128, "SQL Server type",
             "Size accepts length or precision and scale. Use Attributes for identity, defaults, and collation.",
             "Enter a key list such as ([LastName]) or a key list with INCLUDE and WHERE."),
         CreateDatabaseNameRules: new(128, "Enter a SQL Server name with 1 to 128 characters."),
-        RenameObjectNameRules: IdentifierRules.Rename, DefaultEventSession: "system_health",
+        RenameObjectNameRules: new(64, "Enter a name with 1 to 64 characters and no trailing space.", true), DefaultEventSession: "system_health",
+        Diagnostics: new("Extended Events", "Extended Events session", "Query Store History", "Reading Query Store intervals…",
+            Query => $"{Query.Database} · Query {Query.Key}"),
         PreviewLimitHelp: "SQL Server caps retained rows for eligible SELECT batches without TOP or FETCH.",
         ResultEdits: new(SqlServerResultEdit.CountRows, SqlServerResultEdit.BuildUpdates, "\r\nGO\r\n\r\n"), ClassifyError: ClassifyError);
+
+    private static string? ValidateHostAndPort(string Host, ushort Port) =>
+        Port > 0 && (Host.Contains('\\') || Host.StartsWith("tcp:", StringComparison.OrdinalIgnoreCase))
+            ? "With an explicit TCP port, enter the host name by itself." : null;
 
     private static bool CanFormat(string Sql, SqlToken[] Tokens)
     {

@@ -23,6 +23,8 @@ internal static partial class Program
             "SELECT $$DROP TABLE ignored$$; DROP TABLE t CASCADE;",
             "EXPLAIN ANALYZE UPDATE t SET k = 1;",
             "EXPLAIN (VERBOSE, ANALYZE) DELETE FROM t;",
+            "WITH RECURSIVE c(id) AS (SELECT 1 UNION ALL SELECT id + 1 FROM c WHERE id < 3) " +
+                "SEARCH DEPTH FIRST BY id SET visit_order CYCLE id SET is_cycle USING path DELETE FROM t;",
         ];
         string[] Allowed =
         [

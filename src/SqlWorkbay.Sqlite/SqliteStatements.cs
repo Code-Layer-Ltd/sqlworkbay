@@ -1,10 +1,31 @@
 using SQLitePCL;
 using SqlWorkbay.Core;
+using SqlWorkbay.Providers;
 
 namespace SqlWorkbay.Sqlite;
 
 public static class SqliteStatements
 {
+    internal static IReadOnlyList<string> Keywords { get; } =
+    [
+        .. SqlDialect.CommonKeywords, "ABORT", "ASC", "ATTACH", "BEGIN", "CHECK", "COLLATE", "COMMIT", "CONFLICT",
+        "CONSTRAINT", "DEFAULT", "DETACH", "DO", "EXCEPT", "EXPLAIN", "FALSE", "FILTER", "FOREIGN", "FULL",
+        "GENERATED", "GLOB", "INDEX", "INDEXED", "INTERSECT", "KEY", "LIMIT", "MATERIALIZED", "NATURAL", "OFFSET",
+        "OVER", "PARTITION", "PLAN", "PRAGMA", "PRIMARY", "QUERY", "RECURSIVE", "REFERENCES", "REINDEX", "RELEASE",
+        "RENAME", "REPLACE", "RETURNING", "ROLLBACK", "SAVEPOINT", "TABLE", "TEMP", "TRIGGER", "TRUE",
+        "UNIQUE", "USING", "VACUUM", "VIEW", "VIRTUAL", "WINDOW"
+    ];
+
+    internal static IReadOnlyList<string> Functions { get; } =
+    [
+        "ABS", "AVG", "COALESCE", "COUNT", "DATE", "DATETIME", "IFNULL", "JSON", "JSON_EXTRACT", "LENGTH", "LOWER",
+        "MAX", "MIN", "ROUND", "SQLITE_VERSION", "STRFTIME", "SUM", "TOTAL", "TYPEOF", "UPPER"
+    ];
+
+    private static readonly HashSet<string> KeywordNames = new(Keywords, StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> FunctionNames = new(Functions, StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> SchemaCommands = new(["CREATE", "ALTER", "DROP", "ATTACH", "DETACH"], StringComparer.OrdinalIgnoreCase);
+
     public static string QuoteIdentifier(string Identifier) =>
         "\"" + Identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 
@@ -13,10 +34,20 @@ public static class SqliteStatements
     public static bool RequiresConfirmation(string Sql) => SplitStatements(Sql, CancellationToken.None).Any(Statement =>
         SqlStatementGuard.RequiresConfirmation(Statement, Tokenize(Statement), SingleStatement: true));
 
-    public static SqlToken[] TokenizeForFormatting(string Sql, CancellationToken Token) => Tokenize(Sql, Token).ToArray();
+    public static SqlToken[] TokenizeForFormatting(string Sql, CancellationToken Token) => TokenizeSql(Sql, Token);
+
+    internal static SqlToken[] TokenizeSql(string Sql, CancellationToken Token) => Tokenize(Sql, Token).ToArray();
+
+    internal static bool MayChangeSchema(string Sql)
+    {
+        var Commands = SchemaCommands.GetAlternateLookup<ReadOnlySpan<char>>();
+        return Tokenize(Sql).Any(Token => Token.Kind == SqlTokenKind.Keyword && Commands.Contains(Sql.AsSpan(Token.Start, Token.Length)));
+    }
 
     private static IEnumerable<SqlToken> Tokenize(string Sql, CancellationToken Token = default)
     {
+        var Keywords = KeywordNames.GetAlternateLookup<ReadOnlySpan<char>>();
+        var Functions = FunctionNames.GetAlternateLookup<ReadOnlySpan<char>>();
         for (int End = 0; End < Sql.Length;)
         {
             Token.ThrowIfCancellationRequested();
@@ -100,13 +131,27 @@ public static class SqliteStatements
                     }
                 }
             }
+            else if ((Character is 'x' or 'X') && Next == '\'')
+            {
+                int Close = Sql.IndexOf('\'', End + 1);
+                Complete = Close >= 0;
+                End = Complete ? Close + 1 : Sql.Length;
+                Kind = SqlTokenKind.String;
+            }
+            else if (char.IsAsciiDigit(Character) || (Character == '.' && char.IsAsciiDigit(Next)))
+            {
+                End = ReadNumber(Sql, Start);
+                Kind = SqlTokenKind.Number;
+            }
             else if (IsIdentifierCharacter(Character))
             {
                 while (End < Sql.Length && IsIdentifierCharacter(Sql[End]))
                 {
                     End++;
                 }
-                Kind = SqlTokenKind.Identifier;
+                var Word = Sql.AsSpan(Start, End - Start);
+                Kind = Keywords.Contains(Word) ? SqlTokenKind.Keyword :
+                    Functions.Contains(Word) && Sql.AsSpan(End).TrimStart() is ['(', ..] ? SqlTokenKind.Function : SqlTokenKind.Identifier;
             }
             yield return new SqlToken(Start, End - Start, Kind, Complete);
         }
@@ -114,6 +159,49 @@ public static class SqliteStatements
 
     private static bool IsIdentifierCharacter(char Character) =>
         char.IsAsciiLetterOrDigit(Character) || Character is '_' or '$' || Character >= '\u0080';
+
+    private static int ReadNumber(string Sql, int Start)
+    {
+        if (Start + 2 < Sql.Length && Sql[Start] == '0' && Sql[Start + 1] is 'x' or 'X' && char.IsAsciiHexDigit(Sql[Start + 2]))
+        {
+            return ReadDigits(Sql, Start + 2, Hex: true);
+        }
+
+        int End = ReadDigits(Sql, Start);
+        if (End < Sql.Length && Sql[End] == '.')
+        {
+            End = ReadDigits(Sql, End + 1);
+        }
+        if (End < Sql.Length && Sql[End] is 'e' or 'E')
+        {
+            int Exponent = End + 1;
+            if (Exponent < Sql.Length && Sql[Exponent] is '+' or '-')
+            {
+                Exponent++;
+            }
+            int AfterExponent = ReadDigits(Sql, Exponent);
+            if (AfterExponent > Exponent)
+            {
+                End = AfterExponent;
+            }
+        }
+        return End;
+    }
+
+    private static int ReadDigits(string Sql, int Index, bool Hex = false)
+    {
+        while (Index < Sql.Length && IsDigit(Sql[Index]))
+        {
+            Index++;
+            if (Index + 1 < Sql.Length && Sql[Index] == '_' && IsDigit(Sql[Index + 1]))
+            {
+                Index++;
+            }
+        }
+        return Index;
+
+        bool IsDigit(char Character) => Hex ? char.IsAsciiHexDigit(Character) : char.IsAsciiDigit(Character);
+    }
 
     public static SqlTextSpan? FindCurrentStatement(string Sql, int Caret, CancellationToken Token)
     {
