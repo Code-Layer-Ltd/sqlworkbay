@@ -114,6 +114,8 @@ internal static partial class WindowChecks
 
         MessageBoxResult closeChoice = MessageBoxResult.Cancel;
         var window = CreateWindow(settings, confirmCloseQuery: _ => closeChoice);
+        bool windowClosed = false;
+        window.Closed += (_, _) => windowClosed = true;
         string editedSource;
         try
         {
@@ -177,10 +179,18 @@ internal static partial class WindowChecks
 
             editedSource = fromFile.Editor.Text + LastEdit;
             fromFile.Editor.Text = editedSource;
+            var fileMenu = Find<Menu>(window, "MenuBar").Items.OfType<MenuItem>()
+                .Single(menu => Equals(menu.Header, "_File"));
+            var exitItem = fileMenu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "E_xit"));
+            exitItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            await WaitUntilAsync(() => windowClosed, "File > Exit must close the window.");
         }
         finally
         {
-            await CloseAsync(window);
+            if (!windowClosed)
+            {
+                await CloseAsync(window);
+            }
         }
 
         var reopened = CreateWindow(settings);

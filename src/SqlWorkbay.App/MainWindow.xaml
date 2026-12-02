@@ -286,6 +286,8 @@
                     <MenuItem Header="Save SQL File _As…" Icon="{StaticResource SaveSqlAsIcon}" Command="{x:Static local:MainWindow.SaveQueryFileAsCommand}" InputGestureText="Ctrl+Shift+S" />
                     <Separator />
                     <MenuItem Header="_Close Tab" Icon="{StaticResource CloseTabIcon}" Command="{x:Static local:MainWindow.CloseQueryCommand}" InputGestureText="Ctrl+F4" />
+                    <Separator />
+                    <MenuItem Header="E_xit" Icon="{StaticResource CloseWindowIcon}" Click="CloseWindow" />
                 </MenuItem>
                 <MenuItem Header="_Edit" Style="{StaticResource WorkbayMenuBarItem}">
                     <MenuItem Header="_Find…" Icon="{StaticResource EditorFindIcon}" Command="{x:Static local:MainWindow.FindInEditorCommand}" InputGestureText="Ctrl+F" />
