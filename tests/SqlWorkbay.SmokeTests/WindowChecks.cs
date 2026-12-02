@@ -119,6 +119,7 @@ internal static partial class WindowChecks
             await CheckExplorerContextMenuAsync(window);
             await CheckLocalEditorAsync(window, first.Editor);
             await CheckEditorSearchAsync(window, first);
+            CheckEditorFormattingCommand(window, first);
 
             first.Editor.Select(0, 6);
             var tabs = Find<TabControl>(window, "QueryTabs");

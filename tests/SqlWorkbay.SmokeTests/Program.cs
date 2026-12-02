@@ -37,6 +37,7 @@ internal static partial class Program
                 CheckIdentifierQuoting();
                 CheckSafeUpdates();
                 CheckEditorLanguage();
+                CheckEditorFormatting();
                 CheckSqlServerLanguage();
                 CheckPostgreSqlConfirmation();
                 await CheckMdbAsync();

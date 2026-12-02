@@ -56,6 +56,7 @@
         <Geometry x:Key="EditorReplaceIcon">M1,5 H13 M10,2 L13,5 10,8 M14,10 H2 M5,7 L2,10 5,13</Geometry>
         <Geometry x:Key="EditorFindNextIcon">M7.5,2 V13 M3,8.5 L7.5,13 12,8.5</Geometry>
         <Geometry x:Key="EditorFindPreviousIcon">M7.5,13 V2 M3,6.5 L7.5,2 12,6.5</Geometry>
+        <Geometry x:Key="EditorFormatIcon">M2,2 H13 M5,6 H13 M5,10 H10 M2,14 H13</Geometry>
         <Geometry x:Key="ReportIssueIcon">M7.5,1 A6.5,6.5 0 1 1 7.5,14 A6.5,6.5 0 1 1 7.5,1 Z M7.5,4 V8 M7.5,10 V11</Geometry>
         <Geometry x:Key="FeatureRequestIcon">M5,12 V10 L3,8.5 V5 A4.5,4.5 0 0 1 12,5 V8.5 L10,10 V12 Z M6,14 H9</Geometry>
         <Geometry x:Key="AboutIcon">M7.5,1 A6.5,6.5 0 1 1 7.5,14 A6.5,6.5 0 1 1 7.5,1 Z M7.5,4 V5 M7.5,7 V11</Geometry>
@@ -229,6 +230,7 @@
         <KeyBinding Key="S" Modifiers="Control" Command="{x:Static local:MainWindow.SaveQueryFileCommand}" />
         <KeyBinding Gesture="Ctrl+Shift+S" Command="{x:Static local:MainWindow.SaveQueryFileAsCommand}" />
         <KeyBinding Key="F" Modifiers="Control" Command="{x:Static local:MainWindow.FindInEditorCommand}" />
+        <KeyBinding Gesture="Alt+Shift+F" Command="{x:Static local:MainWindow.FormatSqlCommand}" />
         <KeyBinding Key="H" Modifiers="Control" Command="{x:Static local:MainWindow.ReplaceInEditorCommand}" />
         <KeyBinding Key="F3" Command="{x:Static local:MainWindow.FindNextInEditorCommand}" />
         <KeyBinding Key="F3" Modifiers="Shift" Command="{x:Static local:MainWindow.FindPreviousInEditorCommand}" />
@@ -250,6 +252,7 @@
         <CommandBinding Command="{x:Static local:MainWindow.SaveQueryFileAsCommand}" CanExecute="CanSaveQueryFile" Executed="SaveQueryFile" />
         <CommandBinding Command="{x:Static local:MainWindow.FindInEditorCommand}" CanExecute="CanSearchEditor" Executed="OpenEditorSearch" />
         <CommandBinding Command="{x:Static local:MainWindow.ReplaceInEditorCommand}" CanExecute="CanSearchEditor" Executed="OpenEditorSearch" />
+        <CommandBinding Command="{x:Static local:MainWindow.FormatSqlCommand}" CanExecute="CanFormatSql" Executed="FormatSql" />
         <CommandBinding Command="{x:Static local:MainWindow.FindNextInEditorCommand}" CanExecute="CanNavigateEditorSearch" Executed="NavigateEditorSearch" />
         <CommandBinding Command="{x:Static local:MainWindow.FindPreviousInEditorCommand}" CanExecute="CanNavigateEditorSearch" Executed="NavigateEditorSearch" />
         <CommandBinding Command="{x:Static local:MainWindow.CloseQueryCommand}" CanExecute="CanCloseQuery" Executed="CloseQuery" />
@@ -306,6 +309,8 @@
                     <Separator />
                     <MenuItem Header="Find _Next" Icon="{StaticResource EditorFindNextIcon}" Command="{x:Static local:MainWindow.FindNextInEditorCommand}" InputGestureText="F3" />
                     <MenuItem Header="Find _Previous" Icon="{StaticResource EditorFindPreviousIcon}" Command="{x:Static local:MainWindow.FindPreviousInEditorCommand}" InputGestureText="Shift+F3" />
+                    <Separator />
+                    <MenuItem Header="F_ormat SQL" Icon="{StaticResource EditorFormatIcon}" Command="{x:Static local:MainWindow.FormatSqlCommand}" InputGestureText="Alt+Shift+F" />
                 </MenuItem>
                 <MenuItem Header="_Connection" Style="{StaticResource WorkbayMenuBarItem}">
                     <MenuItem Header="_Connect…" Icon="{StaticResource ConnectIcon}" Command="{x:Static local:MainWindow.ConnectCommand}" />
