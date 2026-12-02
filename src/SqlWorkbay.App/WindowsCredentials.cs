@@ -21,7 +21,7 @@ internal static class WindowsCredentials
         try
         {
             var credential = Marshal.PtrToStructure<Credential>(pointer);
-            return Marshal.PtrToStringUni(credential.Blob, credential.Size / sizeof(char));
+            return credential.Size == 0 ? "" : Marshal.PtrToStringUni(credential.Blob, credential.Size / sizeof(char));
         }
         finally
         {

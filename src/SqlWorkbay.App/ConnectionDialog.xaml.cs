@@ -18,7 +18,7 @@ public partial class ConnectionDialog : Window
     private CancellationTokenSource? _connectionAttempt;
 
     internal ConnectionDialog(ConnectionPreferences? previous, IReadOnlyList<ConnectionPreferences>? profiles = null,
-        DatabaseEngine? selectedEngine = null, string? reconnectTarget = null)
+        DatabaseEngine? selectedEngine = null, string? reconnectTarget = null, string? startupError = null)
     {
         _reconnectTarget = reconnectTarget;
         _initializing = true;
@@ -34,6 +34,10 @@ public partial class ConnectionDialog : Window
             "", "", MySqlTlsMode.VerifyIdentity, "", provider.Engine));
         _initializing = false;
         UpdateFields();
+        if (startupError is not null)
+        {
+            DisplayStatus(startupError);
+        }
 
         UIElement initialField = Provider.UsesConnectionString ? ConnectionStringInput :
             Provider.IsFile ? FileInput : previous is null || Integrated ? HostInput : PasswordInput;

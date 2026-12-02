@@ -268,8 +268,14 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <Image Source="{Binding Icon, RelativeSource={RelativeSource AncestorType=Window}}"
-                   Width="16" Height="16" Margin="9,0,4,0" IsHitTestVisible="False" />
+            <Button x:Name="WindowMenuButton" Style="{StaticResource CaptionButton}" ContentTemplate="{x:Null}"
+                    Width="24" Height="26" Margin="5,0,0,0" VerticalAlignment="Center"
+                    AutomationProperties.Name="Window menu" ToolTip="Window menu"
+                    shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="QueueWindowMenu"
+                    PreviewMouseDoubleClick="CloseFromWindowIcon">
+                <Image Source="{Binding Icon, RelativeSource={RelativeSource AncestorType=Window}}"
+                       Width="16" Height="16" />
+            </Button>
             <Menu x:Name="MenuBar" Grid.Column="1" Background="Transparent" Padding="4,2" VerticalAlignment="Center"
                       shell:WindowChrome.IsHitTestVisibleInChrome="True">
                 <Menu.Resources>

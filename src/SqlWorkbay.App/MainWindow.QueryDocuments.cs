@@ -51,6 +51,7 @@ public partial class MainWindow
         }
         else
         {
+            _startupConnections = workspace.ConnectedServers;
             _queryNumber = workspace.Documents.Select(document => document.Number).DefaultIfEmpty().Max();
             var tabNumbers = new HashSet<int>();
             foreach (var document in workspace.Documents)
@@ -129,7 +130,8 @@ public partial class MainWindow
             }
         }
         _submittedDraftRevision = _draftRevision;
-        _nextCheckpoint = (_draftRevision, new QueryWorkspace(ActiveQuery?.DocumentId, documents.ToArray()));
+        _nextCheckpoint = (_draftRevision, new QueryWorkspace(ActiveQuery?.DocumentId, documents.ToArray(),
+            ConnectedServers: _servers.Select(server => server.Preferences).ToArray()));
         if (_draftWrites.IsCompleted)
         {
             _draftWrites = WriteDraftCheckpointsAsync();

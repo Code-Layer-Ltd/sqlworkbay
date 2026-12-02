@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
@@ -10,6 +11,7 @@ using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shell;
 using System.Windows.Threading;
@@ -32,6 +34,7 @@ internal static partial class WindowChecks
                 await CheckUserDataMigrationAsync(temporaryDirectory.FullName);
                 await CheckShellAndSettingsAsync(settingsPath);
                 await CheckRestoredTabLayoutAsync(temporaryDirectory.FullName);
+                await CheckStartupConnectionsAsync(temporaryDirectory.FullName);
                 await CheckCrashLogAsync(temporaryDirectory.FullName);
                 await CheckExplorerDdlPreviewAsync();
                 await CheckAutoRefreshControlAsync();
@@ -43,6 +46,7 @@ internal static partial class WindowChecks
             }
             else
             {
+                await CheckRememberedMySqlStartupAsync(options, temporaryDirectory.FullName);
                 await CheckConnectedWindowAsync(options, settingsPath);
             }
         }
@@ -91,6 +95,7 @@ internal static partial class WindowChecks
                 title.Text == window.Title && WindowChrome.GetIsHitTestVisibleInChrome(menuBar) &&
                 WindowChrome.GetIsHitTestVisibleInChrome(sizeButton),
                 "The menu, title, and usable window controls must share the title bar.");
+            await CheckWindowMenuAsync(window);
             Click(sizeButton);
             await WaitUntilAsync(() => window.WindowState == WindowState.Maximized &&
                 AutomationProperties.GetName(sizeButton) == "Restore", "The maximize button must switch to Restore.");
@@ -194,13 +199,66 @@ internal static partial class WindowChecks
             Program.Check(settings.RowLimitInput.Text == "19" && settings.SafeUpdatesInput.IsChecked == false &&
                 Equals(settings.ThemeInput.SelectedValue, WorkbayThemeName.DarkPlum) && settings.RecordHistoryInput.IsChecked == false,
                 "Query settings must reload with their saved values.");
+            await CheckWindowIconDoubleClickAsync(reopened);
         }
         finally
         {
-            await CloseAsync(reopened);
+            if (reopened.IsVisible)
+            {
+                await CloseAsync(reopened);
+            }
         }
         Console.WriteLine("PASS Windows shell, output visibility, tab context menu, and settings across restarts");
     }
+
+    private static async Task CheckWindowMenuAsync(MainWindow window)
+    {
+        var icon = Find<Button>(window, "WindowMenuButton");
+        Program.Check(WindowChrome.GetIsHitTestVisibleInChrome(icon) &&
+            AutomationProperties.GetName(icon) == "Window menu", "The title bar icon must accept clicks and identify the window menu.");
+
+        const int enterMenuLoop = 0x0211;
+        const int cancelMode = 0x001F;
+        bool menuOpened = false;
+        var source = (HwndSource)PresentationSource.FromVisual(window)!;
+        source.AddHook(WatchMenu);
+        try
+        {
+            Click(icon);
+            await WaitUntilAsync(() => menuOpened, "Clicking the title bar icon must open a native window menu.");
+        }
+        finally
+        {
+            source.RemoveHook(WatchMenu);
+        }
+
+        nint WatchMenu(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
+        {
+            if (message == enterMenuLoop)
+            {
+                menuOpened = true;
+                PostMessage(hwnd, cancelMode, 0, 0);
+            }
+            return 0;
+        }
+    }
+
+    private static async Task CheckWindowIconDoubleClickAsync(MainWindow window)
+    {
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        window.Closed += (_, _) => closed.TrySetResult();
+        var icon = Find<Button>(window, "WindowMenuButton");
+        Click(icon);
+        icon.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+        {
+            RoutedEvent = Control.PreviewMouseDoubleClickEvent
+        });
+        await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [DllImport("user32.dll", EntryPoint = "PostMessageW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PostMessage(nint hwnd, int message, nint wParam, nint lParam);
 
     private static void CheckLiveExplorerResize(MainWindow window, SqlQueryEditor editor)
     {

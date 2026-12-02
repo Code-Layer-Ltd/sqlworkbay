@@ -26,6 +26,8 @@ dotnet run --project src/SqlWorkbay.App -c Release
 
 Choose an engine in the connection dialog. SQL Server accepts an instance name or a TCP host and optional port, with Windows authentication or a SQL login. TLS verifies the server identity by default. MySQL accepts a private CA file, and SQL Server uses the Windows trust store. The app remembers the last connection in `connection.json` and named profiles in `connection-profiles.json` under `%LOCALAPPDATA%\SqlWorkbay`. Use the optional Windows Credential Manager checkbox to save a named profile's password. The JSON files contain connection preferences.
 
+On startup, SQL Workbay restores connections that were open when the workspace closed and can be reopened with saved credentials, Windows authentication, or a database file. If no connection can be restored, the connection dialog opens.
+
 Choose **Connect** again to open another connection alongside the first one. Each query tab retains its server and database context. Use the status bar and tab tooltip to check the target. Choose **Disconnect** on a server in Object Explorer to close its sessions and server tools.
 
 If the app closes after an unexpected .NET error, an error dialog shows where to find the crash log. Logs normally go in `%LOCALAPPDATA%\SqlWorkbay\CrashLogs`.

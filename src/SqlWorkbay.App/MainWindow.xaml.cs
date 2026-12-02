@@ -138,16 +138,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void OpenStartupConnection(object sender, RoutedEventArgs e)
-    {
-        Loaded -= OpenStartupConnection;
-        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        if (IsVisible && CanConnectNow)
-        {
-            ConnectCommand.Execute(null, this);
-        }
-    }
-
     private QueryPane? ActiveQuery => (QueryTabs?.SelectedItem as TabItem)?.Content as QueryPane;
     private WorkbayServer? CurrentServer => ActiveQuery is { } query ? query.Server :
         (QueryTabs?.SelectedItem as WorkspaceTabItem)?.Server ?? _selectedServer;
@@ -172,7 +162,8 @@ public partial class MainWindow : Window
     private async void ConnectToServer(object sender, ExecutedRoutedEventArgs e) =>
         await ConnectAsync(ActiveQuery);
 
-    private async Task ConnectAsync(QueryPane? active, bool changeActiveServer = false)
+    private async Task ConnectAsync(QueryPane? active, bool changeActiveServer = false,
+        (ConnectionPreferences Preferences, string Message)? startupFailure = null)
     {
         if (!CanConnectNow)
         {
@@ -185,22 +176,14 @@ public partial class MainWindow : Window
             return;
         }
 
-        var previous = active is { ProfileId: { } profileId }
-            ? _profiles.FirstOrDefault(profile => profile.ProfileId == profileId &&
-                profile.Engine == active.Engine && profile.Endpoint == active.Target) : null;
-        previous = active?.DisconnectedConnection ?? previous;
-        if (previous is null && _lastConnection is { } last &&
-            (active?.Target is null || active.Engine == last.Engine && active.Target == last.Endpoint))
-        {
-            previous = last;
-        }
+        var previous = startupFailure?.Preferences ?? GetPreviousConnection(active);
         if (previous is not null && active is { Server: null, Target: not null, Database: { } draftDatabase } &&
             (previous.Database.Length == 0 || DatabaseProviders.Get(previous.Engine).ReconnectToChangeDatabase))
         {
             previous = previous with { Database = draftDatabase };
         }
         string? reconnectTarget = !changeActiveServer && active is { Server: null } ? active.Target : null;
-        var dialog = new ConnectionDialog(previous, _profiles, active?.Engine, reconnectTarget) { Owner = this };
+        var dialog = new ConnectionDialog(previous, _profiles, active?.Engine, reconnectTarget, startupFailure?.Message) { Owner = this };
         bool? accepted;
         _connectionPromptOpen = true;
         try
@@ -233,16 +216,7 @@ public partial class MainWindow : Window
         async Task FinishConnectionAsync(CancellationToken token)
         {
             bool matches = active is { Server: null } && MatchesTarget(active, catalog);
-            IReadOnlyList<string>? databases = null;
-            string? explorerError = null;
-            try
-            {
-                databases = await catalog.ListDatabasesAsync(token);
-            }
-            catch (DbException exception) when (!token.IsCancellationRequested)
-            {
-                explorerError = $"Object Explorer could not load databases. {exception.Message}";
-            }
+            var (databases, explorerError) = await LoadConnectionDatabasesAsync(catalog, token);
 
             token.ThrowIfCancellationRequested();
             string? settingsError = await SaveConnectionAsync(request, token);
@@ -284,6 +258,33 @@ public partial class MainWindow : Window
             _workspaceActivity = explorerError is not null ? "Connected · Object Explorer unavailable" :
                 settingsError is not null ? "Connected · settings unavailable" : "Connected";
             query.ShowMessage(message, selectMessages: settingsError is not null || explorerError is not null);
+        }
+    }
+
+    private ConnectionPreferences? GetPreviousConnection(QueryPane? active)
+    {
+        var previous = active is { ProfileId: { } profileId }
+            ? _profiles.FirstOrDefault(profile => profile.ProfileId == profileId &&
+                profile.Engine == active.Engine && profile.Endpoint == active.Target) : null;
+        previous = active?.DisconnectedConnection ?? previous;
+        if (previous is null && _lastConnection is { } last &&
+            (active?.Target is null || active.Engine == last.Engine && active.Target == last.Endpoint))
+        {
+            previous = last;
+        }
+        return previous;
+    }
+
+    private static async Task<(IReadOnlyList<string>? Databases, string? Error)> LoadConnectionDatabasesAsync(
+        WorkbayServer server, CancellationToken token)
+    {
+        try
+        {
+            return (await server.ListDatabasesAsync(token), null);
+        }
+        catch (DbException exception) when (!token.IsCancellationRequested)
+        {
+            return (null, $"Object Explorer could not load databases. {exception.Message}");
         }
     }
 
@@ -1860,6 +1861,7 @@ public partial class MainWindow : Window
             query.DetachServer();
         }
         _servers.Remove(server);
+        QueueDraftCheckpoint();
         if (_selectedServer == server)
         {
             _selectedServer = _servers.LastOrDefault();

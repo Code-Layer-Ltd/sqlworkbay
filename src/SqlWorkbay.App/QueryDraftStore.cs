@@ -8,7 +8,8 @@ internal sealed record QueryDraft(Guid Id, int Number, string Sql, SqlFileRefere
     string? Title = null, bool IsPinned = false, DatabaseEngine Engine = DatabaseEngine.MySql,
     Guid? ProfileId = null, string? Target = null, string? Database = null);
 
-internal sealed record QueryWorkspace(Guid? ActiveDocument, QueryDraft[] Documents, Guid[]? Superseded = null);
+internal sealed record QueryWorkspace(Guid? ActiveDocument, QueryDraft[] Documents, Guid[]? Superseded = null,
+    ConnectionPreferences[]? ConnectedServers = null);
 
 internal sealed class QueryDraftStore(string directory) : IDisposable
 {
@@ -76,8 +77,10 @@ internal sealed class QueryDraftStore(string directory) : IDisposable
 
         _workspace = current[0].Lease;
         _retired.AddRange(recovered.Select(item => item.Lease).Where(lease => lease != _workspace));
-        return new QueryWorkspace(current[0].Snapshot.ActiveDocument,
-            current.SelectMany(item => item.Snapshot.Documents).DistinctBy(document => document.Id).ToArray());
+        return current[0].Snapshot with
+        {
+            Documents = current.SelectMany(item => item.Snapshot.Documents).DistinctBy(document => document.Id).ToArray()
+        };
     }
 
     internal async Task SaveAsync(QueryWorkspace snapshot)
