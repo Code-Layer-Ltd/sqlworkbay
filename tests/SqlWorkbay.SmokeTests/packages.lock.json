@@ -2,6 +2,11 @@
   "version": 1,
   "dependencies": {
     "net11.0-windows7.0": {
+      "DnsClient": {
+        "type": "Transitive",
+        "resolved": "1.6.1",
+        "contentHash": "4H/f2uYJOZ+YObZjpY9ABrKZI+JNw3uizp6oMzTXwDw6F+2qIPhpRl/1t68O/6e98+vqNiYGu+lswmwdYUy3gg=="
+      },
       "Microsoft.Bcl.Cryptography": {
         "type": "Transitive",
         "resolved": "10.0.15",
@@ -72,6 +77,23 @@
         "resolved": "180.154.0",
         "contentHash": "epYZJ+0ZSx/u1KZwF8e8wfqPO3KS67EijVJi+EgveLuQaU3a4GRNP5R6kOUrGBv8K+kDpAtCcGBjn5c9NwWW6A=="
       },
+      "MongoDB.Bson": {
+        "type": "Transitive",
+        "resolved": "3.14.1",
+        "contentHash": "ljmATiszGAAQC1nYudvdCTBJF96x2nOy1c4CBDw7vfUggDTL9NOdO93b2C8t7IAycerWNveDLwsfeELYRDxhjw=="
+      },
+      "MongoDB.Driver": {
+        "type": "Transitive",
+        "resolved": "3.14.1",
+        "contentHash": "cQcNL4H5XxIPEjkkSvPMl/LBEjqt4mUpaoodwpQq3Z/yxyVjqR6SbFa3ISKeanLfWVgOr50OgJZghOVlOyOMvg==",
+        "dependencies": {
+          "DnsClient": "1.6.1",
+          "MongoDB.Bson": "3.14.1",
+          "SharpCompress": "0.48.1",
+          "Snappier": "1.3.1",
+          "ZstdSharp.Port": "0.7.3"
+        }
+      },
       "MySqlConnector": {
         "type": "Transitive",
         "resolved": "3.0.0",
@@ -81,6 +103,16 @@
         "type": "Transitive",
         "resolved": "11.0.0",
         "contentHash": "ozQ8GJcEAiW6XSKz2RUpdJDvM4l380BdHx/MRB7QJHL2cTH/0js7f/cisCaYMrZvVUj4/HIW80UjXxI+ikQQzQ=="
+      },
+      "SharpCompress": {
+        "type": "Transitive",
+        "resolved": "0.48.1",
+        "contentHash": "SqGaVniGG943Gph/gHhUQUiZPyC7y0tXZyMf0/B2oGsMav9dqs7JJOuUA+xOkwKYaWM2TM7aZQjNK91f4bX71A=="
+      },
+      "Snappier": {
+        "type": "Transitive",
+        "resolved": "1.3.1",
+        "contentHash": "DOdDQiO8YZ5rBtVLY+6CmR1yp9WYoJRgEEktPBrR0tEj9QO2djA/zv0O3DX0OZpEAfosbY8pytQ9tQUogwQsEA=="
       },
       "SQLite": {
         "type": "Transitive",
@@ -132,16 +164,22 @@
         "resolved": "10.0.15",
         "contentHash": "3hkp+OP+GMUhMx77aPz1t40ClF3Prmh/NklskUy1KkZHfqriOdXBFRu8j9mDhp42GhB3yKnSfXaYunoUy/kADw=="
       },
+      "ZstdSharp.Port": {
+        "type": "Transitive",
+        "resolved": "0.7.3",
+        "contentHash": "U9Ix4l4cl58Kzz1rJzj5hoVTjmbx1qGMwzAcbv1j/d3NzrFaESIurQyg+ow4mivCgkE3S413y+U9k4WdnEIkRA=="
+      },
       "SqlWorkbay": {
         "type": "Project",
         "dependencies": {
-          "SqlWorkbay.Core": "[1.0.0, )",
-          "SqlWorkbay.Drivers": "[1.0.0, )",
-          "SqlWorkbay.Mdb": "[1.0.0, )",
-          "SqlWorkbay.MySql": "[1.0.0, )",
-          "SqlWorkbay.PostgreSql": "[1.0.0, )",
-          "SqlWorkbay.SqlServer": "[1.0.0, )",
-          "SqlWorkbay.Sqlite": "[1.0.0, )"
+          "SqlWorkbay.Core": "[0.1.1, )",
+          "SqlWorkbay.Drivers": "[0.1.1, )",
+          "SqlWorkbay.Mdb": "[0.1.1, )",
+          "SqlWorkbay.MongoDb": "[0.1.1, )",
+          "SqlWorkbay.MySql": "[0.1.1, )",
+          "SqlWorkbay.PostgreSql": "[0.1.1, )",
+          "SqlWorkbay.SqlServer": "[0.1.1, )",
+          "SqlWorkbay.Sqlite": "[0.1.1, )"
         }
       },
       "sqlworkbay.core": {
@@ -150,7 +188,7 @@
       "sqlworkbay.drivers": {
         "type": "Project",
         "dependencies": {
-          "SqlWorkbay.Core": "[1.0.0, )",
+          "SqlWorkbay.Core": "[0.1.1, )",
           "System.Data.Odbc": "[11.0.0, )",
           "System.Data.OleDb": "[11.0.0, )"
         }
@@ -158,28 +196,35 @@
       "sqlworkbay.mdb": {
         "type": "Project",
         "dependencies": {
-          "SqlWorkbay.Core": "[1.0.0, )"
+          "SqlWorkbay.Core": "[0.1.1, )"
+        }
+      },
+      "sqlworkbay.mongodb": {
+        "type": "Project",
+        "dependencies": {
+          "MongoDB.Driver": "[3.14.1, )",
+          "SqlWorkbay.Core": "[0.1.1, )"
         }
       },
       "sqlworkbay.mysql": {
         "type": "Project",
         "dependencies": {
           "MySqlConnector": "[3.0.0, )",
-          "SqlWorkbay.Core": "[1.0.0, )"
+          "SqlWorkbay.Core": "[0.1.1, )"
         }
       },
       "sqlworkbay.postgresql": {
         "type": "Project",
         "dependencies": {
           "Npgsql": "[11.0.0, )",
-          "SqlWorkbay.Core": "[1.0.0, )"
+          "SqlWorkbay.Core": "[0.1.1, )"
         }
       },
       "sqlworkbay.sqlite": {
         "type": "Project",
         "dependencies": {
           "Microsoft.Data.Sqlite": "[11.0.0, )",
-          "SqlWorkbay.Core": "[1.0.0, )"
+          "SqlWorkbay.Core": "[0.1.1, )"
         }
       },
       "sqlworkbay.sqlserver": {
@@ -187,7 +232,7 @@
         "dependencies": {
           "Microsoft.Data.SqlClient": "[8.0.0, )",
           "Microsoft.SqlServer.TransactSql.ScriptDom": "[180.154.0, )",
-          "SqlWorkbay.Core": "[1.0.0, )"
+          "SqlWorkbay.Core": "[0.1.1, )"
         }
       }
     },

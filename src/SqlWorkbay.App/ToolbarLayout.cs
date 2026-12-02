@@ -16,9 +16,9 @@ internal static class ToolbarLayout
         new(nameof(MainWindow.ToggleResultsButton), "Toggle Results Pane"),
         new(nameof(MainWindow.WordWrapButton), "Word Wrap"),
         new(nameof(MainWindow.QueryHistoryButton), "Query History"),
-        new(nameof(MainWindow.OpenSqlButton), "Open SQL File", Visible: false),
-        new(nameof(MainWindow.SaveSqlButton), "Save SQL File", Visible: false),
-        new(nameof(MainWindow.SaveSqlAsButton), "Save SQL File As", Visible: false),
+        new(nameof(MainWindow.OpenSqlButton), "Open Query File", Visible: false),
+        new(nameof(MainWindow.SaveSqlButton), "Save Query File", Visible: false),
+        new(nameof(MainWindow.SaveSqlAsButton), "Save Query File As", Visible: false),
         new(nameof(MainWindow.CloseTabToolbarButton), "Close Tab", Visible: false)
     ];
 

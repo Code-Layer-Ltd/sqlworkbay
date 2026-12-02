@@ -1,6 +1,6 @@
 # SQL Workbay
 
-SQL Workbay is an open-source Windows client for **MySQL**, **SQL Server**, **PostgreSQL**, **SQLite**, **Access 97 MDB**, **ODBC**, and **OLE DB**. It combines Object Explorer, tabbed SQL editors, and engine-specific tools in a native .NET 11 WPF workspace. The server matrix targets MySQL 8.0 and 8.4 and standalone SQL Server 2022 and 2025.
+SQL Workbay is an open-source Windows client for **MySQL**, **SQL Server**, **PostgreSQL**, **SQLite**, **MongoDB**, **Access 97 MDB**, **ODBC**, and **OLE DB**. It combines Object Explorer, tabbed query editors, and engine-specific tools in a native .NET 11 WPF workspace. The server matrix targets MySQL 8.0 and 8.4 and standalone SQL Server 2022 and 2025.
 
 ## Get started
 
@@ -47,6 +47,22 @@ Choose **PostgreSQL** in the connection dialog and enter the host, account, and 
 Choose **SQLite**, browse to an existing `.sqlite`, `.sqlite3`, `.db`, or `.db3` file, and select **Open**. The SQLite runtime is included. The file opens for reading and writing, and Object Explorer shows tables and views in the opened file.
 
 Both providers support SQL execution, table and column completion, **Select Top 100 Rows**, and CSV export. Use SQL statements for changes. Visual design, grid editing, and server administration are available through the dedicated features of MySQL and SQL Server.
+
+### Browse and query MongoDB
+
+Choose **Connect → MongoDB** and enter a `mongodb://` or `mongodb+srv://` URI. Include a database in the URI to select it when connecting, for example `mongodb://localhost:27017/shop`. Use a named profile and **Save connection string in Windows Credential Manager** to reuse the URI.
+
+Expand a database's **Collections** folder and choose **Preview 100 Documents** on a collection to open its documents in a query tab. The editor runs one read-only MongoDB query in [Extended JSON](https://www.mongodb.com/docs/manual/reference/mongodb-extended-json/).
+
+```json
+{"find": "orders", "filter": {"status": "open"}, "sort": {"createdAt": -1}, "limit": 100}
+```
+
+```json
+{"aggregate": "orders", "pipeline": [{"$group": {"_id": "$status", "count": {"$sum": 1}}}]}
+```
+
+`find` supports `filter`, `projection`, `sort`, `skip`, and `limit`. The workspace's default preview limit applies unless the `find` specifies a limit or the pipeline ends with a `$limit` stage. Results show one document per row in canonical Extended JSON and can be exported to CSV. The grid and CSV shorten documents that exceed 64 Ki characters. Save reusable queries as `.mongo.json` files.
 
 ### Connect through ODBC or OLE DB
 

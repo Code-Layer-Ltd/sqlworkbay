@@ -28,10 +28,10 @@
                 <DataGridTextColumn Header="Server" Width="125" Binding="{Binding DisplayServer}" />
                 <DataGridTextColumn Header="Engine" Width="95" Binding="{Binding EngineName}" />
                 <DataGridTextColumn Header="Database" Width="115" Binding="{Binding Database}" />
-                <DataGridTextColumn Header="SQL" Width="*" MinWidth="120" Binding="{Binding Summary}" />
+                <DataGridTextColumn Header="Query" Width="*" MinWidth="120" Binding="{Binding Summary}" />
             </DataGrid.Columns>
         </DataGrid>
-        <Label Grid.Row="2" Content="SQL _preview" Target="{Binding ElementName=SqlPreview}" Padding="0,7,0,4" />
+        <Label Grid.Row="2" Content="Query _preview" Target="{Binding ElementName=SqlPreview}" Padding="0,7,0,4" />
         <TextBox x:Name="SqlPreview" Grid.Row="3" IsReadOnly="True" Padding="5" FontFamily="Cascadia Mono, Consolas"
                  HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" />
         <TextBlock x:Name="HistoryStatus" Grid.Row="4" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryInk}" />

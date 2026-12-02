@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Data.Common;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
@@ -211,6 +210,7 @@ public partial class MainWindow : Window
             if (!SessionAttached)
             {
                 await Session.DisposeAsync();
+                Catalog.DisposeConnection();
             }
         }
 
@@ -225,12 +225,12 @@ public partial class MainWindow : Window
             Catalog.Version = Session.ServerVersion;
             string? TargetDatabase = NormalizeDatabase(Session.CurrentDatabase);
             Catalog.Database = TargetDatabase;
-            Servers.Add(Catalog);
-            SelectedServer = Catalog;
             var Query = Active is not null && (ChangeActiveServer || (Active.Server is null && (Matches || Active.Target is null)))
                 ? Active : AddQuery("", TargetDatabase, Server: Catalog);
             await SetQueryServerAsync(Query, Catalog, Session);
             SessionAttached = true;
+            Servers.Add(Catalog);
+            SelectedServer = Catalog;
             if (!ChangeActiveServer)
             {
                 foreach (var Pane in Queries.Where(Pane => Pane.Server is null && MatchesTarget(Pane, Catalog)).ToArray())
@@ -245,7 +245,7 @@ public partial class MainWindow : Window
             Query.Activity = "Ready";
             ShowDatabases(Catalog, Databases ?? [], Databases is null ? "Use Refresh to load databases." : null);
 
-            string Message = $"Connected to {Catalog.Name} {Catalog.Version}.";
+            string Message = $"Connected to {Catalog.NameWithVersion(Catalog.Version)}.";
             if (SettingsError is not null)
             {
                 Message += Environment.NewLine + SettingsError;
@@ -269,7 +269,9 @@ public partial class MainWindow : Window
                 Profile.Engine == Active.Engine && Profile.Endpoint == Active.Target) : null;
         Previous = Active?.DisconnectedConnection ?? Previous;
         if (Previous is null && LastConnection is { } Last &&
-            (Active?.Target is null || (Active.Engine == Last.Engine && Active.Target == Last.Endpoint)))
+            (Active?.Target is null || (Active.Engine == Last.Engine && Active.Target == Last.Endpoint)) &&
+            (Active?.DocumentFile is null ||
+                DatabaseProviders.Get(Active.Engine).UsesSql == DatabaseProviders.Get(Last.Engine).UsesSql))
         {
             Previous = Last;
         }
@@ -283,9 +285,9 @@ public partial class MainWindow : Window
         {
             return (await Server.ListDatabasesAsync(Token), null);
         }
-        catch (DbException Exception) when (!Token.IsCancellationRequested)
+        catch (Exception Error) when (!Token.IsCancellationRequested)
         {
-            return (null, $"Object Explorer could not load databases. {Exception.Message}");
+            return (null, $"Object Explorer could not load databases. {Error.Message}");
         }
     }
 
@@ -1037,7 +1039,8 @@ public partial class MainWindow : Window
                 }
                 if (Equals(Item.Tag, "TablePreview"))
                 {
-                    Item.Header = Node.Server?.Provider.Dialect.Preview is not null ? "Select Top _100 Rows" : "Open _SELECT";
+                    Item.Header = Node.Item?.Kind == DatabaseObjectKind.Collection ? "Preview _100 Documents" :
+                        Node.Server?.Provider.Dialect.Preview is not null ? "Select Top _100 Rows" : "Open _SELECT";
                 }
                 if (Equals(Item.Tag, "TableStatistics"))
                 {
@@ -1160,7 +1163,8 @@ public partial class MainWindow : Window
         if (Node is { Kind: ExplorerNodeKind.Table or ExplorerNodeKind.View, Item: { } Item, Server: { } Server } &&
             ActiveQuery is { } Query)
         {
-            var Target = Query.Server == Server && (!Server.Provider.ReconnectToChangeDatabase || Query.Database == Item.DatabaseName)
+            var Target = Query.Server == Server && (Server.Provider.UsesSql && !Server.Provider.ReconnectToChangeDatabase ||
+                Query.Database == Item.DatabaseName)
                 ? Query : AddQuery("", Item.DatabaseName, Server: Server);
             Target.InsertSql(Server.Preview(Item));
         }
@@ -1871,6 +1875,7 @@ public partial class MainWindow : Window
             Query.DetachServer();
         }
         Servers.Remove(Server);
+        Server.DisposeConnection();
         QueueDraftCheckpoint();
         if (SelectedServer == Server)
         {
@@ -1895,7 +1900,7 @@ public partial class MainWindow : Window
 
     private void InvalidateCompletionMetadata(WorkbayServer Server)
     {
-        Server.Completion = new SqlCompletionCatalog(Server, Server.DatabaseNodes.Keys.ToArray());
+        Server.Completion = Server.Provider.UsesSql ? new SqlCompletionCatalog(Server, Server.DatabaseNodes.Keys.ToArray()) : null;
         foreach (var Query in Queries.Where(Query => Query.Server == Server))
         {
             Query.Editor.ResetCompletion();

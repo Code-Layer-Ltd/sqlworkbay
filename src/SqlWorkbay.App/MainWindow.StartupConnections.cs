@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Threading;
+using SqlWorkbay.Core;
 
 namespace SqlWorkbay.App;
 
@@ -124,10 +125,12 @@ public partial class MainWindow
             ? Active : Matching.FirstOrDefault();
 
         var Server = new WorkbayServer(Request);
-        var Session = await Server.ConnectAsync(Query?.Database, Token);
+        IDatabaseSession? Session = null;
         bool Attached = false;
+        bool Connected = false;
         try
         {
+            Session = await Server.ConnectAsync(Query?.Database, Token);
             var (Databases, Warning) = await LoadConnectionDatabasesAsync(Server, Token);
             Token.ThrowIfCancellationRequested();
             Server.Version = Session.ServerVersion;
@@ -147,6 +150,7 @@ public partial class MainWindow
             }
 
             Servers.Add(Server);
+            Connected = true;
             if (SelectedServer is null || ActiveQuery?.Server == Server)
             {
                 SelectedServer = Server;
@@ -157,9 +161,13 @@ public partial class MainWindow
         }
         finally
         {
-            if (!Attached)
+            if (!Attached && Session is not null)
             {
                 await Session.DisposeAsync();
+            }
+            if (!Connected)
+            {
+                Server.DisposeConnection();
             }
         }
     }

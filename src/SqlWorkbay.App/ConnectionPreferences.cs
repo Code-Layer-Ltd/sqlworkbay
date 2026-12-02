@@ -22,7 +22,7 @@ internal sealed record ConnectionPreferences(
 
     internal string Endpoint => DriverConnectionId?.ToString("N") ?? FilePath ?? (Port == 0 ? Host : $"{Host}:{Port}");
     internal string EngineName => DatabaseProviders.NameFor(Engine);
-    internal string TargetName => DriverConnectionId is not null ? Name ?? "Driver connection" :
+    internal string TargetName => DriverConnectionId is not null ? Name ?? DatabaseProviders.Get(Engine).ConnectionStringTargetName :
         Name is { Length: > 0 } ? $"{Name} · {Endpoint}" : Endpoint;
     internal string ConnectionLabel(string Account) => FilePath is null && DriverConnectionId is null ? $"{Account}@{TargetName}" : TargetName;
 }

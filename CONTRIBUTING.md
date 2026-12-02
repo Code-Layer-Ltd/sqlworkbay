@@ -66,6 +66,12 @@ The PostgreSQL and SQLite providers share `DbQuerySession` for result streaming 
 dotnet run --project tests/SqlWorkbay.SmokeTests -c Release --no-build -- --postgresql
 ```
 
+Set `SQLWORKBAY_MONGODB_TEST_URI` to a MongoDB fixture URI whose account can create and drop disposable databases. The live checks create two uniquely named databases and remove them when they finish.
+
+```powershell
+dotnet run --project tests/SqlWorkbay.SmokeTests -c Release --no-build -- --mongodb
+```
+
 ## Build the Windows installer
 
 Run from the repository root on Windows in PowerShell 7.4 or newer with the .NET SDK in `global.json`.

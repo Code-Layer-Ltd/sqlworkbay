@@ -79,9 +79,13 @@ internal static partial class Program
                 {
                     await CheckPostgreSqlAsync();
                 }
+                else if (Args is ["--mongodb"])
+                {
+                    await CheckMongoDbAsync();
+                }
                 else if (Args.Length != 0)
                 {
-                    throw new ArgumentException("Use --mysql, --sqlserver, --drivers, or --postgresql to run live checks.");
+                    throw new ArgumentException("Use --mysql, --sqlserver, --drivers, --postgresql, or --mongodb to run live checks.");
                 }
 
                 ApplicationValue.Shutdown(0);

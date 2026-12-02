@@ -294,10 +294,10 @@
                 </Menu.Resources>
                 <MenuItem Header="_File" Style="{StaticResource WorkbayMenuBarItem}">
                     <MenuItem Header="_New Query" Icon="{StaticResource NewQueryIcon}" Command="{x:Static local:MainWindow.NewQueryCommand}" InputGestureText="Ctrl+N" />
-                    <MenuItem Header="_Open SQL File…" Icon="{StaticResource OpenSqlIcon}" Command="{x:Static local:MainWindow.OpenQueryFileCommand}" InputGestureText="Ctrl+O" />
+                    <MenuItem Header="_Open Query File…" Icon="{StaticResource OpenSqlIcon}" Command="{x:Static local:MainWindow.OpenQueryFileCommand}" InputGestureText="Ctrl+O" />
                     <Separator />
-                    <MenuItem Header="_Save SQL File" Icon="{StaticResource SaveSqlIcon}" Command="{x:Static local:MainWindow.SaveQueryFileCommand}" InputGestureText="Ctrl+S" />
-                    <MenuItem Header="Save SQL File _As…" Icon="{StaticResource SaveSqlAsIcon}" Command="{x:Static local:MainWindow.SaveQueryFileAsCommand}" InputGestureText="Ctrl+Shift+S" />
+                    <MenuItem Header="_Save Query File" Icon="{StaticResource SaveSqlIcon}" Command="{x:Static local:MainWindow.SaveQueryFileCommand}" InputGestureText="Ctrl+S" />
+                    <MenuItem Header="Save Query File _As…" Icon="{StaticResource SaveSqlAsIcon}" Command="{x:Static local:MainWindow.SaveQueryFileAsCommand}" InputGestureText="Ctrl+Shift+S" />
                     <Separator />
                     <MenuItem Header="_Close Tab" Icon="{StaticResource CloseTabIcon}" Command="{x:Static local:MainWindow.CloseQueryCommand}" InputGestureText="Ctrl+F4" />
                     <Separator />
@@ -463,13 +463,13 @@
                             AutomationProperties.Name="Query History" ToolTip="Query History" />
                     <Button x:Name="OpenSqlButton" Content="{StaticResource OpenSqlIcon}" Style="{StaticResource ToolbarIconAction}"
                             Command="{x:Static local:MainWindow.OpenQueryFileCommand}" CommandTarget="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
-                            AutomationProperties.Name="Open SQL File" ToolTip="Open SQL File (Ctrl+O)" />
+                            AutomationProperties.Name="Open Query File" ToolTip="Open Query File (Ctrl+O)" />
                     <Button x:Name="SaveSqlButton" Content="{StaticResource SaveSqlIcon}" Style="{StaticResource ToolbarIconAction}"
                             Command="{x:Static local:MainWindow.SaveQueryFileCommand}" CommandTarget="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
-                            AutomationProperties.Name="Save SQL File" ToolTip="Save SQL File (Ctrl+S)" />
+                            AutomationProperties.Name="Save Query File" ToolTip="Save Query File (Ctrl+S)" />
                     <Button x:Name="SaveSqlAsButton" Content="{StaticResource SaveSqlAsIcon}" Style="{StaticResource ToolbarIconAction}"
                             Command="{x:Static local:MainWindow.SaveQueryFileAsCommand}" CommandTarget="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
-                            AutomationProperties.Name="Save SQL File As" ToolTip="Save SQL File As (Ctrl+Shift+S)" />
+                            AutomationProperties.Name="Save Query File As" ToolTip="Save Query File As (Ctrl+Shift+S)" />
                     <Button x:Name="CloseTabToolbarButton" Content="{StaticResource CloseTabIcon}" Style="{StaticResource ToolbarIconAction}"
                             Command="{x:Static local:MainWindow.CloseQueryCommand}" CommandTarget="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
                             AutomationProperties.Name="Close Tab" ToolTip="Close Tab (Ctrl+F4 or Ctrl+W)" />
@@ -524,7 +524,7 @@
                                     <Button x:Name="RefreshButton" Content="{StaticResource RefreshIcon}" Style="{StaticResource ToolbarIconAction}"
                                             AutomationProperties.Name="Refresh Object Explorer" ToolTip="Refresh Object Explorer" Click="RefreshExplorerAsync" />
                                     <Button x:Name="InsertSelectButton" Content="{StaticResource InsertSqlIcon}" Style="{StaticResource ToolbarIconAction}"
-                                            AutomationProperties.Name="Insert SELECT" ToolTip="Insert SELECT for the selected object" Click="InsertSelect" />
+                                            AutomationProperties.Name="Insert preview query" ToolTip="Insert a preview query for the selected object" Click="InsertSelect" />
                                 </ToolBar>
                             </ToolBarTray>
                         </Border>

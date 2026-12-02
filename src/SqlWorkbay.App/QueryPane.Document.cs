@@ -24,7 +24,8 @@ public partial class QueryPane
     internal Guid? ProfileId { get; private set; }
     internal string? Target { get; private set; }
     internal string? TargetLabel => DatabaseProviders.Get(Engine).UsesConnectionString
-        ? Server?.TargetName ?? DisconnectedConnection?.TargetName ?? (Target is null ? null : "Driver connection")
+        ? Server?.TargetName ?? DisconnectedConnection?.TargetName ??
+            (Target is null ? null : DatabaseProviders.Get(Engine).ConnectionStringTargetName)
         : Target;
     internal ConnectionPreferences? DisconnectedConnection { get; private set; }
 

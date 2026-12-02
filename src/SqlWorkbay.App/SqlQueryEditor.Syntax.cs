@@ -67,7 +67,7 @@ public sealed partial class SqlQueryEditor
         HighlightRequest = null;
         OldRequest?.Cancel();
         string TextValue = Text;
-        bool Active = Syntax is not null && TextValue.Length <= HighlightDocumentLimit;
+        bool Active = DatabaseProviders.Get(Engine).UsesSql && Syntax is not null && TextValue.Length <= HighlightDocumentLimit;
         SetOverlayActive(Active);
         if (!Active)
         {

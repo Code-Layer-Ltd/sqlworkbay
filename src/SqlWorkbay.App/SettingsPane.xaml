@@ -53,10 +53,10 @@
                     </StackPanel>
                     <StackPanel x:Name="ExecutionPage" Visibility="Collapsed">
                         <TextBlock Text="Query execution" FontSize="21" FontWeight="SemiBold" Margin="0,0,0,15" />
-                        <Label Target="{Binding ElementName=RowLimitInput}" Content="Default SELECT row _limit" Padding="0,0,0,4" />
+                        <Label Target="{Binding ElementName=RowLimitInput}" Content="Default query preview _limit" Padding="0,0,0,4" />
                         <TextBox x:Name="RowLimitInput" Width="120" MinHeight="27" Padding="5,2" HorizontalAlignment="Left"
                                  MaxLength="10" VerticalContentAlignment="Center" TextChanged="ChangeSetting" />
-                        <TextBlock Text="MySQL applies its default SELECT limit. SQL Server caps retained rows for eligible SELECT batches without TOP or FETCH." Foreground="{DynamicResource SecondaryInk}"
+                        <TextBlock Text="Applies to MySQL SELECT and MongoDB queries without an explicit limit. SQL Server caps retained rows for eligible SELECT batches without TOP or FETCH." Foreground="{DynamicResource SecondaryInk}"
                                    TextWrapping="Wrap" Margin="0,5,0,18" />
                         <CheckBox x:Name="SafeUpdatesInput" Content="SAFE _UPDATES" FontWeight="SemiBold"
                                   Checked="ChangeSetting" Unchecked="ChangeSetting" />

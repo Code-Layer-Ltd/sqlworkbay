@@ -3,6 +3,7 @@
   <Project Path="src/SqlWorkbay.Core/SqlWorkbay.Core.csproj" />
   <Project Path="src/SqlWorkbay.Drivers/SqlWorkbay.Drivers.csproj" />
   <Project Path="src/SqlWorkbay.Mdb/SqlWorkbay.Mdb.csproj" />
+  <Project Path="src/SqlWorkbay.MongoDb/SqlWorkbay.MongoDb.csproj" />
   <Project Path="src/SqlWorkbay.MySql/SqlWorkbay.MySql.csproj" />
   <Project Path="src/SqlWorkbay.PostgreSql/SqlWorkbay.PostgreSql.csproj" />
   <Project Path="src/SqlWorkbay.Sqlite/SqlWorkbay.Sqlite.csproj" />

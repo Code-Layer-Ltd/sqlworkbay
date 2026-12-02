@@ -126,6 +126,7 @@ public partial class ConnectionDialog : Window
             DatabaseLabel.Visibility = DatabaseInput.Visibility = TlsLabel.Visibility = TlsInput.Visibility = Show(ServerFields);
         FileLabel.Visibility = FilePanel.Visibility = Show(File);
         ConnectionStringLabel.Visibility = ConnectionStringInput.Visibility = ConnectionStringHint.Visibility = Show(ConnectionString);
+        ConnectionStringLabel.Content = Provider.Engine == DatabaseEngine.MongoDb ? "Connection _URI" : "Connection _string";
         ConnectionStringHint.Text = Provider.ConnectionStringHint;
         AuthenticationLabel.Visibility = AuthenticationInput.Visibility = SqlServer ? Visibility.Visible : Visibility.Collapsed;
         CertificateNameLabel.Visibility = CertificateNameInput.Visibility = SqlServer ? Visibility.Visible : Visibility.Collapsed;
@@ -179,9 +180,10 @@ public partial class ConnectionDialog : Window
         ConnectionAttempt = Attempt;
         ConnectionFields.IsEnabled = SubmitButton.IsEnabled = TestButton.IsEnabled = false;
         DisplayStatus(TestOnly ? "Testing connection…" : "Connecting…", IsError: false);
+        WorkbayServer? Server = null;
         try
         {
-            var Server = new WorkbayServer(Request);
+            Server = new WorkbayServer(Request);
             var Session = await Server.ConnectAsync(null, Attempt.Token);
             if (!TestOnly && !Attempt.IsCancellationRequested)
             {
@@ -196,7 +198,7 @@ public partial class ConnectionDialog : Window
                 }
                 if (!Attempt.IsCancellationRequested)
                 {
-                    DisplayStatus($"Connected to {Server.Name} {Version}.", IsError: false);
+                    DisplayStatus($"Connected to {Server.NameWithVersion(Version)}.", IsError: false);
                 }
             }
         }
@@ -209,6 +211,10 @@ public partial class ConnectionDialog : Window
         }
         finally
         {
+            if (Connection is null)
+            {
+                Server?.DisposeConnection();
+            }
             ConnectionAttempt = null;
             ConnectionFields.IsEnabled = SubmitButton.IsEnabled = TestButton.IsEnabled = true;
         }

@@ -158,7 +158,7 @@ public sealed partial class SqlQueryEditor : TextBox
     internal async Task RequestCompletionAsync(bool ExplicitRequest = true)
     {
         ResetCompletion();
-        if (!IsLoaded || !IsVisible || IsReadOnly || SelectionLength != 0)
+        if (!DatabaseProviders.Get(Engine).UsesSql || !IsLoaded || !IsVisible || IsReadOnly || SelectionLength != 0)
         {
             return;
         }

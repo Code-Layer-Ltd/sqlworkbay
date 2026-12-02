@@ -61,18 +61,22 @@ internal static partial class WindowChecks
     private static async Task CheckDriverConnectionDialogAsync()
     {
         const string Input = "DSN=Fixture;PWD=private-driver-fixture;";
+        const string MongoUri = "mongodb://user:private-driver-fixture@localhost/fixture";
         var Previous = new ConnectionPreferences("", 0, "", "", MySqlTlsMode.VerifyIdentity, "",
             DatabaseEngine.Odbc, DriverConnectionId: Guid.NewGuid());
         var Reopened = await SubmitAsync(DatabaseEngine.Odbc, Previous.Endpoint);
         var Separate = await SubmitAsync(DatabaseEngine.Odbc, null);
         var OleDb = await SubmitAsync(DatabaseEngine.OleDb, null);
+        var MongoDb = await SubmitAsync(DatabaseEngine.MongoDb, null, MongoUri);
         Program.Check(Reopened.Preferences.DriverConnectionId == Previous.DriverConnectionId &&
             Separate.Preferences.DriverConnectionId != Previous.DriverConnectionId &&
-            OleDb.Preferences.DriverConnectionId != Separate.Preferences.DriverConnectionId,
+            OleDb.Preferences.DriverConnectionId != Separate.Preferences.DriverConnectionId &&
+            MongoDb.Preferences.DriverConnectionId != OleDb.Preferences.DriverConnectionId &&
+            ConnectionPreferencesFile.IsValid(MongoDb.Preferences),
             "An explicit reconnect should preserve its target and separate driver connections should have distinct targets.");
-        Console.WriteLine("PASS ODBC and OLE DB connection form, separate targets, and secret-free preferences");
+        Console.WriteLine("PASS ODBC, OLE DB, and MongoDB connection forms, separate targets, and secret-free preferences");
 
-        async Task<ConnectionRequest> SubmitAsync(DatabaseEngine Engine, string? ReconnectTarget)
+        async Task<ConnectionRequest> SubmitAsync(DatabaseEngine Engine, string? ReconnectTarget, string Secret = Input)
         {
             var Dialog = new ConnectionDialog(Previous, SelectedEngine: Engine, ReconnectTargetArgument: ReconnectTarget)
             {
@@ -89,7 +93,7 @@ internal static partial class WindowChecks
                         !Dialog.HostInput.IsVisible && !Dialog.PasswordInput.IsVisible && !Dialog.FileInput.IsVisible &&
                         Dialog.ConnectionStringInput.Password.Length == 0,
                         "A driver connection should show only a masked connection string and require it again when it was not saved.");
-                    Dialog.ConnectionStringInput.Password = Input;
+                    Dialog.ConnectionStringInput.Password = Secret;
                     return Dialog.ReadRequest();
                 }
                 finally
@@ -103,7 +107,7 @@ internal static partial class WindowChecks
             Dialog.ShowDialog();
             var Request = await Interaction ?? throw new InvalidOperationException("The driver connection form did not accept the string.");
             string Json = JsonSerializer.Serialize(Request.Preferences, ConnectionPreferencesFile.JsonOptions);
-            Program.Check(Request.Secret == Input && Request.Preferences.Engine == Engine && !Request.Preferences.RememberPassword &&
+            Program.Check(Request.Secret == Secret && Request.Preferences.Engine == Engine && !Request.Preferences.RememberPassword &&
                 !Json.Contains("private-driver-fixture", StringComparison.Ordinal) &&
                 !Request.ToString().Contains("private-driver-fixture", StringComparison.Ordinal),
                 "The driver receives the original input without exposing it through preferences or diagnostics.");

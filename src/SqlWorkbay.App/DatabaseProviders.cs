@@ -1,6 +1,7 @@
 using SqlWorkbay.Core;
 using SqlWorkbay.Drivers;
 using SqlWorkbay.Mdb;
+using SqlWorkbay.MongoDb;
 using SqlWorkbay.MySql;
 using SqlWorkbay.PostgreSql;
 using SqlWorkbay.Sqlite;
@@ -49,6 +50,8 @@ internal sealed record DatabaseProvider(
     internal bool IsFile => FileFilter is not null;
     internal bool UsesConnectionString => ConnectionStringHint is not null;
     internal bool HasServerFields => !IsFile && !UsesConnectionString;
+    internal bool UsesSql => Engine != DatabaseEngine.MongoDb;
+    internal string ConnectionStringTargetName => UsesSql ? "Driver connection" : "MongoDB connection";
     internal bool Supports(DatabaseFeatures Feature) => (Features & Feature) == Feature;
 }
 
@@ -106,7 +109,12 @@ internal static class DatabaseProviders
                 SqlServerLanguage.MayChangeSchema, SqliteStatements.FindCurrentStatement),
             "SELECT sqlite_version() AS sqlite_version;", DatabaseFeatures.Views | DatabaseFeatures.Indexes,
             Request => new SqliteDatabaseConnection(Request), FixedSchema: "main",
-            FileFilter: "SQLite files (*.sqlite;*.sqlite3;*.db;*.db3)|*.sqlite;*.sqlite3;*.db;*.db3|All files (*.*)|*.*")
+            FileFilter: "SQLite files (*.sqlite;*.sqlite3;*.db;*.db3)|*.sqlite;*.sqlite3;*.db;*.db3|All files (*.*)|*.*"),
+        new(DatabaseEngine.MongoDb, "MongoDB", 0,
+            new((_, _) => [], [], [], MongoDbQuery.Quote, Item => MongoDbQuery.Quote(Item.Name),
+                Item => MongoDbQuery.Preview(Item.Name), _ => false),
+            MongoDbQuery.Preview("collection"), DatabaseFeatures.None, Request => new MongoDbDatabaseConnection(Request),
+            ConnectionStringHint: "Enter a mongodb:// or mongodb+srv:// URI. Include the database name in the URI to select it.")
     ]);
 
     private static readonly Dictionary<DatabaseEngine, DatabaseProvider> ByEngine =

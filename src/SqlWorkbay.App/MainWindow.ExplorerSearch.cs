@@ -385,7 +385,7 @@ public partial class MainWindow
         var Parent = Schema ?? Database;
         var Folder = Parent.Children.FirstOrDefault(Node => Item.Kind switch
         {
-            DatabaseObjectKind.Table => Node.Kind == ExplorerNodeKind.TablesFolder,
+            DatabaseObjectKind.Table or DatabaseObjectKind.Collection => Node.Kind == ExplorerNodeKind.TablesFolder,
             DatabaseObjectKind.View => Node.Kind == ExplorerNodeKind.ViewsFolder,
             _ => Node.RoutineKind == Item.Kind
         });

@@ -8,7 +8,8 @@ public enum DatabaseEngine
     Odbc,
     OleDb,
     PostgreSql,
-    Sqlite
+    Sqlite,
+    MongoDb
 }
 
 public interface IDatabaseSession : IAsyncDisposable
@@ -44,7 +45,8 @@ public enum DatabaseObjectKind
     Table,
     View,
     Procedure,
-    Function
+    Function,
+    Collection
 }
 
 public sealed record DatabaseObject(string Schema, string Name, DatabaseObjectKind Kind, string? Database = null)

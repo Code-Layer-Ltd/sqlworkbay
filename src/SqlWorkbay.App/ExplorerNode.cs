@@ -158,7 +158,7 @@ internal sealed class ExplorerNode(string NameArgument, ExplorerNodeKind KindArg
 
     private void SetObjectFolders(string SchemaArgument, IEnumerable<DatabaseObject> Objects)
     {
-        var Tables = new ExplorerNode("Tables", ExplorerNodeKind.TablesFolder)
+        var Tables = new ExplorerNode(Server?.Engine == DatabaseEngine.MongoDb ? "Collections" : "Tables", ExplorerNodeKind.TablesFolder)
         {
             Server = Server,
             DatabaseName = DatabaseName,
@@ -203,7 +203,9 @@ internal sealed class ExplorerNode(string NameArgument, ExplorerNodeKind KindArg
             return;
         }
 
-        var ObjectKind = Kind == ExplorerNodeKind.TablesFolder ? DatabaseObjectKind.Table : DatabaseObjectKind.View;
+        var ObjectKind = Kind == ExplorerNodeKind.TablesFolder
+            ? Server?.Engine == DatabaseEngine.MongoDb ? DatabaseObjectKind.Collection : DatabaseObjectKind.Table
+            : DatabaseObjectKind.View;
         var NodeKind = Kind == ExplorerNodeKind.TablesFolder ? ExplorerNodeKind.Table : ExplorerNodeKind.View;
         var Existing = Children.Where(Child => Child.Item is not null).ToDictionary(Child => Child.Item!);
         var Nodes = Objects.Where(Item => Item.Kind == ObjectKind && Item.Schema == Schema)
@@ -212,8 +214,14 @@ internal sealed class ExplorerNode(string NameArgument, ExplorerNodeKind KindArg
 
         ExplorerNode CreateNode(DatabaseObject Item)
         {
-            var Child = new ExplorerNode(Item.Name, NodeKind, Item) { NeedsLoad = true, Server = Server, Parent = this };
-            Child.Children.Add(new ExplorerNode("Loading…", ExplorerNodeKind.Placeholder));
+            var Child = new ExplorerNode(Item.Name, NodeKind, Item)
+            {
+                NeedsLoad = Item.Kind != DatabaseObjectKind.Collection, Server = Server, Parent = this
+            };
+            if (Child.NeedsLoad)
+            {
+                Child.Children.Add(new ExplorerNode("Loading…", ExplorerNodeKind.Placeholder));
+            }
             return Child;
         }
     }

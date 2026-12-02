@@ -11,6 +11,7 @@
     <Resource Include="Assets/SqlWorkbay.ico" />
     <None Include="../../LICENSE" Link="LICENSE" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../licenses/MongoDB.txt" Link="licenses/MongoDB.txt" CopyToPublishDirectory="PreserveNewest" />
     <None Include="$(NuGetPackageRoot)microsoft.data.sqlclient.sni.runtime/8.0.0/LICENSE.txt"
           Link="licenses/Microsoft.Data.SqlClient.SNI.runtime.txt" CopyToPublishDirectory="PreserveNewest"
           Condition="Exists('$(NuGetPackageRoot)microsoft.data.sqlclient.sni.runtime/8.0.0/LICENSE.txt')" />
@@ -18,6 +19,7 @@
     <ProjectReference Include="../SqlWorkbay.Core/SqlWorkbay.Core.csproj" />
     <ProjectReference Include="../SqlWorkbay.Drivers/SqlWorkbay.Drivers.csproj" />
     <ProjectReference Include="../SqlWorkbay.Mdb/SqlWorkbay.Mdb.csproj" />
+    <ProjectReference Include="../SqlWorkbay.MongoDb/SqlWorkbay.MongoDb.csproj" />
     <ProjectReference Include="../SqlWorkbay.MySql/SqlWorkbay.MySql.csproj" />
     <ProjectReference Include="../SqlWorkbay.PostgreSql/SqlWorkbay.PostgreSql.csproj" />
     <ProjectReference Include="../SqlWorkbay.Sqlite/SqlWorkbay.Sqlite.csproj" />

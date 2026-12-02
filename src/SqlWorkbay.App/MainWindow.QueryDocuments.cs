@@ -11,11 +11,13 @@ namespace SqlWorkbay.App;
 
 public partial class MainWindow
 {
-    public static RoutedUICommand OpenQueryFileCommand { get; } = new("Open SQL File", nameof(OpenQueryFileCommand), typeof(MainWindow));
-    public static RoutedUICommand SaveQueryFileCommand { get; } = new("Save SQL File", nameof(SaveQueryFileCommand), typeof(MainWindow));
-    public static RoutedUICommand SaveQueryFileAsCommand { get; } = new("Save SQL File As", nameof(SaveQueryFileAsCommand), typeof(MainWindow));
+    public static RoutedUICommand OpenQueryFileCommand { get; } = new("Open Query File", nameof(OpenQueryFileCommand), typeof(MainWindow));
+    public static RoutedUICommand SaveQueryFileCommand { get; } = new("Save Query File", nameof(SaveQueryFileCommand), typeof(MainWindow));
+    public static RoutedUICommand SaveQueryFileAsCommand { get; } = new("Save Query File As", nameof(SaveQueryFileAsCommand), typeof(MainWindow));
 
     private const string SqlFileFilter = "SQL files (*.sql)|*.sql|All files (*.*)|*.*";
+    private const string MongoDbFileExtension = ".mongo.json";
+    private const string MongoDbFileFilter = "MongoDB queries (*.mongo.json)|*.mongo.json|All files (*.*)|*.*";
     internal const string MySqlSample = "SELECT VERSION() AS mysql_version, DATABASE() AS current_database;";
     internal const string SqlServerSample = "SELECT @@VERSION AS sql_server_version, DB_NAME() AS current_database;";
     private readonly QueryDraftStore DraftStore;
@@ -172,7 +174,11 @@ public partial class MainWindow
             return;
         }
 
-        var Dialog = new OpenFileDialog { Filter = SqlFileFilter, Multiselect = true };
+        var Dialog = new OpenFileDialog
+        {
+            Filter = "Query files (*.sql;*.mongo.json)|*.sql;*.mongo.json|" + SqlFileFilter,
+            Multiselect = true
+        };
         if (Dialog.ShowDialog(this) == true)
         {
             await OpenQueryFilesAsync(Dialog.FileNames);
@@ -181,9 +187,10 @@ public partial class MainWindow
 
     internal async Task OpenQueryFilesAsync(IReadOnlyList<string> Paths)
     {
-        await RunOperationAsync(null, "Opening SQL files…", async Token =>
+        await RunOperationAsync(null, "Opening query files…", async Token =>
         {
             var Errors = new List<string>();
+            var Server = CurrentServer;
             foreach (string FilePath in Paths)
             {
                 try
@@ -197,7 +204,11 @@ public partial class MainWindow
                     }
 
                     var Opened = await Task.Run(() => SqlQueryFile.ReadAsync(FullPath, Token), Token);
-                    AddQuery(Opened.Sql, File: Opened.File);
+                    bool MongoDb = FullPath.EndsWith(MongoDbFileExtension, StringComparison.OrdinalIgnoreCase);
+                    var Target = Server is not null && (Server.Engine == DatabaseEngine.MongoDb) == MongoDb ? Server : null;
+                    var Engine = Target?.Engine ?? (MongoDb ? DatabaseEngine.MongoDb :
+                        ActiveQuery is { Engine: not DatabaseEngine.MongoDb } Query ? Query.Engine : DatabaseEngine.MySql);
+                    AddQuery(new QueryDraft(Guid.NewGuid(), ++QueryNumber, Opened.Sql, Opened.File, Engine: Engine), Server: Target);
                 }
                 catch (Exception Error) when (IsQueryFileError(Error))
                 {
@@ -205,10 +216,10 @@ public partial class MainWindow
                 }
             }
 
-            WorkspaceActivity = Errors.Count == 0 ? "Ready" : "Could not open SQL files";
+            WorkspaceActivity = Errors.Count == 0 ? "Ready" : "Could not open query files";
             if (Errors.Count > 0)
             {
-                MessageBox.Show(this, string.Join(Environment.NewLine + Environment.NewLine, Errors), "Could not open SQL files",
+                MessageBox.Show(this, string.Join(Environment.NewLine + Environment.NewLine, Errors), "Could not open query files",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
             ActiveQuery?.Editor.Focus();
@@ -228,10 +239,10 @@ public partial class MainWindow
     }
 
     internal Task SaveQueryFileAsync(QueryPane Query, string Path, bool SaveAs = false) =>
-        RunOperationAsync(null, "Saving SQL file…", async Token =>
+        RunOperationAsync(null, "Saving query file…", async Token =>
         {
             bool Saved = await TrySaveQueryFileAsync(Query, Path, SaveAs, Token);
-            WorkspaceActivity = Saved ? "SQL file saved" : "Could not save SQL file";
+            WorkspaceActivity = Saved ? "Query file saved" : "Could not save query file";
         }, CanCancel: false);
 
     private string? ChooseSavePath(QueryPane Query, bool SaveAs)
@@ -241,11 +252,13 @@ public partial class MainWindow
             return Query.DocumentFile?.Path;
         }
 
+        bool MongoDb = Query.Engine == DatabaseEngine.MongoDb;
+        string Extension = MongoDb ? MongoDbFileExtension : ".sql";
         var Dialog = new SaveFileDialog
         {
-            Filter = SqlFileFilter,
-            DefaultExt = ".sql",
-            FileName = Query.DocumentFile is null ? $"{Query.DefaultDocumentName}.sql" : Query.DefaultDocumentName,
+            Filter = MongoDb ? MongoDbFileFilter : SqlFileFilter,
+            DefaultExt = Extension,
+            FileName = Query.DocumentFile is null ? Query.DefaultDocumentName + Extension : Query.DefaultDocumentName,
             InitialDirectory = Query.DocumentFile is { } File ? Path.GetDirectoryName(File.Path) : null
         };
         return Dialog.ShowDialog(this) == true ? Dialog.FileName : null;
@@ -258,7 +271,7 @@ public partial class MainWindow
             string FullPath = Path.GetFullPath(FilePath);
             if (Queries.Any(Other => !ReferenceEquals(Other, Query) && IsDocumentPath(Other, FullPath)))
             {
-                throw new IOException("This SQL file is already open in another tab.");
+                throw new IOException("This query file is already open in another tab.");
             }
             string Sql = Query.Editor.Text;
             var Original = !SaveAs && IsDocumentPath(Query, FullPath) ? Query.DocumentFile : null;
@@ -268,7 +281,7 @@ public partial class MainWindow
         }
         catch (Exception Error) when (IsQueryFileError(Error))
         {
-            MessageBox.Show(this, Error.Message, "Could not save SQL file", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, Error.Message, "Could not save query file", MessageBoxButton.OK, MessageBoxImage.Error);
             return false;
         }
     }
@@ -296,7 +309,7 @@ public partial class MainWindow
     }
 
     private MessageBoxResult ConfirmCloseQueryDocument(string Name) =>
-        MessageBox.Show(this, $"Save changes to {Name} before closing the tab?", "Unsaved SQL",
+        MessageBox.Show(this, $"Save changes to {Name} before closing the tab?", "Unsaved query",
             MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
 
     private static bool IsDocumentPath(QueryPane Query, string Path) =>

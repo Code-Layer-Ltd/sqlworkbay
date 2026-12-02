@@ -74,7 +74,7 @@ internal static class SqlQueryFile
                 }
                 if (!string.Equals(DiskHash, Original.Hash, StringComparison.Ordinal))
                 {
-                    throw new IOException("The SQL file changed on disk. Use Save As to save your edits to another file.");
+                    throw new IOException("The query file changed on disk. Use Save As to save your edits to another file.");
                 }
             }
 

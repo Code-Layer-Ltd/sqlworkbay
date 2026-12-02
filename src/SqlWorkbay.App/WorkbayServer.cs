@@ -41,6 +41,8 @@ internal sealed partial class WorkbayServer
     internal Dictionary<DatabaseObject, TabItem> DesignerTabs { get; } = [];
 
     internal bool Supports(DatabaseFeatures Features) => Provider.Supports(Features);
+    internal string NameWithVersion(string? ServerVersion) => string.IsNullOrEmpty(ServerVersion) ? Name : $"{Name} {ServerVersion}";
+    internal void DisposeConnection() => (Connection as IDisposable)?.Dispose();
 
     internal Task<IDatabaseSession> ConnectAsync(string? TargetDatabase, CancellationToken Token) =>
         Connection.ConnectAsync(TargetDatabase ?? Database, Token);
@@ -68,6 +70,10 @@ internal sealed partial class WorkbayServer
 
     internal IReadOnlyList<CatalogPart> TableParts(DatabaseObjectKind Kind)
     {
+        if (Kind == DatabaseObjectKind.Collection)
+        {
+            return [];
+        }
         if (Kind == DatabaseObjectKind.View)
         {
             return [CatalogPart.Columns];
