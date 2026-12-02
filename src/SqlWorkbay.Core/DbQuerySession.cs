@@ -6,9 +6,10 @@ using System.Globalization;
 namespace SqlWorkbay.Core;
 
 public sealed class DbQuerySession(
-    DbConnection connection, string database, string? serverVersion = null, bool useAsync = false,
+    DbConnection connection, string database, Func<CancellationToken, Task<TransactionState>> readTransactionState,
+    string? serverVersion = null, bool useAsync = false, DbConnection? transactionObserver = null,
     Action<DbCommand>? cancelCommand = null,
-    Func<string, CancellationToken, IEnumerable<string>>? splitStatements = null) : IDatabaseSession
+    Func<string, CancellationToken, IEnumerable<string>>? splitStatements = null) : ITransactionSession
 {
     private const int ColumnLimit = 256;
     private const int TextLimit = 2_048;
@@ -52,6 +53,23 @@ public sealed class DbQuerySession(
         }
     }
 
+    public async Task<TransactionState> ReadTransactionStateAsync(CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return await readTransactionState(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public Task EndTransactionAsync(bool commit, CancellationToken cancellationToken) =>
+        ExecuteAsync(commit ? "COMMIT;" : "ROLLBACK;", _ => ValueTask.CompletedTask, cancellationToken);
+
     public async ValueTask DisposeAsync()
     {
         await _gate.WaitAsync().ConfigureAwait(false);
@@ -62,13 +80,23 @@ public sealed class DbQuerySession(
                 return;
             }
             Volatile.Write(ref _disposed, true);
-            if (useAsync)
+            try
             {
-                await connection.DisposeAsync().ConfigureAwait(false);
+                if (useAsync)
+                {
+                    await connection.DisposeAsync().ConfigureAwait(false);
+                }
+                else
+                {
+                    await Task.Run(connection.Dispose).ConfigureAwait(false);
+                }
             }
-            else
+            finally
             {
-                await Task.Run(connection.Dispose).ConfigureAwait(false);
+                if (transactionObserver is not null)
+                {
+                    await transactionObserver.DisposeAsync().ConfigureAwait(false);
+                }
             }
         }
         finally

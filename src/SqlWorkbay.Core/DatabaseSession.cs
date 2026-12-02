@@ -25,6 +25,20 @@ public interface IDatabaseSession : IAsyncDisposable
         int? defaultSelectLimit = null);
 }
 
+public interface ITransactionSession : IDatabaseSession
+{
+    Task<TransactionState> ReadTransactionStateAsync(CancellationToken cancellationToken);
+    Task EndTransactionAsync(bool commit, CancellationToken cancellationToken);
+}
+
+public enum TransactionState
+{
+    Unknown,
+    None,
+    Open,
+    RollbackOnly
+}
+
 public enum DatabaseObjectKind
 {
     Table,

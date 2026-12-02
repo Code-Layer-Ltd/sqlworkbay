@@ -10,6 +10,24 @@
         </Grid.RowDefinitions>
 
         <DockPanel>
+            <Border x:Name="TransactionPanel" DockPanel.Dock="Top" Visibility="Collapsed" Padding="8,3"
+                    Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
+                <DockPanel LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button x:Name="CommitTransactionButton" Content="Commit" Margin="0,0,4,0" MinHeight="24"
+                                Style="{StaticResource WorkbayButton}" ToolTip="Commit the transaction in this query tab"
+                                Command="{x:Static local:MainWindow.CommitTransactionCommand}"
+                                CommandTarget="{Binding RelativeSource={RelativeSource AncestorType=Window}}" />
+                        <Button x:Name="RollbackTransactionButton" Content="Rollback" MinHeight="24"
+                                Style="{StaticResource WorkbayButton}" ToolTip="Roll back the transaction in this query tab"
+                                Command="{x:Static local:MainWindow.RollbackTransactionCommand}"
+                                CommandTarget="{Binding RelativeSource={RelativeSource AncestorType=Window}}" />
+                    </StackPanel>
+                    <TextBlock x:Name="TransactionStatus" Margin="0,0,8,0" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                               AutomationProperties.LiveSetting="Polite" />
+                </DockPanel>
+            </Border>
             <Border x:Name="EditorSearchPanel" DockPanel.Dock="Top" Visibility="Collapsed" Padding="8,4"
                     Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1"
                     PreviewKeyDown="OnEditorSearchKeyDown">

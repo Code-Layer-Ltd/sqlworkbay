@@ -91,11 +91,12 @@ internal static partial class WindowChecks
         string settingsPath = Path.Combine(workspace, "connection.json");
         int confirmations = 0;
         bool approveSql = false;
+        bool approveTransaction = false;
         var window = CreateWindow(settingsPath, () =>
         {
             confirmations++;
             return approveSql;
-        });
+        }, confirmEndTransaction: _ => approveTransaction);
         try
         {
             window.Show();
@@ -187,18 +188,52 @@ internal static partial class WindowChecks
             await ExecuteAsync(window, preview, "SELECT COUNT(*) FROM sqlite_temp_master WHERE name = 'guarded';");
             Program.Check(confirmations == 3 && ((ResultGridRow)preview.ResultsGrid.Items[0])[0] == "0",
                 "Approving a DROP must let the statement execute.");
+
+            await ExecuteAsync(window, preview, "CREATE TEMP TABLE tx_test (id int); SAVEPOINT starting; INSERT INTO tx_test VALUES (1); SELECT id FROM tx_test;");
+            Program.Check(preview.TransactionStatus.Text == "Transaction open" &&
+                MainWindow.CommitTransactionCommand.CanExecute(null, window) && MainWindow.RollbackTransactionCommand.CanExecute(null, window),
+                "A SQLite savepoint must open a transaction and enable both actions.");
+            string sql = preview.Editor.Text;
+            var beforeRollback = GetResultTabs(preview).Single().Tag;
+            MainWindow.RollbackTransactionCommand.Execute(null, window);
+            Program.Check(preview.Transaction == TransactionState.Open, "Declining rollback must leave the transaction open.");
+
+            var tabs = Find<TabControl>(window, "QueryTabs");
+            tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => ReferenceEquals(tab.Content, query));
+            Program.Check(query.TransactionStatus.Text == "No open transaction" &&
+                !MainWindow.RollbackTransactionCommand.CanExecute(null, window), "The other tab must keep its own transaction state.");
+            tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => ReferenceEquals(tab.Content, preview));
+
+            approveTransaction = true;
+            MainWindow.RollbackTransactionCommand.Execute(null, window);
+            await WaitUntilAsync(() => preview.Operation is null && preview.Activity == "Rollback completed", "SQLite UI rollback did not finish.");
+            Program.Check(preview.TransactionStatus.Text == "No open transaction" && preview.Editor.Text == sql &&
+                ReferenceEquals(GetResultTabs(preview).Single().Tag, beforeRollback), "Rolling back must preserve the editor and results.");
+            await ExecuteAsync(window, preview, "SELECT COUNT(*) FROM tx_test;");
+            Program.Check(((ResultGridRow)preview.ResultsGrid.Items[0])[0] == "0", "Rollback must remove the pending row.");
+            await ExecuteAsync(window, preview, "BEGIN; INSERT INTO tx_test VALUES (2);");
+            preview.Editor.Text = "SELECT id FROM missing_transaction_table;";
+            MainWindow.ExecuteQueryCommand.Execute(null, window);
+            await WaitUntilAsync(() => preview.Operation is null && preview.Activity == "Operation failed", "The invalid SQLite query did not fail.");
+            Program.Check(preview.TransactionStatus.Text == "Transaction open", "A failed SQLite statement can leave the transaction open.");
+            MainWindow.CommitTransactionCommand.Execute(null, window);
+            await WaitUntilAsync(() => preview.Operation is null && preview.Activity == "Commit completed", "SQLite UI commit did not finish.");
+            Program.Check(preview.TransactionStatus.Text == "No open transaction" &&
+                !MainWindow.CommitTransactionCommand.CanExecute(null, window), "Commit must close the transaction and disable its actions.");
+            await ExecuteAsync(window, preview, "SELECT id FROM tx_test;");
+            Program.Check(((ResultGridRow)preview.ResultsGrid.Items[0])[0] == "2", "Commit must preserve the pending row.");
         }
         finally
         {
             await CloseAsync(window);
         }
-        Console.WriteLine("PASS SQLite file picker, Object Explorer, preview, completion, current statement execution, and SAFE UPDATES");
+        Console.WriteLine("PASS SQLite file picker, Object Explorer, preview, completion, current statements, SAFE UPDATES, and transaction controls");
     }
 
     internal static async Task CheckPostgreSqlWindowAsync(NpgsqlConnectionStringBuilder fixture, string schema, string? otherDatabase)
     {
         var directory = Directory.CreateTempSubdirectory("sqlworkbay-postgresql-window-");
-        var window = CreateWindow(Path.Combine(directory.FullName, "connection.json"));
+        var window = CreateWindow(Path.Combine(directory.FullName, "connection.json"), confirmEndTransaction: _ => true);
         try
         {
             window.Show();
@@ -266,6 +301,19 @@ internal static partial class WindowChecks
             var result = (ResultView)GetResultTabs(query).Single().Tag;
             Program.Check(result.FirstPage.Count == 1 && result.FirstPage[0][0] == "42",
                 "The query tab should display the PostgreSQL result.");
+
+            await ExecuteAsync(window, query, "BEGIN ISOLATION LEVEL REPEATABLE READ;");
+            Program.Check(query.Transaction == TransactionState.Open, "PostgreSQL must report a transaction before it reads any rows.");
+            await ExecuteAsync(window, query, "SET TRANSACTION READ ONLY;");
+            query.Editor.Text = "SELECT 1 / 0;";
+            MainWindow.ExecuteQueryCommand.Execute(null, window);
+            await WaitUntilAsync(() => query.Operation is null && query.Transaction == TransactionState.RollbackOnly,
+                "PostgreSQL must report a failed transaction.");
+            Program.Check(!MainWindow.CommitTransactionCommand.CanExecute(null, window) &&
+                MainWindow.RollbackTransactionCommand.CanExecute(null, window), "Only rollback should be available on a failed transaction.");
+            MainWindow.RollbackTransactionCommand.Execute(null, window);
+            await WaitUntilAsync(() => query.Operation is null && query.Transaction == TransactionState.None,
+                "PostgreSQL rollback must clear the failed transaction state.");
 
             if (!string.IsNullOrWhiteSpace(otherDatabase))
             {

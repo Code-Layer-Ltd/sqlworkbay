@@ -20,6 +20,7 @@ dotnet run --project tests/SqlWorkbay.SmokeTests -c Release --no-build -- --mysq
 
 - Set `SQLWORKBAY_TEST_CA_FILE` to an untrusted fixture CA in PEM format to exercise both rejection and certificate verification.
 - Set `SQLWORKBAY_TEST_DATABASE` to a disposable schema and grant `CREATE TEMPORARY TABLES` to run the session, update, transaction, and actual-plan checks.
+- Set `SQLWORKBAY_TEST_TRANSACTION_STATUS` to `1` to verify MySQL transaction detection. Enable Performance Schema transaction instrumentation and grant `SELECT` on `performance_schema.threads`, `events_transactions_current`, `setup_instruments`, and `setup_consumers`.
 - Set `SQLWORKBAY_TEST_DESIGN` to `1` for the create, alter, and drop checks on a generated fixture table. This requires `CREATE`, `ALTER`, `INDEX`, `INSERT`, `DROP`, and read privileges in the disposable schema.
 - Set `SQLWORKBAY_TEST_ROUTINES` to `1` to exercise routine definitions, change scripts, and dependencies in the disposable schema. Use a fixture account that can create and drop tables, views, and routines, insert and read rows, execute the routines, and read their definitions.
 - Set `SQLWORKBAY_TEST_SECURITY` to `1` on a disposable MySQL instance to exercise account and role changes, password resets, and exact database privileges with partial revokes both enabled and disabled. Use a fixture administrator with access to the grant tables, permission to create and drop test databases, and permission to change the global `partial_revokes` setting. The suite restores the original setting.

@@ -383,7 +383,19 @@ internal static partial class Program
             await ExecuteAsync(session, "START TRANSACTION;", token);
             var (insert, _) = await ExecuteAsync(session, "INSERT INTO sqlworkbay_test_row VALUES (1), (2);", token);
             Check(insert.RowsAffected == 2, "DML must report affected rows.");
-            await ExecuteAsync(session, "ROLLBACK;", token);
+            if (Environment.GetEnvironmentVariable("SQLWORKBAY_TEST_TRANSACTION_STATUS") == "1")
+            {
+                Check(await session.ReadTransactionStateAsync(token) == TransactionState.Open, "MySQL must report the open transaction.");
+                await CheckScalarAsync(session, "SELECT ROW_COUNT();", "2", token);
+            }
+            await ExecuteAsync(session, "SET SESSION completion_type = 1;", token);
+            await session.EndTransactionAsync(commit: false, token);
+            if (Environment.GetEnvironmentVariable("SQLWORKBAY_TEST_TRANSACTION_STATUS") == "1")
+            {
+                Check(await session.ReadTransactionStateAsync(token) == TransactionState.None,
+                    "MySQL transaction actions must close the transaction even when the session defaults to chaining.");
+            }
+            await ExecuteAsync(session, "SET SESSION completion_type = 0;", token);
             await CheckScalarAsync(session, "SELECT COUNT(*) FROM sqlworkbay_test_row", "0", token);
             await CheckLiveExplainAsync(session, token);
             await CheckMySqlActualPlanAsync(session, token);

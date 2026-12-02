@@ -132,9 +132,21 @@ internal static partial class Program
             Check(modernRow[0]?.Contains("\"id\":42", StringComparison.Ordinal) == true &&
                 modernRow[1] == "[1,2,3]", "SQL Server 2025 JSON and vector values must have readable representations.");
         }
-        await ExecuteAsync(session, "BEGIN TRANSACTION;\nGO\nINSERT #tab_state VALUES (2);", token);
+        Check(await session.ReadTransactionStateAsync(token) == TransactionState.None, "SQL Server must report no transaction while idle.");
+        await ExecuteAsync(session, "BEGIN TRANSACTION; BEGIN TRANSACTION;\nGO\nINSERT #tab_state VALUES (2), (3);", token);
+        Check(await session.ReadTransactionStateAsync(token) == TransactionState.Open, "SQL Server must report a nested transaction.");
+        await CheckScalarAsync(session, "SELECT @@ROWCOUNT;", "2", token);
+        await session.EndTransactionAsync(commit: true, token);
         await CheckScalarAsync(session, "SELECT @@TRANCOUNT;", "1", token);
-        await ExecuteAsync(session, "ROLLBACK TRANSACTION;", token);
+        Check(await session.ReadTransactionStateAsync(token) == TransactionState.Open, "One commit must leave the outer SQL Server transaction open.");
+        await session.EndTransactionAsync(commit: false, token);
+        Check(await session.ReadTransactionStateAsync(token) == TransactionState.None, "SQL Server rollback must close the transaction.");
+        await ExecuteAsync(session, "SET IMPLICIT_TRANSACTIONS ON;", token);
+        Check(await session.ReadTransactionStateAsync(token) == TransactionState.None, "Reading transaction status must not start an implicit transaction.");
+        await CheckScalarAsync(session, "SELECT COUNT(*) FROM #tab_state;", "2", token);
+        Check(await session.ReadTransactionStateAsync(token) == TransactionState.Open, "SQL Server must report implicit transactions.");
+        await session.EndTransactionAsync(commit: false, token);
+        await ExecuteAsync(session, "SET IMPLICIT_TRANSACTIONS OFF;", token);
         await CheckScalarAsync(session, "SELECT COUNT(*) FROM #tab_state;", "2", token);
         using (var cancel = CancellationTokenSource.CreateLinkedTokenSource(token))
         {

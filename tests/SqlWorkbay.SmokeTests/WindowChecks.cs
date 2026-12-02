@@ -102,6 +102,7 @@ internal static partial class WindowChecks
             Click(sizeButton);
             await WaitUntilAsync(() => window.WindowState == WindowState.Normal &&
                 AutomationProperties.GetName(sizeButton) == "Maximize", "The restore button must return to the windowed layout.");
+            CheckRestoredWindowFrame(window);
             var fileMenu = menus[0];
             window.UpdateLayout();
             CheckLiveExplorerResize(window, first.Editor);
@@ -210,6 +211,19 @@ internal static partial class WindowChecks
         }
         Console.WriteLine("PASS Windows shell, output visibility, tab context menu, and settings across restarts");
     }
+
+    private static void CheckRestoredWindowFrame(MainWindow window)
+    {
+        const int cornerPreference = 33;
+        nint handle = new WindowInteropHelper(window).Handle;
+        Program.Check(DwmGetWindowAttribute(handle, cornerPreference, out uint corners, sizeof(uint)) >= 0 && corners == 2,
+            "The restored window must opt into rounded Windows corners.");
+        Program.Check(WindowChrome.GetWindowChrome(window)?.GlassFrameThickness.Top > 0,
+            "The restored window must let Windows render the frame.");
+    }
+
+    [DllImport("dwmapi.dll", ExactSpelling = true)]
+    private static extern int DwmGetWindowAttribute(nint handle, int attribute, out uint value, int valueSize);
 
     private static async Task CheckWindowMenuAsync(MainWindow window)
     {
@@ -1442,9 +1456,9 @@ internal static partial class WindowChecks
     }
 
     private static MainWindow CreateWindow(string settingsPath, Func<bool>? confirm = null, bool openConnectionOnLoad = false,
-        Func<string, MessageBoxResult>? confirmCloseQuery = null) =>
+        Func<string, MessageBoxResult>? confirmCloseQuery = null, Func<bool, bool>? confirmEndTransaction = null) =>
         new(settingsPath, confirm, openConnectionOnLoad, confirmDiscardResultEdits: () => true,
-            confirmCloseQueryDocument: confirmCloseQuery ?? (_ => MessageBoxResult.No))
+            confirmCloseQueryDocument: confirmCloseQuery ?? (_ => MessageBoxResult.No), confirmEndTransaction: confirmEndTransaction)
     {
         WindowStartupLocation = WindowStartupLocation.Manual,
         Left = -10_000,

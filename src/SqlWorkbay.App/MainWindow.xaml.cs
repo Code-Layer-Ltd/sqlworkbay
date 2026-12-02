@@ -71,7 +71,7 @@ public partial class MainWindow : Window
 
     internal MainWindow(string connectionPath, Func<bool>? confirmUnsafeSql = null, bool openConnectionOnLoad = false,
         Func<bool>? confirmDiscardResultEdits = null, Func<string, MessageBoxResult>? confirmCloseQueryDocument = null,
-        string? draftDirectory = null)
+        string? draftDirectory = null, Func<bool, bool>? confirmEndTransaction = null)
     {
         _preferencesFile = new ConnectionPreferencesFile(connectionPath);
         string settingsDirectory = Path.GetDirectoryName(Path.GetFullPath(connectionPath))!;
@@ -82,6 +82,7 @@ public partial class MainWindow : Window
         _confirmUnsafeSql = confirmUnsafeSql ?? ConfirmUnsafeSql;
         _confirmDiscardResultEdits = confirmDiscardResultEdits ?? ConfirmDiscardResultEdits;
         _confirmCloseQueryDocument = confirmCloseQueryDocument ?? ConfirmCloseQueryDocument;
+        _confirmEndTransaction = confirmEndTransaction ?? ConfirmEndTransaction;
         _draftStore = new QueryDraftStore(draftDirectory ?? Path.Combine(settingsDirectory, "query-drafts"));
         InitializeComponent();
         InitializeToolbar();
@@ -1131,7 +1132,7 @@ public partial class MainWindow : Window
 
             query.Activity = "Active database changed";
             QueueDraftCheckpoint();
-        });
+        }, refreshTransaction: true);
     }
 
     private void SelectExplorerRow(object sender, MouseButtonEventArgs e)
@@ -1284,7 +1285,7 @@ public partial class MainWindow : Window
                 ? await sqlServer.PrepareResultEditAsync(origins, row, ordinal, token)
                 : await ((MySqlSession)session).PrepareResultEditAsync(origins, row, ordinal, token);
             SetActivity(query, "Ready");
-        }, selectMessagesOnError: false);
+        }, selectMessagesOnError: false, refreshTransaction: true);
         if (edit is null)
         {
             query.ShowResultHint(result, query.Messages.Text);
@@ -1588,7 +1589,7 @@ public partial class MainWindow : Window
 
     private async Task RunOperationAsync(
         QueryPane? query, string activity, Func<CancellationToken, Task> work, bool isQuery = false, bool canCancel = true,
-        bool selectMessagesOnError = true)
+        bool selectMessagesOnError = true, bool refreshTransaction = false)
     {
         if (!WorkspaceIdle || query?.Operation is not null)
         {
@@ -1648,6 +1649,10 @@ public partial class MainWindow : Window
             }
             else
             {
+                if (!_closing && (isQuery || refreshTransaction))
+                {
+                    await RefreshTransactionAsync(query);
+                }
                 if (query.Session is { IsConnected: false })
                 {
                     query.SessionLost = true;
@@ -1780,6 +1785,10 @@ public partial class MainWindow : Window
         UpdateExplorerActions();
         UpdateActiveServer();
         UpdateActiveDatabase();
+        if (query is not null)
+        {
+            UpdateTransactionPanel(query);
+        }
         UpdateResultsToggle();
         UpdateActivity();
     }

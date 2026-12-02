@@ -6,7 +6,7 @@ using SqlWorkbay.Core;
 
 namespace SqlWorkbay.MySql;
 
-public sealed class MySqlSession : IDatabaseSession
+public sealed partial class MySqlSession : ITransactionSession
 {
     private const int PreviewColumnLimit = 256;
     private const int RowsPerBatch = 64;
@@ -18,9 +18,10 @@ public sealed class MySqlSession : IDatabaseSession
     private int? _appliedSelectLimit;
     private readonly Dictionary<(string Schema, string Table), ResultEditMetadata> _resultEditMetadata = [];
 
-    private MySqlSession(MySqlConnection connection)
+    private MySqlSession(MySqlConnection connection, MySqlConnection transactionObserver)
     {
         _connection = connection;
+        _transactionObserver = transactionObserver;
         ServerVersion = connection.ServerVersion;
     }
 
@@ -41,7 +42,7 @@ public sealed class MySqlSession : IDatabaseSession
         try
         {
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-            return new MySqlSession(connection);
+            return new MySqlSession(connection, CreateConnection(options, database: null));
         }
         catch
         {
@@ -190,7 +191,17 @@ public sealed class MySqlSession : IDatabaseSession
         }
     }
 
-    public ValueTask DisposeAsync() => _connection.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await _connection.DisposeAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            await _transactionObserver.DisposeAsync().ConfigureAwait(false);
+        }
+    }
 
     public async Task<MySqlExecutionPlan> ExplainAsync(
         string sql, CancellationToken cancellationToken, int? defaultSelectLimit = null)

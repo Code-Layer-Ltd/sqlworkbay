@@ -13,7 +13,7 @@ using SqlWorkbay.Core;
 
 namespace SqlWorkbay.SqlServer;
 
-public sealed partial class SqlServerSession : IDatabaseSession
+public sealed partial class SqlServerSession
 {
     private const int ColumnLimit = 256;
     private const int TextLimit = 2048;

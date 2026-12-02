@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -11,7 +12,26 @@ namespace SqlWorkbay.App;
 public partial class MainWindow
 {
     private const string ProjectUrl = "https://github.com/Code-Layer-Ltd/sqlworkbay";
+    private const int DwmWindowCornerPreference = 33;
+    private const int DwmBorderColor = 34;
+    private const uint DwmRoundCorners = 2;
+    private const uint WindowBorderColor = 0x00312B25; // RGB #252B31 in COLORREF byte order.
     private DispatcherTimer? _windowMenuTimer;
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+
+        // Windows draws the outline and corners in the restored state.
+        IntPtr handle = new WindowInteropHelper(this).Handle;
+        uint corners = DwmRoundCorners;
+        uint borderColor = WindowBorderColor;
+        _ = DwmSetWindowAttribute(handle, DwmWindowCornerPreference, in corners, sizeof(uint));
+        _ = DwmSetWindowAttribute(handle, DwmBorderColor, in borderColor, sizeof(uint));
+    }
+
+    [DllImport("dwmapi.dll", ExactSpelling = true)]
+    private static extern int DwmSetWindowAttribute(IntPtr handle, int attribute, in uint value, int valueSize);
 
     private void OpenNewIssue(object sender, RoutedEventArgs e) => OpenHelpPage(ProjectUrl + "/issues/new");
 

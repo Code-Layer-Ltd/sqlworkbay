@@ -72,6 +72,7 @@ The app works without internet access when your database is local or reachable o
 ### Query workspace
 
 - Open independent query tabs with their own active database, session, transaction state, and results.
+- See whether a transaction is open above the SQL editor, then use **Commit** or **Rollback** to act on that tab’s session. The controls support MySQL, SQL Server, PostgreSQL, and SQLite. MySQL status requires Performance Schema access and transaction instrumentation. PostgreSQL status uses `track_activities`.
 - Open one or more SQL files with **Ctrl+O**. Save the active script with **Ctrl+S** or save a copy with **Ctrl+Shift+S**. Closing a tab with unsaved edits offers to save them.
 - Resume open query tabs after restarting the app, including untitled scripts and edits to SQL files. Drafts are stored in `%LOCALAPPDATA%\SqlWorkbay\QueryDrafts` five seconds after the last change. Closing the app saves any edits still waiting on the timer.
 - Write SQL in an editor that colors keywords, functions, strings, numbers, comments, variables, and quoted identifiers. Use **Ctrl+Space** or type a prefix to get suggestions for keywords, functions, databases, tables, views, and columns. Completion can resolve table aliases and projected names in common CTEs and subqueries. Use the arrow keys to browse, **Tab** or **Enter** to insert, and **Esc** to dismiss.

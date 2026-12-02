@@ -39,7 +39,8 @@ public sealed class SqliteCatalog
             command.CommandText = "PRAGMA main.schema_version;";
             command.ExecuteScalar();
             token.ThrowIfCancellationRequested();
-            return new DbQuerySession(connection, DatabaseName, cancelCommand: runningCommand =>
+            return new DbQuerySession(connection, DatabaseName, _ => Task.FromResult(ReadTransactionState(connection)),
+                cancelCommand: runningCommand =>
             {
                 if (runningCommand.Connection is SqliteConnection { Handle: { } handle })
                 {
@@ -53,6 +54,12 @@ public sealed class SqliteCatalog
             throw;
         }
     }, token);
+
+    private static TransactionState ReadTransactionState(SqliteConnection connection)
+    {
+        return connection.Handle is not { } handle ? TransactionState.Unknown :
+            raw.sqlite3_get_autocommit(handle) == 0 ? TransactionState.Open : TransactionState.None;
+    }
 
     public Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken token)
     {

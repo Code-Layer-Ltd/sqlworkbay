@@ -8,8 +8,9 @@
         PreviewMouseMove="TrackExplorerDrag" PreviewMouseLeftButtonUp="StopTrackingExplorerDrag" MouseLeave="StopTrackingExplorerDrag"
         Icon="Assets/SqlWorkbay.ico">
     <shell:WindowChrome.WindowChrome>
-        <shell:WindowChrome CaptionHeight="31" ResizeBorderThickness="5" GlassFrameThickness="0"
-                            CornerRadius="0" UseAeroCaptionButtons="False" />
+        <!-- A thin glass frame lets Windows draw the outer border and round the corners. -->
+        <shell:WindowChrome CaptionHeight="31" ResizeBorderThickness="5" GlassFrameThickness="0,1,0,0"
+                            UseAeroCaptionButtons="False" />
     </shell:WindowChrome.WindowChrome>
     <Window.Resources>
         <Geometry x:Key="MinimizeWindowIcon">M1,6.5 H11</Geometry>
@@ -49,6 +50,8 @@
         <Geometry x:Key="PinnedTabIcon">M5,2 H10 M6,2 V6 L3,9 H12 L9,6 V2 M7.5,9 V14</Geometry>
         <Geometry x:Key="ToolbarOverflowIcon">M3,6 L7.5,10.5 L12,6</Geometry>
         <Geometry x:Key="ComparePlansIcon">M1,3 H6 V13 H1 Z M9,3 H14 V13 H9 Z M2.5,6 H4.5 M2.5,9 H4.5 M10.5,6 H12.5 M10.5,9 H12.5</Geometry>
+        <Geometry x:Key="CommitTransactionIcon">M2,8 L6,12 13,4</Geometry>
+        <Geometry x:Key="RollbackTransactionIcon">M6,3 L2,7 6,11 M2,7 H10 A3,3 0 0 1 10,13 H7</Geometry>
         <Geometry x:Key="EditorFindIcon">M10,6 A4,4 0 1 1 2,6 A4,4 0 1 1 10,6 Z M9,9 L13,13</Geometry>
         <Geometry x:Key="EditorReplaceIcon">M1,5 H13 M10,2 L13,5 10,8 M14,10 H2 M5,7 L2,10 5,13</Geometry>
         <Geometry x:Key="EditorFindNextIcon">M7.5,2 V13 M3,8.5 L7.5,13 12,8.5</Geometry>
@@ -253,6 +256,8 @@
         <CommandBinding Command="{x:Static local:MainWindow.UnpinQueryTabCommand}" CanExecute="CanUnpinQueryTab" Executed="UnpinQueryTab" />
         <CommandBinding Command="{x:Static local:MainWindow.ToggleResultsCommand}" CanExecute="CanToggleResults" Executed="ToggleResults" />
         <CommandBinding Command="{x:Static local:MainWindow.ExecuteQueryCommand}" CanExecute="CanExecuteQuery" Executed="ExecuteQuery" />
+        <CommandBinding Command="{x:Static local:MainWindow.CommitTransactionCommand}" CanExecute="CanEndTransaction" Executed="EndTransaction" />
+        <CommandBinding Command="{x:Static local:MainWindow.RollbackTransactionCommand}" CanExecute="CanEndTransaction" Executed="EndTransaction" />
         <CommandBinding Command="{x:Static local:MainWindow.RunCurrentStatementCommand}" CanExecute="CanRunCurrentStatement" Executed="RunCurrentStatement" />
         <CommandBinding Command="{x:Static local:MainWindow.ExplainQueryCommand}" CanExecute="CanExplainQuery" Executed="ExplainQuery" />
         <CommandBinding Command="{x:Static local:MainWindow.ExecuteActualPlanCommand}" CanExecute="CanExplainQuery" Executed="ExecuteActualPlan" />
@@ -310,6 +315,8 @@
                     <MenuItem Header="_Execute" Icon="{StaticResource ExecuteIcon}" Command="{x:Static local:MainWindow.ExecuteQueryCommand}" InputGestureText="F5" />
                     <MenuItem Header="Run Current _Statement" Icon="{StaticResource ExecuteIcon}" Command="{x:Static local:MainWindow.RunCurrentStatementCommand}" InputGestureText="Ctrl+Enter" />
                     <MenuItem Header="_Cancel" Icon="{StaticResource StopIcon}" Command="{x:Static local:MainWindow.CancelOperationCommand}" InputGestureText="Shift+F5" />
+                    <MenuItem Header="Commit _Transaction…" Icon="{StaticResource CommitTransactionIcon}" Command="{x:Static local:MainWindow.CommitTransactionCommand}" />
+                    <MenuItem Header="Roll _Back Transaction…" Icon="{StaticResource RollbackTransactionIcon}" Command="{x:Static local:MainWindow.RollbackTransactionCommand}" />
                     <MenuItem Header="E_xplain (Estimated Plan)" Icon="{StaticResource ExplainIcon}" Command="{x:Static local:MainWindow.ExplainQueryCommand}" InputGestureText="Ctrl+L" />
                     <MenuItem Header="Execute with _Actual Plan" Icon="{StaticResource ExecuteIcon}" Command="{x:Static local:MainWindow.ExecuteActualPlanCommand}" InputGestureText="Ctrl+Shift+L" />
                     <MenuItem Header="Co_mpare Plans…" Icon="{StaticResource ComparePlansIcon}" Command="{x:Static local:MainWindow.ComparePlansCommand}"

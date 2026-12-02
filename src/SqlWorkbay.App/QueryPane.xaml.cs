@@ -49,7 +49,16 @@ public partial class QueryPane : UserControl
         SetOutputVisible(false);
     }
 
-    internal IDatabaseSession? Session { get; set; }
+    internal IDatabaseSession? Session
+    {
+        get;
+        set
+        {
+            field = value;
+            Transaction = TransactionState.None;
+        }
+    }
+    internal TransactionState Transaction { get; set; }
     internal string? Database
     {
         get => _database;
