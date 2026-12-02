@@ -37,8 +37,7 @@ internal sealed class DriverDatabaseConnection(Func<DbConnection> create) : Data
     internal override Task<IReadOnlyList<CatalogColumn>> ListColumnsAsync(string database, string? schema, string table,
         CancellationToken token) => _catalog.ListColumnsAsync(database, schema, table, token);
 
-    // Keep the existing confirmation for common UPDATE syntax. Unfamiliar UPDATE syntax also prompts.
-    internal override Task<bool> RequiresUpdateConfirmationAsync(string sql, string version, int firstLine) =>
+    internal override Task<bool> RequiresConfirmationAsync(string sql, string version, int firstLine) =>
         Task.Run(() => SqlServerLanguage.RequiresConfirmation(sql, firstLine));
 
     internal override string QuoteIdentifier(string identifier) => _quoting.Quote(identifier);

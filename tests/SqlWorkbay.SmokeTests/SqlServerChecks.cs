@@ -21,6 +21,27 @@ internal static partial class Program
             SqlServerLanguage.RequiresConfirmation("EXEC sys.sp_executesql @statement;") &&
             !SqlServerLanguage.RequiresConfirmation("UPDATE dbo.t SET v = N'UPDATE' WHERE k = 1;\nGO\nSELECT 1;"),
             "SAFE UPDATES must inspect outer predicates and opaque dynamic SQL.");
+        foreach (string sql in new[]
+        {
+            "SELECT 1;\nGO\nDELETE FROM dbo.t;",
+            "WITH c AS (SELECT * FROM dbo.t WHERE k = 1) DELETE FROM c;",
+            "IF 1 = 1 BEGIN TRUNCATE TABLE dbo.t; END;",
+            "DROP DATABASE IF EXISTS example;",
+            "DROP INDEX ix ON dbo.t;",
+            "DROP ROLE [example];",
+        })
+        {
+            Check(SqlServerLanguage.RequiresConfirmation(sql), $"A destructive T-SQL statement escaped confirmation: {sql}");
+        }
+        foreach (string sql in new[]
+        {
+            "DELETE t FROM dbo.t AS t WHERE t.k = 1;",
+            "WITH c AS (SELECT * FROM dbo.t) DELETE FROM c WHERE k = 1;",
+            "/* DELETE FROM dbo.t; */ SELECT N'TRUNCATE TABLE dbo.t', [DROP] FROM dbo.t;",
+        })
+        {
+            Check(!SqlServerLanguage.RequiresConfirmation(sql), $"An unrelated or filtered T-SQL statement triggered confirmation: {sql}");
+        }
         Check(!SqlServerLanguage.IsExplainable("SET SHOWPLAN_XML OFF;\nGO\nDELETE FROM dbo.t;"), "Explain must accept only a parsed data statement.");
         var item = new DatabaseObject("s]", "t'", DatabaseObjectKind.Table, "db");
         Check(SqlServerLanguage.Preview(item) == "SELECT TOP (100) * FROM [db].[s]]].[t'];", "Preview must quote each SQL Server qualifier.");

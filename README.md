@@ -122,7 +122,7 @@ The app works without internet access when your database is local or reachable o
 - Open **Tools → Settings** as a workspace tab. Changes are applied immediately and saved automatically in `settings.json` under `%LOCALAPPDATA%\SqlWorkbay`.
 - **Default** is a light blue palette. In **Settings → Appearance**, you can also choose **Light gray**, **Sand**, **Sage**, **Lavender**, **Dark Blue**, **Charcoal**, **Dark Teal**, or **Dark Plum**.
 - Set the default SELECT preview limit, which starts at 5,000 rows. MySQL applies its session limit unless the statement specifies `LIMIT`. SQL Server retains the first rows of eligible standalone SELECT batches for the grid and CSV. Explicit `TOP` and `OFFSET … FETCH` take precedence, and capped queries may still send every row to the app.
-- Enable **SAFE UPDATES** to ask for confirmation before submitting an `UPDATE` without a `WHERE` clause.
+- Enable **SAFE UPDATES** to ask for confirmation before running an `UPDATE` or `DELETE` without a `WHERE` clause, or any `TRUNCATE` or `DROP` statement.
 - Search submitted SQL in the **Query History** tab. Double-click a row or choose **Open in Query** to reopen the statement as a new draft. History is kept in `query-history.json` under `%LOCALAPPDATA%\SqlWorkbay` and can be cleared or turned off.
 
 [Build and test](CONTRIBUTING.md) · [SQL Server setup](docs/sql-server.md) · [Project plan](PLAN.md) · [MySQL Workbench comparison](docs/mysql-workbench-alternative.html) · [MIT License](LICENSE)

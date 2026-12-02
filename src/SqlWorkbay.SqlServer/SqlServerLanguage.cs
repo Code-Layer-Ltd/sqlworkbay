@@ -133,14 +133,14 @@ public static partial class SqlServerLanguage
                 var parser = new TSql170Parser(quotedIdentifiers);
                 var fragment = parser.Parse(new StringReader(batch.Text), out var errors);
                 if (errors.Count > 0 && parser.GetTokenStream(new StringReader(batch.Text), out _)
-                    .Any(token => token.Text is { } word && (word.Equals("UPDATE", StringComparison.OrdinalIgnoreCase) ||
-                        word.Equals("EXEC", StringComparison.OrdinalIgnoreCase) || word.Equals("EXECUTE", StringComparison.OrdinalIgnoreCase))))
+                    .Any(token => token.TokenType is TSqlTokenType.Update or TSqlTokenType.Delete or TSqlTokenType.Truncate or
+                        TSqlTokenType.Drop or TSqlTokenType.Exec or TSqlTokenType.Execute))
                 {
                     return true;
                 }
 
                 fragment.Accept(visitor);
-                if (visitor.UnsafeUpdate)
+                if (visitor.RequiresConfirmation)
                 {
                     return true;
                 }
@@ -279,14 +279,24 @@ public static partial class SqlServerLanguage
 
     private sealed class StatementVisitor : TSqlFragmentVisitor
     {
-        internal bool UnsafeUpdate { get; private set; }
+        internal bool RequiresConfirmation { get; private set; }
 
-        public override void Visit(UpdateSpecification node) => UnsafeUpdate |= node.WhereClause is null;
+        public override void Visit(TSqlStatement node)
+        {
+            if (node.FirstTokenIndex >= 0 && node.ScriptTokenStream is { } tokens)
+            {
+                RequiresConfirmation |= tokens[node.FirstTokenIndex].TokenType is TSqlTokenType.Drop or TSqlTokenType.Truncate;
+            }
+        }
 
-        public override void Visit(ExecutableStringList node) => UnsafeUpdate = true;
+        public override void Visit(UpdateSpecification node) => RequiresConfirmation |= node.WhereClause is null;
+
+        public override void Visit(DeleteSpecification node) => RequiresConfirmation |= node.WhereClause is null;
+
+        public override void Visit(ExecutableStringList node) => RequiresConfirmation = true;
 
         public override void Visit(ExecutableProcedureReference node) =>
-            UnsafeUpdate |= node.ProcedureReference?.ProcedureReference?.Name?.BaseIdentifier.Value
+            RequiresConfirmation |= node.ProcedureReference?.ProcedureReference?.Name?.BaseIdentifier.Value
                 .Equals("sp_executesql", StringComparison.OrdinalIgnoreCase) == true ||
                 node.ProcedureReference?.ProcedureVariable is not null;
     }

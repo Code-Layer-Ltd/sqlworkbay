@@ -32,7 +32,7 @@ public partial class MainWindow : Window
     private readonly ConnectionPreferencesFile _preferencesFile;
     private readonly LocalJsonFile<WorkbaySettings> _settingsFile;
     private readonly QueryHistory _history;
-    private readonly Func<bool> _confirmUnsafeUpdate;
+    private readonly Func<bool> _confirmUnsafeSql;
     private readonly Func<bool> _confirmDiscardResultEdits;
     private readonly DispatcherTimer _executionClock = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
     private readonly ObservableCollection<TabItem> _workspaceTabs = [];
@@ -69,7 +69,7 @@ public partial class MainWindow : Window
         }
     }
 
-    internal MainWindow(string connectionPath, Func<bool>? confirmUnsafeUpdate = null, bool openConnectionOnLoad = false,
+    internal MainWindow(string connectionPath, Func<bool>? confirmUnsafeSql = null, bool openConnectionOnLoad = false,
         Func<bool>? confirmDiscardResultEdits = null, Func<string, MessageBoxResult>? confirmCloseQueryDocument = null,
         string? draftDirectory = null)
     {
@@ -79,7 +79,7 @@ public partial class MainWindow : Window
             ConnectionPreferencesFile.JsonOptions);
         _settingsFile = new LocalJsonFile<WorkbaySettings>(Path.Combine(settingsDirectory, UserDataDirectory.SettingsFile));
         _history = new QueryHistory(Path.Combine(settingsDirectory, UserDataDirectory.HistoryFile));
-        _confirmUnsafeUpdate = confirmUnsafeUpdate ?? ConfirmUnsafeUpdate;
+        _confirmUnsafeSql = confirmUnsafeSql ?? ConfirmUnsafeSql;
         _confirmDiscardResultEdits = confirmDiscardResultEdits ?? ConfirmDiscardResultEdits;
         _confirmCloseQueryDocument = confirmCloseQueryDocument ?? ConfirmCloseQueryDocument;
         _draftStore = new QueryDraftStore(draftDirectory ?? Path.Combine(settingsDirectory, "query-drafts"));
@@ -1377,15 +1377,15 @@ public partial class MainWindow : Window
         var settings = _settings;
         int firstLine = currentStatement is { } location
             ? QueryPane.GetSourceLine(location.Document.AsSpan(0, location.Range.Start)) : query.SelectedSqlFirstLine;
-        bool unsafeUpdate;
+        bool requiresConfirmation;
         try
         {
             if (withActualPlan && options.Engine == DatabaseEngine.MySql)
             {
                 _ = MySqlStatements.Analyze(sql, query.Session?.ServerVersion ?? options.Version);
             }
-            unsafeUpdate = settings.ConfirmUnsafeUpdates &&
-                await options.Connection.RequiresUpdateConfirmationAsync(sql, options.Version, firstLine);
+            requiresConfirmation = settings.ConfirmUnsafeUpdates &&
+                await options.Connection.RequiresConfirmationAsync(sql, options.Version, firstLine);
         }
         catch (InvalidOperationException exception)
         {
@@ -1396,9 +1396,9 @@ public partial class MainWindow : Window
         {
             return;
         }
-        if (unsafeUpdate && !_confirmUnsafeUpdate())
+        if (requiresConfirmation && !_confirmUnsafeSql())
         {
-            SetActivity(query, "Update cancelled");
+            SetActivity(query, "Execution cancelled");
             return;
         }
         if (!ConfirmDiscardEdits([query]))
@@ -1553,8 +1553,8 @@ public partial class MainWindow : Window
         }, isQuery: true);
     }
 
-    private bool ConfirmUnsafeUpdate() =>
-        MessageBox.Show(this, "This SQL may update rows without a WHERE clause. It can change every row in the target table. Run it?",
+    private bool ConfirmUnsafeSql() =>
+        MessageBox.Show(this, "This SQL may change or delete every row in a table, or drop database objects. Run it?",
             "SAFE UPDATES", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
 
     private static async Task OpenSessionAsync(

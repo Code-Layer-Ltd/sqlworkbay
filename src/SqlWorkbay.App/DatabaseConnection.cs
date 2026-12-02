@@ -32,7 +32,7 @@ internal abstract class DatabaseConnection
         return columns.Select(column => new CatalogMember(column.Name, CatalogMemberKind.Column, column.Definition)).ToArray();
     }
 
-    internal virtual Task<bool> RequiresUpdateConfirmationAsync(string sql, string version, int firstLine) =>
+    internal virtual Task<bool> RequiresConfirmationAsync(string sql, string version, int firstLine) =>
         Task.FromResult(false);
 
     internal virtual Task<QuerySummary> ExecuteAsync(IDatabaseSession session, string sql, Func<QueryUpdate, ValueTask> publish,

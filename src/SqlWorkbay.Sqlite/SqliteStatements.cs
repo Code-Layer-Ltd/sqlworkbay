@@ -10,6 +10,64 @@ public static class SqliteStatements
 
     public static string QualifiedName(DatabaseObject item) => $"{QuoteIdentifier(item.Schema)}.{QuoteIdentifier(item.Name)}";
 
+    public static bool RequiresConfirmation(string sql) => SplitStatements(sql, CancellationToken.None).Any(statement =>
+        SqlStatementGuard.RequiresConfirmation(statement, Tokenize(statement), singleStatement: true));
+
+    private static IEnumerable<SqlToken> Tokenize(string sql)
+    {
+        for (int end = 0; end < sql.Length;)
+        {
+            int start = end++;
+            char character = sql[start];
+            char next = end < sql.Length ? sql[end] : '\0';
+            var kind = SqlTokenKind.Symbol;
+            if (char.IsWhiteSpace(character) || character == '\uFEFF')
+            {
+                continue;
+            }
+            if (character == '-' && next == '-')
+            {
+                int lineEnd = sql.IndexOf('\n', end + 1);
+                end = lineEnd < 0 ? sql.Length : lineEnd + 1;
+                kind = SqlTokenKind.Comment;
+            }
+            else if (character == '/' && next == '*')
+            {
+                int close = sql.IndexOf("*/", end + 1, StringComparison.Ordinal);
+                end = close < 0 ? sql.Length : close + 2;
+                kind = SqlTokenKind.Comment;
+            }
+            else if (character is '\'' or '"' or '[' or '`')
+            {
+                char delimiter = character == '[' ? ']' : character;
+                while (end < sql.Length)
+                {
+                    if (sql[end++] == delimiter)
+                    {
+                        if (delimiter == ']' || end == sql.Length || sql[end] != delimiter)
+                        {
+                            break;
+                        }
+                        end++;
+                    }
+                }
+                kind = character == '\'' ? SqlTokenKind.String : SqlTokenKind.QuotedIdentifier;
+            }
+            else if (IsIdentifierCharacter(character) || character is '@' or ':')
+            {
+                while (end < sql.Length && IsIdentifierCharacter(sql[end]))
+                {
+                    end++;
+                }
+                kind = (character is '@' or ':' or '$') ? SqlTokenKind.Variable : SqlTokenKind.Identifier;
+            }
+            yield return new SqlToken(start, end - start, kind);
+        }
+    }
+
+    private static bool IsIdentifierCharacter(char character) =>
+        char.IsAsciiLetterOrDigit(character) || character is '_' or '$' || character >= '\u0080';
+
     public static SqlTextSpan? FindCurrentStatement(string sql, int caret, CancellationToken token)
     {
         SqlTextSpan? match = null;

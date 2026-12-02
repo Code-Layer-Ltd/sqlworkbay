@@ -44,7 +44,7 @@ internal sealed class MySqlDatabaseConnection(ConnectionRequest request) : Datab
     internal override Task<IReadOnlyList<CatalogColumn>> ListCompletionColumnsAsync(string database, string? schema, string table,
         CancellationToken token) => Catalog.ListCompletionColumnsAsync(database, table, token);
 
-    internal override Task<bool> RequiresUpdateConfirmationAsync(string sql, string version, int firstLine) =>
+    internal override Task<bool> RequiresConfirmationAsync(string sql, string version, int firstLine) =>
         Task.FromResult(MySqlUpdateGuard.RequiresConfirmation(sql, version));
 }
 
@@ -81,7 +81,7 @@ internal sealed class SqlServerDatabaseConnection(ConnectionRequest request) : D
     internal override Task<IReadOnlyList<CatalogMember>> ListTableMembersAsync(DatabaseObject table, CatalogPart part,
         CancellationToken token) => Catalog.ListTableMembersAsync(table, part, token);
 
-    internal override Task<bool> RequiresUpdateConfirmationAsync(string sql, string version, int firstLine) =>
+    internal override Task<bool> RequiresConfirmationAsync(string sql, string version, int firstLine) =>
         Task.Run(() => SqlServerLanguage.RequiresConfirmation(sql, firstLine));
 
     internal override Task<QuerySummary> ExecuteAsync(IDatabaseSession session, string sql, Func<QueryUpdate, ValueTask> publish,

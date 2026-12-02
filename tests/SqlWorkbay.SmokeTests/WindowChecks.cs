@@ -229,12 +229,12 @@ internal static partial class WindowChecks
     private static async Task CheckConnectedWindowAsync(MySqlConnectionOptions options, string settingsPath)
     {
         int confirmations = 0;
-        bool approveUpdate = false;
+        bool approveSql = true;
         string reconnectedDatabase;
         var window = CreateWindow(settingsPath, () =>
         {
             confirmations++;
-            return approveUpdate;
+            return approveSql;
         });
         try
         {
@@ -286,22 +286,24 @@ internal static partial class WindowChecks
                 await ExecuteAsync(window, first,
                     "CREATE TEMPORARY TABLE sqlworkbay_safe_updates (id INT, value INT); INSERT INTO sqlworkbay_safe_updates VALUES (1, 0), (2, 0);");
                 await ExecuteAsync(window, first, "SELECT value FROM sqlworkbay_safe_updates ORDER BY id;");
+                int previousConfirmations = confirmations;
+                approveSql = false;
                 first.Editor.Text = "SELECT 100; UPDATE sqlworkbay_safe_updates SET value = 7;";
                 first.Editor.Select(0, 0);
                 MainWindow.ExecuteQueryCommand.Execute(null, window);
-                Program.Check(confirmations == 1 && first.Activity == "Update cancelled" &&
+                Program.Check(confirmations == previousConfirmations + 1 && first.Activity == "Execution cancelled" &&
                     ((ResultGridRow)first.ResultsGrid.Items[0])[0] == "0", "Declining an unfiltered UPDATE must stop the batch and keep the previous result.");
                 await ExecuteAsync(window, first, "SELECT SUM(value) FROM sqlworkbay_safe_updates;");
                 Program.Check(((ResultGridRow)first.ResultsGrid.Items[0])[0] == "0", "A declined UPDATE must leave the table untouched.");
                 await ExecuteAsync(window, first, "UPDATE sqlworkbay_safe_updates SET value = 1 WHERE id = 1;");
-                Program.Check(confirmations == 1, "An UPDATE with an outer WHERE should run directly.");
+                Program.Check(confirmations == previousConfirmations + 1, "An UPDATE with an outer WHERE should run directly.");
 
-                approveUpdate = true;
+                approveSql = true;
                 await ExecuteAsync(window, first, "UPDATE sqlworkbay_safe_updates SET value = 2;");
-                Program.Check(confirmations == 2, "An approved unfiltered UPDATE should run after confirmation.");
+                Program.Check(confirmations == previousConfirmations + 2, "An approved unfiltered UPDATE should run after confirmation.");
                 SetQuerySettings(window, 5, safeUpdates: false);
                 await ExecuteAsync(window, first, "UPDATE sqlworkbay_safe_updates SET value = 3;");
-                Program.Check(confirmations == 2, "Disabling SAFE UPDATES should skip the editor’s confirmation.");
+                Program.Check(confirmations == previousConfirmations + 2, "Disabling SAFE UPDATES should skip the editor’s confirmation.");
                 await ExecuteAsync(window, first, "SELECT SUM(value) FROM sqlworkbay_safe_updates;");
                 Program.Check(((ResultGridRow)first.ResultsGrid.Items[0])[0] == "6", "The disabled guard should let the unfiltered UPDATE execute.");
             }
@@ -1212,6 +1214,7 @@ internal static partial class WindowChecks
     {
         query.Editor.Text = sql;
         query.Editor.Select(0, 0);
+        query.Activity = "Waiting to submit query";
         MainWindow.ExecuteQueryCommand.Execute(null, window);
         await WaitUntilAsync(() => query.Activity == "Completed" && query.Operation is null,
             $"The query did not finish successfully. {query.Messages.Text}");

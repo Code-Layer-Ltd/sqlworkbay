@@ -20,7 +20,7 @@ public static class MySqlUpdateGuard
         {
             var scan = new StatementScan();
             bool complete = Scan(sql, 0, sql.Length, versionNumber, mode, ref scan);
-            if (scan.HasCompletedUnsafeUpdate || (complete && scan.IsUnsafeUpdate))
+            if (scan.HasCompletedUnsafeStatement || (complete && scan.IsUnsafeStatement))
             {
                 return true;
             }
@@ -29,7 +29,7 @@ public static class MySqlUpdateGuard
             {
                 scan = new StatementScan();
                 complete = Scan(sql, 0, sql.Length, 0, mode, ref scan);
-                if (scan.HasCompletedUnsafeUpdate || (complete && scan.IsUnsafeUpdate))
+                if (scan.HasCompletedUnsafeStatement || (complete && scan.IsUnsafeStatement))
                 {
                     return true;
                 }
@@ -194,7 +194,7 @@ public static class MySqlUpdateGuard
         character == '@' || MySqlLexicalRules.IsIdentifierCharacter(character);
 
     private enum QuoteMode { Default, AnsiQuotes, NoBackslashEscapes }
-    private enum StatementKind { Start, With, Explain, ExplainAnalyze, Update, Other }
+    private enum StatementKind { Start, With, Explain, ExplainAnalyze, RowChange, TruncateOrDrop, Other }
 
     private struct StatementScan
     {
@@ -209,8 +209,9 @@ public static class MySqlUpdateGuard
         internal bool QualifiedName;
         internal bool SelectIsAmbiguous;
         internal bool ExplainIsAmbiguous;
-        internal bool HasCompletedUnsafeUpdate { get; private set; }
-        internal readonly bool IsUnsafeUpdate => _kind == StatementKind.Update && !_hasWhere;
+        internal bool HasCompletedUnsafeStatement { get; private set; }
+        internal readonly bool IsUnsafeStatement =>
+            _kind == StatementKind.TruncateOrDrop || (_kind == StatementKind.RowChange && !_hasWhere);
         internal readonly bool IsSingleSelect => _sawSelect && !SelectIsAmbiguous && Depth == 0;
         internal readonly bool IsExplainable => _explainableKeyword && !ExplainIsAmbiguous && Depth == 0;
         internal readonly bool IsAnalyzableSelect => IsExplainable && _analyzableSelect && !_hasInto;
@@ -228,7 +229,7 @@ public static class MySqlUpdateGuard
         {
             ExplainIsAmbiguous |= !_explainableKeyword || _hasDelimiter;
             _hasDelimiter = true;
-            HasCompletedUnsafeUpdate |= IsUnsafeUpdate;
+            HasCompletedUnsafeStatement |= IsUnsafeStatement;
             _kind = StatementKind.Start;
             _hasWhere = false;
         }
@@ -252,7 +253,8 @@ public static class MySqlUpdateGuard
                         EqualsWord(word, "REPLACE") || EqualsWord(word, "TABLE");
                     SelectIsAmbiguous |= _sawSelect || !EqualsWord(word, "SELECT");
                     _sawSelect |= EqualsWord(word, "SELECT");
-                    _kind = EqualsWord(word, "UPDATE") ? StatementKind.Update :
+                    _kind = IsRowChange(word) ? StatementKind.RowChange :
+                        EqualsWord(word, "TRUNCATE") || EqualsWord(word, "DROP") ? StatementKind.TruncateOrDrop :
                         EqualsWord(word, "WITH") ? StatementKind.With :
                         EqualsWord(word, "EXPLAIN") ? StatementKind.Explain : StatementKind.Other;
                     break;
@@ -260,22 +262,24 @@ public static class MySqlUpdateGuard
                     _kind = EqualsWord(word, "ANALYZE") ? StatementKind.ExplainAnalyze : StatementKind.Other;
                     break;
                 case StatementKind.With or StatementKind.ExplainAnalyze:
-                    if (EqualsWord(word, "UPDATE"))
+                    if (IsRowChange(word))
                     {
-                        _kind = StatementKind.Update;
+                        _kind = StatementKind.RowChange;
                     }
-                    else if (EqualsWord(word, "SELECT") || EqualsWord(word, "DELETE") || EqualsWord(word, "INSERT") ||
+                    else if (EqualsWord(word, "SELECT") || EqualsWord(word, "INSERT") ||
                         EqualsWord(word, "REPLACE") || EqualsWord(word, "TABLE") || EqualsWord(word, "VALUES"))
                     {
                         _analyzableSelect = _kind == StatementKind.With && EqualsWord(word, "SELECT");
                         _kind = StatementKind.Other;
                     }
                     break;
-                case StatementKind.Update:
+                case StatementKind.RowChange:
                     _hasWhere |= EqualsWord(word, "WHERE");
                     break;
             }
         }
+
+        private static bool IsRowChange(ReadOnlySpan<char> word) => EqualsWord(word, "UPDATE") || EqualsWord(word, "DELETE");
 
         private static bool EqualsWord(ReadOnlySpan<char> word, string expected) =>
             word.Equals(expected, StringComparison.OrdinalIgnoreCase);

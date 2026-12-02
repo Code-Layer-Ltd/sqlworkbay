@@ -12,6 +12,38 @@ namespace SqlWorkbay.SmokeTests;
 
 internal static partial class Program
 {
+    private static void CheckPostgreSqlConfirmation()
+    {
+        string[] guarded =
+        [
+            "DELETE FROM ONLY t USING u;",
+            "WITH c AS (SELECT * FROM t WHERE k = 1) DELETE FROM t;",
+            "WITH deleted AS (DELETE FROM t RETURNING k) SELECT * FROM deleted;",
+            "TRUNCATE t RESTART IDENTITY;",
+            "SELECT $$DROP TABLE ignored$$; DROP TABLE t CASCADE;",
+            "EXPLAIN ANALYZE UPDATE t SET k = 1;",
+            "EXPLAIN (VERBOSE, ANALYZE) DELETE FROM t;",
+        ];
+        string[] allowed =
+        [
+            "DELETE FROM ONLY t USING u WHERE u.k = t.k RETURNING t.k;",
+            "WITH c AS MATERIALIZED (SELECT 1) DELETE FROM t WHERE k = 1;",
+            "WITH deleted AS (DELETE FROM t WHERE k = 1 RETURNING k) SELECT * FROM deleted;",
+            "WITH delete AS (SELECT 1) SELECT * FROM delete;",
+            "/* DELETE FROM t; */ SELECT $$DROP TABLE ignored$$;",
+            "EXPLAIN (ANALYZE FALSE) DELETE FROM t;",
+        ];
+        foreach (string sql in guarded)
+        {
+            Check(PostgreSqlEditorLanguage.RequiresConfirmation(sql), $"A destructive PostgreSQL statement escaped confirmation: {sql}");
+        }
+        foreach (string sql in allowed)
+        {
+            Check(!PostgreSqlEditorLanguage.RequiresConfirmation(sql), $"An unrelated or filtered PostgreSQL statement triggered confirmation: {sql}");
+        }
+        Console.WriteLine("PASS PostgreSQL SAFE UPDATES SQL analysis");
+    }
+
     private static async Task CheckPostgreSqlAsync()
     {
         string connectionString = Environment.GetEnvironmentVariable("SQLWORKBAY_POSTGRESQL_TEST_CONNECTION_STRING")
@@ -57,7 +89,13 @@ internal static partial class WindowChecks
         string invalidPath = Path.Combine(workspace, "invalid.db");
         await File.WriteAllTextAsync(invalidPath, "This file does not contain a SQLite database.");
         string settingsPath = Path.Combine(workspace, "connection.json");
-        var window = CreateWindow(settingsPath);
+        int confirmations = 0;
+        bool approveSql = false;
+        var window = CreateWindow(settingsPath, () =>
+        {
+            confirmations++;
+            return approveSql;
+        });
         try
         {
             window.Show();
@@ -118,12 +156,43 @@ internal static partial class WindowChecks
             var statementResult = (ResultView)GetResultTabs(preview).Single().Tag;
             Program.Check(statementResult.FirstPage[0][0] == "42",
                 "Run Current Statement should execute only the statement at the caret.");
+
+            await ExecuteAsync(window, preview, "CREATE TEMP TABLE guarded (id int); INSERT INTO guarded VALUES (1), (2);");
+            await ExecuteAsync(window, preview, "DELETE FROM `guarded` WHERE id = 1 RETURNING id;");
+            Program.Check(confirmations == 0, "A filtered SQLite DELETE should run directly.");
+
+            preview.Editor.Text = "SELECT 1; DELETE FROM `guarded`;";
+            preview.Editor.CaretIndex = preview.Editor.Text.IndexOf("DELETE", StringComparison.Ordinal);
+            MainWindow.RunCurrentStatementCommand.Execute(null, window);
+            await WaitUntilAsync(() => confirmations == 1 && preview.Activity == "Execution cancelled",
+                "Run Current Statement must ask before deleting all rows.");
+
+            preview.Editor.Text = "SELECT id FROM `guarded`; DROP TABLE `guarded`;";
+            preview.Editor.Select(0, "SELECT id FROM `guarded`;".Length);
+            MainWindow.ExecuteQueryCommand.Execute(null, window);
+            await WaitUntilAsync(() => preview.Operation is null && preview.Activity == "Completed",
+                "Executing a selection must check only the submitted SQL.");
+            Program.Check(confirmations == 1 && ((ResultGridRow)preview.ResultsGrid.Items[0])[0] == "2",
+                "Declining a DELETE must leave the row available to the selected SELECT.");
+
+            preview.Editor.Select(0, 0);
+            MainWindow.ExecuteQueryCommand.Execute(null, window);
+            await WaitUntilAsync(() => confirmations == 2 && preview.Activity == "Execution cancelled",
+                "A batch with a DROP after a backtick-quoted identifier must prompt before execution.");
+            await ExecuteAsync(window, preview, "SELECT COUNT(*) FROM guarded;");
+            Program.Check(((ResultGridRow)preview.ResultsGrid.Items[0])[0] == "1", "Declining DROP must preserve the table.");
+
+            approveSql = true;
+            await ExecuteAsync(window, preview, "DROP TABLE guarded;");
+            await ExecuteAsync(window, preview, "SELECT COUNT(*) FROM sqlite_temp_master WHERE name = 'guarded';");
+            Program.Check(confirmations == 3 && ((ResultGridRow)preview.ResultsGrid.Items[0])[0] == "0",
+                "Approving a DROP must let the statement execute.");
         }
         finally
         {
             await CloseAsync(window);
         }
-        Console.WriteLine("PASS SQLite file picker, Object Explorer, preview, column completion, and current statement execution");
+        Console.WriteLine("PASS SQLite file picker, Object Explorer, preview, completion, current statement execution, and SAFE UPDATES");
     }
 
     internal static async Task CheckPostgreSqlWindowAsync(NpgsqlConnectionStringBuilder fixture, string schema, string? otherDatabase)

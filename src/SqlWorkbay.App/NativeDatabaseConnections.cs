@@ -2,7 +2,6 @@ using SqlWorkbay.Core;
 using SqlWorkbay.MySql;
 using SqlWorkbay.PostgreSql;
 using SqlWorkbay.Sqlite;
-using SqlWorkbay.SqlServer;
 
 namespace SqlWorkbay.App;
 
@@ -43,10 +42,8 @@ internal sealed class PostgreSqlDatabaseConnection : DatabaseConnection
         CancellationToken token) => part == CatalogPart.Indexes ? _catalog.ListIndexesAsync(table, token) :
         base.ListTableMembersAsync(table, part, token);
 
-    internal override Task<bool> RequiresUpdateConfirmationAsync(string sql, string version, int firstLine) =>
-        Task.Run(() => PostgreSqlEditorLanguage.Tokenize(sql).Any(token =>
-            token.Kind == SqlTokenKind.Keyword && sql.AsSpan(token.Start, token.Length).Equals("UPDATE", StringComparison.OrdinalIgnoreCase)) &&
-            SqlServerLanguage.RequiresConfirmation(sql, firstLine));
+    internal override Task<bool> RequiresConfirmationAsync(string sql, string version, int firstLine) =>
+        Task.Run(() => PostgreSqlEditorLanguage.RequiresConfirmation(sql));
 }
 
 internal sealed class SqliteDatabaseConnection(ConnectionRequest request) : DatabaseConnection
@@ -69,6 +66,6 @@ internal sealed class SqliteDatabaseConnection(ConnectionRequest request) : Data
         CancellationToken token) => part == CatalogPart.Indexes ? _catalog.ListIndexesAsync(table, token) :
         base.ListTableMembersAsync(table, part, token);
 
-    internal override Task<bool> RequiresUpdateConfirmationAsync(string sql, string version, int firstLine) =>
-        Task.Run(() => SqlServerLanguage.RequiresConfirmation(sql, firstLine));
+    internal override Task<bool> RequiresConfirmationAsync(string sql, string version, int firstLine) =>
+        Task.Run(() => SqliteStatements.RequiresConfirmation(sql));
 }

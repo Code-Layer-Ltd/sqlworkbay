@@ -60,7 +60,7 @@
                                    TextWrapping="Wrap" Margin="0,5,0,18" />
                         <CheckBox x:Name="SafeUpdatesInput" Content="SAFE _UPDATES" FontWeight="SemiBold"
                                   Checked="ChangeSetting" Unchecked="ChangeSetting" />
-                        <TextBlock Text="Ask before running an UPDATE without a WHERE clause." Foreground="{DynamicResource SecondaryInk}"
+                        <TextBlock Text="Ask before running an UPDATE or DELETE without a WHERE clause, or any TRUNCATE or DROP statement." Foreground="{DynamicResource SecondaryInk}"
                                    TextWrapping="Wrap" Margin="0,5,0,0" />
                         <TextBlock x:Name="ValidationText" Foreground="{DynamicResource Danger}" TextWrapping="Wrap"
                                    Visibility="Collapsed" Margin="0,10,0,0" />

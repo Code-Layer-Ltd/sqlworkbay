@@ -38,6 +38,7 @@ internal static partial class Program
                 CheckSafeUpdates();
                 CheckEditorLanguage();
                 CheckSqlServerLanguage();
+                CheckPostgreSqlConfirmation();
                 await CheckMdbAsync();
                 await CheckSqliteAsync();
                 CheckCurrentStatements();
@@ -105,7 +106,7 @@ internal static partial class Program
 
     private static void CheckSafeUpdates()
     {
-        string[] unfiltered =
+        string[] requiresConfirmation =
         [
             "UPDATE example SET label = 'WHERE id=1'",
             "SELECT 1; -- comment\n UPDATE example SET label = (SELECT 'x' WHERE true);",
@@ -115,6 +116,15 @@ internal static partial class Program
             "UPDATE example SET label = 'x' /*!99999 WHERE id = 1 */",
             "/*!80000 UPDATE example SET label = 'x' */",
             "EXPLAIN ANALYZE UPDATE example JOIN other USING (id) SET example.label = 'x'",
+            "DELETE FROM example",
+            "DELETE example FROM example JOIN other ON example.id = other.id;",
+            "WITH subset AS (SELECT id FROM example WHERE id = 1) DELETE FROM example;",
+            "DELETE FROM example PARTITION (p1) LIMIT 1;",
+            "SELECT 'WHERE'; DELETE FROM example /* WHERE id = 1 */;",
+            "TRUNCATE example",
+            "SELECT 1; truncate TABLE example;",
+            "DROP TEMPORARY TABLE IF EXISTS example",
+            "/*!80000 DROP VIEW example */;",
         ];
         string[] filteredOrReadOnly =
         [
@@ -127,11 +137,17 @@ internal static partial class Program
             "INSERT INTO example VALUES (1) ON DUPLICATE KEY UPDATE label = 'x'",
             "# UPDATE example SET label = 'x'\r\n SELECT 1;",
             "/* UPDATE example SET label = 'x'; */ SELECT 1",
+            "DELETE FROM example WHERE id = 1;",
+            "WITH subset AS (SELECT 1) DELETE FROM example WHERE id = 1;",
+            "EXPLAIN DELETE FROM example;",
+            "-- TRUNCATE TABLE example;\nSELECT 'DROP TABLE example', `DELETE` FROM example;",
+            "/*!99999 DROP TABLE example */; SELECT 1;",
+            "SELECT TRUNCATE(1.234, 2);",
         ];
 
-        foreach (var sql in unfiltered)
+        foreach (var sql in requiresConfirmation)
         {
-            Check(MySqlUpdateGuard.RequiresConfirmation(sql, "8.4.9"), $"An unfiltered UPDATE escaped confirmation: {sql}");
+            Check(MySqlUpdateGuard.RequiresConfirmation(sql, "8.4.9"), $"A destructive MySQL statement escaped confirmation: {sql}");
         }
         foreach (var sql in filteredOrReadOnly)
         {

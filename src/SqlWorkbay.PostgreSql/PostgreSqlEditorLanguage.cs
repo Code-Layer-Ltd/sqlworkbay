@@ -30,6 +30,10 @@ public static class PostgreSqlEditorLanguage
         token.Kind == SqlTokenKind.Keyword && SchemaChanges.GetAlternateLookup<ReadOnlySpan<char>>()
             .Contains(sql.AsSpan(token.Start, token.Length)));
 
+    public static bool RequiresConfirmation(string sql) =>
+        SqlStatementGuard.RequiresConfirmation(sql, Tokenize(sql)) ||
+        sql.Contains('\\') && SqlStatementGuard.RequiresConfirmation(sql, Tokenize(sql, ordinaryBackslashEscapes: true, default));
+
     public static SqlTextSpan? FindCurrentStatement(string sql, int caret, CancellationToken token)
     {
         var standard = Locate(ordinaryBackslashEscapes: false);
