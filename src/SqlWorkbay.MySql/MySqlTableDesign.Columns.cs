@@ -4,8 +4,8 @@ public sealed record MySqlColumnParts(string Type, string Size, bool IsNotNull, 
 
 public sealed partial class MySqlTableDesign
 {
-    public static IReadOnlyList<string> ColumnTypes { get; } = Array.AsReadOnly(new[]
-    {
+    public static IReadOnlyList<string> ColumnTypes { get; } = Array.AsReadOnly(
+    [
         "TINYINT", "SMALLINT", "MEDIUMINT", "INT", "INTEGER", "BIGINT", "DECIMAL", "NUMERIC",
         "FLOAT", "DOUBLE", "DOUBLE PRECISION", "REAL", "BIT", "BOOL", "BOOLEAN",
         "DATE", "TIME", "DATETIME", "TIMESTAMP", "YEAR",
@@ -14,173 +14,173 @@ public sealed partial class MySqlTableDesign
         "ENUM", "SET", "JSON",
         "GEOMETRY", "POINT", "LINESTRING", "POLYGON", "MULTIPOINT", "MULTILINESTRING", "MULTIPOLYGON",
         "GEOMETRYCOLLECTION", "GEOMCOLLECTION"
-    });
+    ]);
 
-    public MySqlColumnParts ReadColumnParts(MySqlColumnDefinition column)
+    public MySqlColumnParts ReadColumnParts(MySqlColumnDefinition Column)
     {
-        string definition = column.Definition.Trim();
-        int typeEnd = 0;
-        foreach (string type in ColumnTypes)
+        string Definition = Column.Definition.Trim();
+        int TypeEnd = 0;
+        foreach (string Type in ColumnTypes)
         {
-            if (type.Length > typeEnd && definition.StartsWith(type, StringComparison.OrdinalIgnoreCase) &&
-                (definition.Length == type.Length || definition[type.Length] == '(' || char.IsWhiteSpace(definition[type.Length])))
+            if (Type.Length > TypeEnd && Definition.StartsWith(Type, StringComparison.OrdinalIgnoreCase) &&
+                (Definition.Length == Type.Length || Definition[Type.Length] == '(' || char.IsWhiteSpace(Definition[Type.Length])))
             {
-                typeEnd = type.Length;
+                TypeEnd = Type.Length;
             }
         }
-        if (typeEnd == 0)
+        if (TypeEnd == 0)
         {
-            while (typeEnd < definition.Length && MySqlLexicalRules.IsIdentifierCharacter(definition[typeEnd]))
+            while (TypeEnd < Definition.Length && MySqlLexicalRules.IsIdentifierCharacter(Definition[TypeEnd]))
             {
-                typeEnd++;
+                TypeEnd++;
             }
         }
 
-        string suffix = definition[typeEnd..].TrimStart();
-        string size = "";
-        if (suffix.StartsWith('('))
+        string Suffix = Definition[TypeEnd..].TrimStart();
+        string Size = "";
+        if (Suffix.StartsWith('('))
         {
-            int depth = 0;
-            foreach (var (position, symbol) in Punctuation(suffix, _backslashEscapes, _ansiQuotes))
+            int Depth = 0;
+            foreach (var (Position, Symbol) in Punctuation(Suffix, BackslashEscapes, AnsiQuotes))
             {
-                if (symbol == '(')
+                if (Symbol == '(')
                 {
-                    depth++;
+                    Depth++;
                 }
-                else if (symbol == ')' && --depth == 0)
+                else if (Symbol == ')' && --Depth == 0)
                 {
-                    size = suffix[1..position].Trim();
-                    suffix = suffix[(position + 1)..].TrimStart();
+                    Size = Suffix[1..Position].Trim();
+                    Suffix = Suffix[(Position + 1)..].TrimStart();
                     break;
                 }
             }
         }
 
-        bool notNull = false;
-        var words = TopLevelWords(suffix).ToArray();
-        for (int i = 0; i < words.Length; i++)
+        bool NotNull = false;
+        var Words = TopLevelWords(Suffix).ToArray();
+        for (int I = 0; I < Words.Length; I++)
         {
-            if (!IsWord(suffix, words[i], "NULL"))
+            if (!IsWord(Suffix, Words[I], "NULL"))
             {
                 continue;
             }
 
-            var start = words[i];
-            if (i > 0 && IsWord(suffix, words[i - 1], "DEFAULT") && OnlyWhitespaceBetween(suffix, words[i - 1], start))
+            var Start = Words[I];
+            if (I > 0 && IsWord(Suffix, Words[I - 1], "DEFAULT") && OnlyWhitespaceBetween(Suffix, Words[I - 1], Start))
             {
                 continue;
             }
-            if (i > 0 && IsWord(suffix, words[i - 1], "NOT") && OnlyWhitespaceBetween(suffix, words[i - 1], start))
+            if (I > 0 && IsWord(Suffix, Words[I - 1], "NOT") && OnlyWhitespaceBetween(Suffix, Words[I - 1], Start))
             {
-                start = words[i - 1];
-                notNull = true;
+                Start = Words[I - 1];
+                NotNull = true;
             }
-            suffix = RemoveWords(suffix, start.Start, words[i].End);
+            Suffix = RemoveWords(Suffix, Start.Start, Words[I].End);
             break;
         }
 
-        return new MySqlColumnParts(definition[..typeEnd].ToUpperInvariant(), size, notNull, suffix);
+        return new MySqlColumnParts(Definition[..TypeEnd].ToUpperInvariant(), Size, NotNull, Suffix);
     }
 
-    public MySqlColumnDefinition BuildColumn(string name, MySqlColumnParts parts)
+    public MySqlColumnDefinition BuildColumn(string Name, MySqlColumnParts Parts)
     {
-        string type = parts.Type.Trim().ToUpperInvariant();
-        if (!ColumnTypes.Contains(type))
+        string Type = Parts.Type.Trim().ToUpperInvariant();
+        if (!ColumnTypes.Contains(Type))
         {
-            throw new InvalidOperationException($"Choose a MySQL type for {name}.");
+            throw new InvalidOperationException($"Choose a MySQL type for {Name}.");
         }
 
-        string size = parts.Size.Trim();
-        if (size.Length == 0 && type is "VARCHAR" or "NVARCHAR" or "VARBINARY" or "ENUM" or "SET")
+        string Size = Parts.Size.Trim();
+        if (Size.Length == 0 && Type is "VARCHAR" or "NVARCHAR" or "VARBINARY" or "ENUM" or "SET")
         {
-            throw new InvalidOperationException($"Enter a size or value list for {name}.");
+            throw new InvalidOperationException($"Enter a size or value list for {Name}.");
         }
-        int depth = 0;
-        foreach (var (_, symbol) in Punctuation(size, _backslashEscapes, _ansiQuotes))
+        int Depth = 0;
+        foreach (var (_, Symbol) in Punctuation(Size, BackslashEscapes, AnsiQuotes))
         {
-            if (symbol == '(')
+            if (Symbol == '(')
             {
-                depth++;
+                Depth++;
             }
-            else if (symbol == ';' || symbol == ')' && --depth < 0)
+            else if (Symbol == ';' || (Symbol == ')' && --Depth < 0))
             {
-                throw new InvalidOperationException($"Enter valid type arguments for {name}.");
+                throw new InvalidOperationException($"Enter valid type arguments for {Name}.");
             }
         }
-        if (depth != 0)
+        if (Depth != 0)
         {
-            throw new InvalidOperationException($"Enter valid type arguments for {name}.");
+            throw new InvalidOperationException($"Enter valid type arguments for {Name}.");
         }
 
-        string attributes = parts.Attributes.Trim();
-        if (parts.IsNotNull)
+        string Attributes = Parts.Attributes.Trim();
+        if (Parts.IsNotNull)
         {
-            var words = TopLevelWords(attributes).ToArray();
-            for (int i = 1; i < words.Length; i++)
+            var Words = TopLevelWords(Attributes).ToArray();
+            for (int I = 1; I < Words.Length; I++)
             {
-                if (IsWord(attributes, words[i - 1], "DEFAULT") && IsWord(attributes, words[i], "NULL") &&
-                    OnlyWhitespaceBetween(attributes, words[i - 1], words[i]))
+                if (IsWord(Attributes, Words[I - 1], "DEFAULT") && IsWord(Attributes, Words[I], "NULL") &&
+                    OnlyWhitespaceBetween(Attributes, Words[I - 1], Words[I]))
                 {
-                    attributes = RemoveWords(attributes, words[i - 1].Start, words[i].End);
+                    Attributes = RemoveWords(Attributes, Words[I - 1].Start, Words[I].End);
                     break;
                 }
             }
         }
 
-        string nullability = parts.IsNotNull ? " NOT NULL" : type == "TIMESTAMP" ? " NULL" : "";
-        string definition = type + (size.Length == 0 ? "" : $"({size})") +
-            (attributes.Length == 0 ? "" : " " + attributes) + nullability;
-        ValidateDefinition(definition, $"column {name}");
-        return new MySqlColumnDefinition(name, definition);
+        string Nullability = Parts.IsNotNull ? " NOT NULL" : Type == "TIMESTAMP" ? " NULL" : "";
+        string Definition = Type + (Size.Length == 0 ? "" : $"({Size})") +
+            (Attributes.Length == 0 ? "" : " " + Attributes) + Nullability;
+        ValidateDefinition(Definition, $"column {Name}");
+        return new MySqlColumnDefinition(Name, Definition);
     }
 
-    private IEnumerable<Range> TopLevelWords(string definition)
+    private IEnumerable<Range> TopLevelWords(string Definition)
     {
-        int position = 0;
-        int depth = 0;
-        while (position < definition.Length)
+        int Position = 0;
+        int Depth = 0;
+        while (Position < Definition.Length)
         {
-            int start = position;
-            char current = definition[position++];
-            if (current is '\u0060' or '\'' or '"')
+            int Start = Position;
+            char Current = Definition[Position++];
+            if (Current is '\u0060' or '\'' or '"')
             {
-                bool stringLiteral = current == '\'' || current == '"' && !_ansiQuotes;
-                MySqlLexicalRules.SkipQuoted(definition, ref position, definition.Length, current, stringLiteral && _backslashEscapes);
+                bool StringLiteral = Current == '\'' || (Current == '"' && !AnsiQuotes);
+                MySqlLexicalRules.SkipQuoted(Definition, ref Position, Definition.Length, Current, StringLiteral && BackslashEscapes);
             }
-            else if (current == '/' && position < definition.Length && definition[position] == '*')
+            else if (Current == '/' && Position < Definition.Length && Definition[Position] == '*')
             {
-                int end = definition.IndexOf("*/", position + 1, StringComparison.Ordinal);
-                position = end < 0 ? definition.Length : end + 2;
+                int End = Definition.IndexOf("*/", Position + 1, StringComparison.Ordinal);
+                Position = End < 0 ? Definition.Length : End + 2;
             }
-            else if (current == '(')
+            else if (Current == '(')
             {
-                depth++;
+                Depth++;
             }
-            else if (current == ')')
+            else if (Current == ')')
             {
-                depth--;
+                Depth--;
             }
-            else if (depth == 0 && MySqlLexicalRules.IsIdentifierCharacter(current))
+            else if (Depth == 0 && MySqlLexicalRules.IsIdentifierCharacter(Current))
             {
-                while (position < definition.Length && MySqlLexicalRules.IsIdentifierCharacter(definition[position]))
+                while (Position < Definition.Length && MySqlLexicalRules.IsIdentifierCharacter(Definition[Position]))
                 {
-                    position++;
+                    Position++;
                 }
-                yield return start..position;
+                yield return Start..Position;
             }
         }
     }
 
-    private static bool IsWord(string sql, Range word, string token) =>
-        sql.AsSpan()[word].Equals(token, StringComparison.OrdinalIgnoreCase);
+    private static bool IsWord(string Sql, Range Word, string Token) =>
+        Sql.AsSpan()[Word].Equals(Token, StringComparison.OrdinalIgnoreCase);
 
-    private static bool OnlyWhitespaceBetween(string sql, Range first, Range second) =>
-        sql.AsSpan()[first.End..second.Start].IsWhiteSpace();
+    private static bool OnlyWhitespaceBetween(string Sql, Range First, Range Second) =>
+        Sql.AsSpan()[First.End..Second.Start].IsWhiteSpace();
 
-    private static string RemoveWords(string sql, Index start, Index end)
+    private static string RemoveWords(string Sql, Index Start, Index End)
     {
-        string before = sql[..start].TrimEnd();
-        string after = sql[end..].TrimStart();
-        return before.Length == 0 ? after : after.Length == 0 ? before : $"{before} {after}";
+        string Before = Sql[..Start].TrimEnd();
+        string After = Sql[End..].TrimStart();
+        return Before.Length == 0 ? After : After.Length == 0 ? Before : $"{Before} {After}";
     }
 }

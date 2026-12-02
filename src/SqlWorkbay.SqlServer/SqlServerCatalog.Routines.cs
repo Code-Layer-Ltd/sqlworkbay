@@ -10,59 +10,59 @@ public sealed partial class SqlServerCatalog
     private const string ProcedureTypes = "'P', 'PC', 'RF', 'X'";
     private const string FunctionTypes = "'FN', 'IF', 'TF', 'FS', 'FT'";
 
-    public Task<IReadOnlyList<DatabaseObject>> ListRoutinesAsync(string database, string schema, DatabaseObjectKind kind,
-        CancellationToken token) =>
-        ReadAsync(database, $"""
+    public Task<IReadOnlyList<DatabaseObject>> ListRoutinesAsync(string Database, string Schema, DatabaseObjectKind Kind,
+        CancellationToken Token) =>
+        ReadAsync(Database, $"""
             SELECT s.name, o.name
             FROM sys.objects AS o JOIN sys.schemas AS s ON o.schema_id = s.schema_id
-            WHERE s.name = @schema AND o.type IN ({RoutineTypes(kind)}) AND o.is_ms_shipped = 0
+            WHERE s.name = @schema AND o.type IN ({RoutineTypes(Kind)}) AND o.is_ms_shipped = 0
             ORDER BY o.name;
-            """, command => command.Parameters.Add("@schema", SqlDbType.NVarChar, 128).Value = schema,
-            row => new DatabaseObject(row.GetString(0), row.GetString(1), kind, database), token);
+            """, Command => Command.Parameters.Add("@schema", SqlDbType.NVarChar, 128).Value = Schema,
+            Row => new DatabaseObject(Row.GetString(0), Row.GetString(1), Kind, Database), Token);
 
-    public async Task<RoutineDefinition> ReadRoutineDefinitionAsync(DatabaseObject routine, bool scriptChanges,
-        CancellationToken token)
+    public async Task<RoutineDefinition> ReadRoutineDefinitionAsync(DatabaseObject Routine, bool ScriptChanges,
+        CancellationToken Token)
     {
-        var definitions = await ReadAsync(routine.DatabaseName, $"""
+        var Definitions = await ReadAsync(Routine.DatabaseName, $"""
             SELECT m.definition, m.uses_ansi_nulls, m.uses_quoted_identifier, o.type
             FROM sys.objects AS o JOIN sys.schemas AS s ON o.schema_id = s.schema_id
             LEFT JOIN sys.sql_modules AS m ON m.object_id = o.object_id
-            WHERE s.name = @schema AND o.name = @name AND o.type IN ({RoutineTypes(routine.Kind)});
-            """, command => AddObjectParameters(command, routine),
-            row => (Sql: OptionalString(row, 0), AnsiNulls: !row.IsDBNull(1) && row.GetBoolean(1),
-                QuotedIdentifier: !row.IsDBNull(2) && row.GetBoolean(2), Type: row.GetString(3).TrimEnd()),
-            token).ConfigureAwait(false);
-        if (definitions.Count == 0)
+            WHERE s.name = @schema AND o.name = @name AND o.type IN ({RoutineTypes(Routine.Kind)});
+            """, Command => AddObjectParameters(Command, Routine),
+            Row => (Sql: OptionalString(Row, 0), AnsiNulls: !Row.IsDBNull(1) && Row.GetBoolean(1),
+                QuotedIdentifier: !Row.IsDBNull(2) && Row.GetBoolean(2), Type: Row.GetString(3).TrimEnd()),
+            Token).ConfigureAwait(false);
+        if (Definitions.Count == 0)
         {
             return new RoutineDefinition(null, "The routine is no longer visible. Refresh Object Explorer to reload it.");
         }
 
-        var definition = definitions[0];
-        if (definition.Sql is null)
+        var Definition = Definitions[0];
+        if (Definition.Sql is null)
         {
-            string note = definition.Type is "PC" or "X" or "FS" or "FT"
+            string Note = Definition.Type is "PC" or "X" or "FS" or "FT"
                 ? "This routine is implemented outside T-SQL and has no SQL body."
                 : "SQL Server did not return the definition. It may be encrypted or require VIEW DEFINITION.";
-            return new RoutineDefinition(null, note);
+            return new RoutineDefinition(null, Note);
         }
-        if (!scriptChanges)
+        if (!ScriptChanges)
         {
-            return new RoutineDefinition(definition.Sql);
+            return new RoutineDefinition(Definition.Sql);
         }
 
-        string? script = ScriptRoutineChange(routine, definition.Sql, definition.AnsiNulls, definition.QuotedIdentifier);
-        return script is not null ? new RoutineDefinition(script) :
+        string? Script = ScriptRoutineChange(Routine, Definition.Sql, Definition.AnsiNulls, Definition.QuotedIdentifier);
+        return Script is not null ? new RoutineDefinition(Script) :
             new RoutineDefinition(null, "The declaration could not be converted to an ALTER script. Use View Definition to read the saved SQL.");
     }
 
-    public async Task<RoutineDependencies> ReadRoutineDependenciesAsync(DatabaseObject routine, CancellationToken token)
+    public async Task<RoutineDependencies> ReadRoutineDependenciesAsync(DatabaseObject Routine, CancellationToken Token)
     {
         try
         {
-            var dependencies = await ReadAsync(routine.DatabaseName, $"""
+            var Dependencies = await ReadAsync(Routine.DatabaseName, $"""
                 DECLARE @routine_id int = (
                     SELECT o.object_id FROM sys.objects AS o JOIN sys.schemas AS s ON o.schema_id = s.schema_id
-                    WHERE s.name = @schema AND o.name = @name AND o.type IN ({RoutineTypes(routine.Kind)})
+                    WHERE s.name = @schema AND o.name = @name AND o.type IN ({RoutineTypes(Routine.Kind)})
                 );
                 SELECT d.referenced_entity_name, COALESCE(d.referenced_schema_name, target_schema.name),
                     COALESCE(d.referenced_database_name, DB_NAME()), d.referenced_server_name,
@@ -82,60 +82,60 @@ public sealed partial class SqlServerCatalog
                 JOIN sys.schemas AS source_schema ON source_schema.schema_id = source.schema_id
                 WHERE d.referenced_class = 1 AND d.referenced_id = @routine_id
                 ORDER BY referenced_by, 4, 3, 2, 1;
-                """, command => AddObjectParameters(command, routine),
-                row => new RoutineDependency(row.GetString(0), OptionalString(row, 1), OptionalString(row, 2),
-                    OptionalString(row, 3), row.GetString(4).Replace('_', ' '), row.GetBoolean(5)), token).ConfigureAwait(false);
-            return new RoutineDependencies(dependencies,
+                """, Command => AddObjectParameters(Command, Routine),
+                Row => new RoutineDependency(Row.GetString(0), OptionalString(Row, 1), OptionalString(Row, 2),
+                    OptionalString(Row, 3), Row.GetString(4).Replace('_', ' '), Row.GetBoolean(5)), Token).ConfigureAwait(false);
+            return new RoutineDependencies(Dependencies,
                 "SQL Server reports recorded references. Referenced by covers this database. Dynamic SQL can be missed.");
         }
-        catch (SqlException exception) when (exception.Number is 229 or 297 or 300)
+        catch (SqlException Exception) when (Exception.Number is 229 or 297 or 300)
         {
             return new RoutineDependencies([], "Reading dependencies requires VIEW DEFINITION on this database and SELECT on sys.sql_expression_dependencies.");
         }
     }
 
-    private static string RoutineTypes(DatabaseObjectKind kind) => kind switch
+    private static string RoutineTypes(DatabaseObjectKind Kind) => Kind switch
     {
         DatabaseObjectKind.Procedure => ProcedureTypes,
         DatabaseObjectKind.Function => FunctionTypes,
-        _ => throw new ArgumentOutOfRangeException(nameof(kind))
+        _ => throw new ArgumentOutOfRangeException(nameof(Kind))
     };
 
-    private static string? ScriptRoutineChange(DatabaseObject routine, string definition, bool ansiNulls, bool quotedIdentifier)
+    private static string? ScriptRoutineChange(DatabaseObject Routine, string Definition, bool AnsiNulls, bool QuotedIdentifier)
     {
-        var parser = new TSql170Parser(quotedIdentifier);
-        var parsed = parser.Parse(new StringReader(definition), out var errors);
-        if (errors.Count != 0 || parsed is not TSqlScript { Batches: [{ Statements: [var statement] }] })
+        var Parser = new TSql170Parser(QuotedIdentifier);
+        var Parsed = Parser.Parse(new StringReader(Definition), out var Errors);
+        if (Errors.Count != 0 || Parsed is not TSqlScript { Batches: [{ Statements: [var Statement] }] })
         {
             return null;
         }
-        var name = statement switch
+        var Name = Statement switch
         {
-            ProcedureStatementBody procedure when routine.Kind == DatabaseObjectKind.Procedure => procedure.ProcedureReference.Name,
-            FunctionStatementBody function when routine.Kind == DatabaseObjectKind.Function => function.Name,
+            ProcedureStatementBody Procedure when Routine.Kind == DatabaseObjectKind.Procedure => Procedure.ProcedureReference.Name,
+            FunctionStatementBody Function when Routine.Kind == DatabaseObjectKind.Function => Function.Name,
             _ => null
         };
-        if (name is null)
+        if (Name is null)
         {
             return null;
         }
 
-        var tokens = statement.ScriptTokenStream;
-        var verb = tokens[statement.FirstTokenIndex];
-        var declaration = tokens.Skip(statement.FirstTokenIndex + 1).Take(name.FirstTokenIndex - statement.FirstTokenIndex - 1)
-            .FirstOrDefault(token => token.TokenType is TSqlTokenType.Procedure or TSqlTokenType.Proc or TSqlTokenType.Function);
-        if (declaration is null)
+        var Tokens = Statement.ScriptTokenStream;
+        var Verb = Tokens[Statement.FirstTokenIndex];
+        var Declaration = Tokens.Skip(Statement.FirstTokenIndex + 1).Take(Name.FirstTokenIndex - Statement.FirstTokenIndex - 1)
+            .FirstOrDefault(Token => Token.TokenType is TSqlTokenType.Procedure or TSqlTokenType.Proc or TSqlTokenType.Function);
+        if (Declaration is null)
         {
             return null;
         }
-        string target = SqlServerLanguage.QualifiedName(routine with { Database = null });
+        string Target = SqlServerLanguage.QualifiedName(Routine with { Database = null });
         return $"""
-            USE {SqlServerLanguage.QuoteIdentifier(routine.DatabaseName)};
+            USE {SqlServerLanguage.QuoteIdentifier(Routine.DatabaseName)};
             GO
-            SET ANSI_NULLS {(ansiNulls ? "ON" : "OFF")};
-            SET QUOTED_IDENTIFIER {(quotedIdentifier ? "ON" : "OFF")};
+            SET ANSI_NULLS {(AnsiNulls ? "ON" : "OFF")};
+            SET QUOTED_IDENTIFIER {(QuotedIdentifier ? "ON" : "OFF")};
             GO
-            {definition[..verb.Offset]}ALTER {definition[declaration.Offset..name.StartOffset]}{target}{definition[(name.StartOffset + name.FragmentLength)..]}
+            {Definition[..Verb.Offset]}ALTER {Definition[Declaration.Offset..Name.StartOffset]}{Target}{Definition[(Name.StartOffset + Name.FragmentLength)..]}
             """;
     }
 }

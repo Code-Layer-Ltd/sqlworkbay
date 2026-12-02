@@ -1,6 +1,6 @@
+using System.Collections.Concurrent;
 using System.Data;
 using System.Data.SqlTypes;
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -18,58 +18,58 @@ public sealed partial class SqlServerSession
     private const int ColumnLimit = 256;
     private const int TextLimit = 2048;
     private const int BinaryLimit = 128;
-    private readonly SqlConnection _connection;
-    private bool _usable = true;
+    private readonly SqlConnection Connection;
+    private bool Usable = true;
 
-    private SqlServerSession(SqlConnection connection)
+    private SqlServerSession(SqlConnection ConnectionArgument)
     {
-        _connection = connection;
-        ServerVersion = connection.ServerVersion;
+        Connection = ConnectionArgument;
+        ServerVersion = ConnectionArgument.ServerVersion;
     }
 
     public string ServerVersion { get; }
-    public string? CurrentDatabase => IsConnected ? _connection.Database : null;
-    public bool IsConnected => _usable && _connection.State == ConnectionState.Open;
+    public string? CurrentDatabase => IsConnected ? Connection.Database : null;
+    public bool IsConnected => Usable && Connection.State == ConnectionState.Open;
 
     public static async Task<SqlServerSession> ConnectAsync(
-        SqlServerConnectionOptions options, string? database, CancellationToken cancellationToken)
+        SqlServerConnectionOptions Options, string? Database, CancellationToken Token)
     {
-        string requestedDatabase = database ?? options.Database;
-        var connection = CreateConnection(options, database);
+        string RequestedDatabase = Database ?? Options.Database;
+        var Connection = CreateConnection(Options, Database);
         try
         {
-            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-            return new SqlServerSession(connection);
+            await Connection.OpenAsync(Token).ConfigureAwait(false);
+            return new SqlServerSession(Connection);
         }
-        catch (SqlException exception) when (requestedDatabase.Length > 0 &&
-            exception.Errors.Cast<SqlError>().Any(error => error.Number == 4060))
+        catch (SqlException Exception) when (RequestedDatabase.Length > 0 &&
+            Exception.Errors.Cast<SqlError>().Any(Error => Error.Number == 4060))
         {
-            await connection.DisposeAsync().ConfigureAwait(false);
+            await Connection.DisposeAsync().ConfigureAwait(false);
             throw new InvalidOperationException(
-                $"SQL Server at {options.Host} couldn't open database \"{requestedDatabase}\" for this account. " +
+                $"SQL Server at {Options.Host} couldn't open database \"{RequestedDatabase}\" for this account. " +
                 "Check the instance and database name, or clear Database to connect to the account's default database.",
-                exception);
+                Exception);
         }
         catch
         {
-            await connection.DisposeAsync().ConfigureAwait(false);
+            await Connection.DisposeAsync().ConfigureAwait(false);
             throw;
         }
     }
 
     internal const string ApplicationName = "SQL Workbay";
 
-    internal static SqlConnection CreateConnection(SqlServerConnectionOptions options, string? database, string applicationName = ApplicationName)
+    internal static SqlConnection CreateConnection(SqlServerConnectionOptions Options, string? Database, string ApplicationNameArgument = ApplicationName)
     {
-        var builder = new SqlConnectionStringBuilder
+        var Builder = new SqlConnectionStringBuilder
         {
-            DataSource = options.Port is { } port ? $"tcp:{options.Host},{port}" : options.Host,
-            InitialCatalog = database ?? options.Database,
-            IntegratedSecurity = options.IntegratedSecurity,
+            DataSource = Options.Port is { } Port ? $"tcp:{Options.Host},{Port}" : Options.Host,
+            InitialCatalog = Database ?? Options.Database,
+            IntegratedSecurity = Options.IntegratedSecurity,
             Encrypt = SqlConnectionEncryptOption.Mandatory,
-            TrustServerCertificate = options.TrustServerCertificate,
-            HostNameInCertificate = options.TrustServerCertificate ? "" : options.CertificateHostName,
-            ApplicationName = applicationName,
+            TrustServerCertificate = Options.TrustServerCertificate,
+            HostNameInCertificate = Options.TrustServerCertificate ? "" : Options.CertificateHostName,
+            ApplicationName = ApplicationNameArgument,
             PersistSecurityInfo = false,
             // SqlClient 8 enables TCP-only failover by default for remote hosts.
             MultiSubnetFailover = false,
@@ -77,229 +77,229 @@ public sealed partial class SqlServerSession
             ConnectRetryCount = 0,
             Pooling = false
         };
-        if (!options.IntegratedSecurity)
+        if (!Options.IntegratedSecurity)
         {
-            builder.UserID = options.User;
-            builder.Password = options.Password;
+            Builder.UserID = Options.User;
+            Builder.Password = Options.Password;
         }
 
-        return new SqlConnection(builder.ConnectionString);
+        return new SqlConnection(Builder.ConnectionString);
     }
 
-    public Task ChangeDatabaseAsync(string database, CancellationToken cancellationToken) =>
-        _connection.ChangeDatabaseAsync(database, cancellationToken);
+    public Task ChangeDatabaseAsync(string Database, CancellationToken Token) =>
+        Connection.ChangeDatabaseAsync(Database, Token);
 
-    public Task<QuerySummary> ExecuteAsync(string sql, Func<QueryUpdate, ValueTask> publish,
-        CancellationToken cancellationToken, int? defaultSelectLimit = null) =>
-        ExecuteScriptAsync(sql, publish, cancellationToken, defaultSelectLimit, firstLine: 1);
+    public Task<QuerySummary> ExecuteAsync(string Sql, Func<QueryUpdate, ValueTask> Publish,
+        CancellationToken Token, int? DefaultSelectLimit = null) =>
+        ExecuteScriptAsync(Sql, Publish, Token, DefaultSelectLimit, FirstLine: 1);
 
-    public async Task<QuerySummary> ExecuteScriptAsync(string sql, Func<QueryUpdate, ValueTask> publish,
-        CancellationToken cancellationToken, int? defaultSelectLimit, int firstLine) =>
-        await ExecuteBatchesAsync(SqlServerLanguage.SplitBatches(sql, firstLine), publish, cancellationToken, defaultSelectLimit, capture: null)
+    public async Task<QuerySummary> ExecuteScriptAsync(string Sql, Func<QueryUpdate, ValueTask> Publish,
+        CancellationToken Token, int? DefaultSelectLimit, int FirstLine) =>
+        await ExecuteBatchesAsync(SqlServerLanguage.SplitBatches(Sql, FirstLine), Publish, Token, DefaultSelectLimit, Capture: null)
             .ConfigureAwait(false);
 
-    private async Task<QuerySummary> ExecuteBatchesAsync(IReadOnlyList<SqlServerBatch> batches, Func<QueryUpdate, ValueTask> publish,
-        CancellationToken cancellationToken, int? defaultSelectLimit, ActualPlanCapture? capture)
+    private async Task<QuerySummary> ExecuteBatchesAsync(IReadOnlyList<SqlServerBatch> Batches, Func<QueryUpdate, ValueTask> Publish,
+        CancellationToken Token, int? DefaultSelectLimit, ActualPlanCapture? Capture)
     {
-        long totalRows = 0, retainedRows = 0, affectedRows = 0;
-        int resultSets = 0;
-        bool anyAffected = false, previewLimited = false;
-        var messages = new ConcurrentQueue<QueryMessage>();
-        var destination = publish;
-        SqlCommand? activeCommand = null;
-        publish = async update =>
+        long TotalRows = 0, RetainedRows = 0, AffectedRows = 0;
+        int ResultSets = 0;
+        bool AnyAffected = false, PreviewLimited = false;
+        var Messages = new ConcurrentQueue<QueryMessage>();
+        var Destination = Publish;
+        SqlCommand? ActiveCommand = null;
+        Publish = async Update =>
         {
             try
             {
-                await destination(update).ConfigureAwait(false);
+                await Destination(Update).ConfigureAwait(false);
             }
             catch
             {
-                activeCommand?.Cancel();
+                ActiveCommand?.Cancel();
                 throw;
             }
         };
-        _connection.InfoMessage += OnInfo;
+        Connection.InfoMessage += OnInfo;
         try
         {
-            foreach (var batch in batches)
+            foreach (var Batch in Batches)
             {
-                var select = SqlServerLanguage.SimpleSelect(batch.Text);
-                int? limit = select is { TopRowFilter: null } && select.OffsetClause?.FetchExpression is null
-                    ? defaultSelectLimit : null;
-                for (int repeat = 0; repeat < batch.Repeat; repeat++)
+                var Select = SqlServerLanguage.SimpleSelect(Batch.Text);
+                int? Limit = Select is { TopRowFilter: null } && Select.OffsetClause?.FetchExpression is null
+                    ? DefaultSelectLimit : null;
+                for (int Repeat = 0; Repeat < Batch.Repeat; Repeat++)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var source = SqlServerProjection.TryCreate(select, CurrentDatabase);
-                    using var command = new SqlCommand(batch.Text, _connection);
-                    activeCommand = command;
+                    Token.ThrowIfCancellationRequested();
+                    var Source = SqlServerProjection.TryCreate(Select, CurrentDatabase);
+                    await using var Command = new SqlCommand(Batch.Text, Connection);
+                    ActiveCommand = Command;
                     try
                     {
-                        await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken)
+                        await using var Reader = await Command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, Token)
                             .ConfigureAwait(false);
                         do
                         {
                             await PublishMessagesAsync().ConfigureAwait(false);
-                            if (reader.FieldCount == 0)
+                            if (Reader.FieldCount == 0)
                             {
                                 continue;
                             }
 
-                            ResultRow? firstRow = null;
-                            if (capture is not null && ActualPlanCapture.IsPlanColumn(reader) &&
-                                await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                            ResultRow? FirstRow = null;
+                            if (Capture is not null && ActualPlanCapture.IsPlanColumn(Reader) &&
+                                await Reader.ReadAsync(Token).ConfigureAwait(false))
                             {
-                                firstRow = await capture.ReadCandidateAsync(reader, cancellationToken).ConfigureAwait(false);
-                                if (firstRow is null)
+                                FirstRow = await Capture.ReadCandidateAsync(Reader, Token).ConfigureAwait(false);
+                                if (FirstRow is null)
                                 {
                                     continue;
                                 }
                             }
 
-                            resultSets++;
-                            int columnCount = Math.Min(reader.FieldCount, ColumnLimit);
-                            var names = Enumerable.Range(0, columnCount).Select(reader.GetName).ToArray();
-                            var format = Enumerable.Range(0, columnCount).Select(reader.GetDataTypeName).ToArray();
-                            await publish(new ResultStarted(names, source?.ReadOrigins(names, reader.FieldCount))).ConfigureAwait(false);
-                            var rows = new List<ResultRow>(64);
-                            bool shortened = reader.FieldCount > columnCount;
-                            long read = 0, retained = 0;
-                            int bytes = 0;
-                            long publishedAt = Stopwatch.GetTimestamp();
+                            ResultSets++;
+                            int ColumnCount = Math.Min(Reader.FieldCount, ColumnLimit);
+                            var Names = Enumerable.Range(0, ColumnCount).Select(Reader.GetName).ToArray();
+                            var Format = Enumerable.Range(0, ColumnCount).Select(Reader.GetDataTypeName).ToArray();
+                            await Publish(new ResultStarted(Names, Source?.ReadOrigins(Names, Reader.FieldCount))).ConfigureAwait(false);
+                            var Rows = new List<ResultRow>(64);
+                            bool Shortened = Reader.FieldCount > ColumnCount;
+                            long Read = 0, Retained = 0;
+                            int Bytes = 0;
+                            long PublishedAt = Stopwatch.GetTimestamp();
                             try
                             {
-                                while (firstRow is not null || await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                                while (FirstRow is not null || await Reader.ReadAsync(Token).ConfigureAwait(false))
                                 {
-                                    read++;
-                                    if (limit is > 0 && retained >= limit)
+                                    Read++;
+                                    if (Limit is > 0 && Retained >= Limit)
                                     {
                                         continue;
                                     }
 
-                                    var row = firstRow ?? await ReadRowAsync(reader, format, cancellationToken).ConfigureAwait(false);
-                                    firstRow = null;
-                                    shortened |= Enumerable.Range(0, columnCount).Any(row.IsTruncated);
-                                    retained++;
-                                    rows.Add(row);
-                                    bytes += row.EstimatedBytes;
-                                    if (read == 1 || rows.Count == 64 || bytes >= 2 * 1024 * 1024 ||
-                                        Stopwatch.GetElapsedTime(publishedAt).TotalMilliseconds >= 50)
+                                    var Row = FirstRow ?? await ReadRowAsync(Reader, Format, Token).ConfigureAwait(false);
+                                    FirstRow = null;
+                                    Shortened |= Enumerable.Range(0, ColumnCount).Any(Row.IsTruncated);
+                                    Retained++;
+                                    Rows.Add(Row);
+                                    Bytes += Row.EstimatedBytes;
+                                    if (Read == 1 || Rows.Count == 64 || Bytes >= 2 * 1024 * 1024 ||
+                                        Stopwatch.GetElapsedTime(PublishedAt).TotalMilliseconds >= 50)
                                     {
-                                        await PublishRowsAsync(rows, publish).ConfigureAwait(false);
+                                        await PublishRowsAsync(Rows, Publish).ConfigureAwait(false);
                                         await PublishMessagesAsync().ConfigureAwait(false);
-                                        bytes = 0;
-                                        publishedAt = Stopwatch.GetTimestamp();
+                                        Bytes = 0;
+                                        PublishedAt = Stopwatch.GetTimestamp();
                                     }
                                 }
                             }
                             finally
                             {
-                                await PublishRowsAsync(rows, publish).ConfigureAwait(false);
+                                await PublishRowsAsync(Rows, Publish).ConfigureAwait(false);
                             }
 
-                            bool capped = read > retained;
-                            await publish(new ResultFinished(read, shortened, capped ? retained : null)).ConfigureAwait(false);
-                            totalRows += read;
-                            retainedRows += retained;
-                            previewLimited |= shortened;
+                            bool Capped = Read > Retained;
+                            await Publish(new ResultFinished(Read, Shortened, Capped ? Retained : null)).ConfigureAwait(false);
+                            TotalRows += Read;
+                            RetainedRows += Retained;
+                            PreviewLimited |= Shortened;
                         }
-                        while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false));
+                        while (await Reader.NextResultAsync(Token).ConfigureAwait(false));
 
-                        if (reader.RecordsAffected >= 0)
+                        if (Reader.RecordsAffected >= 0)
                         {
-                            affectedRows += reader.RecordsAffected;
-                            anyAffected = true;
+                            AffectedRows += Reader.RecordsAffected;
+                            AnyAffected = true;
                         }
                     }
-                    catch (SqlException exception) when (IsClientCancellation(exception, cancellationToken))
+                    catch (SqlException Exception) when (IsClientCancellation(Exception, Token))
                     {
-                        throw new OperationCanceledException("SQL Server cancelled the current command.", exception, cancellationToken);
+                        throw new OperationCanceledException("SQL Server cancelled the current command.", Exception, Token);
                     }
-                    catch (SqlException exception)
+                    catch (SqlException Exception)
                     {
-                        throw new SqlServerQueryException(exception, batch.FirstLine);
+                        throw new SqlServerQueryException(Exception, Batch.FirstLine);
                     }
                     catch
                     {
-                        command.Cancel();
+                        Command.Cancel();
                         throw;
                     }
                     finally
                     {
-                        activeCommand = null;
+                        ActiveCommand = null;
                     }
                 }
             }
         }
         finally
         {
-            _connection.InfoMessage -= OnInfo;
+            Connection.InfoMessage -= OnInfo;
             await PublishMessagesAsync().ConfigureAwait(false);
         }
 
-        return new QuerySummary(totalRows, resultSets, anyAffected ? affectedRows : null, previewLimited,
-            retainedRows < totalRows ? retainedRows : null);
+        return new QuerySummary(TotalRows, ResultSets, AnyAffected ? AffectedRows : null, PreviewLimited,
+            RetainedRows < TotalRows ? RetainedRows : null);
 
-        void OnInfo(object sender, SqlInfoMessageEventArgs args)
+        void OnInfo(object Sender, SqlInfoMessageEventArgs Args)
         {
-            foreach (SqlError error in args.Errors)
+            foreach (SqlError Error in Args.Errors)
             {
-                messages.Enqueue(new QueryMessage(error.Message));
+                Messages.Enqueue(new QueryMessage(Error.Message));
             }
         }
 
         async ValueTask PublishMessagesAsync()
         {
-            while (messages.TryDequeue(out var message))
+            while (Messages.TryDequeue(out var Message))
             {
-                await publish(message).ConfigureAwait(false);
+                await Publish(Message).ConfigureAwait(false);
             }
         }
     }
 
-    public async Task<ExecutionPlan> ExplainAsync(string sql, CancellationToken token)
+    public async Task<ExecutionPlan> ExplainAsync(string Sql, CancellationToken Token)
     {
-        if (!SqlServerLanguage.IsExplainable(sql))
+        if (!SqlServerLanguage.IsExplainable(Sql))
         {
             throw new InvalidOperationException("Select one SELECT, INSERT, UPDATE, DELETE, or MERGE statement to explain.");
         }
 
-        var plans = new List<string>();
+        var Plans = new List<string>();
         try
         {
-            await SetShowplanAsync(true, token).ConfigureAwait(false);
-            using var probe = new SqlCommand("SELECT 1;", _connection);
-            if (await probe.ExecuteScalarAsync(token).ConfigureAwait(false) is not string proof)
+            await SetShowplanAsync(true, Token).ConfigureAwait(false);
+            await using var Probe = new SqlCommand("SELECT 1;", Connection);
+            if (await Probe.ExecuteScalarAsync(Token).ConfigureAwait(false) is not string Proof)
             {
                 throw new InvalidOperationException("SQL Server could not confirm estimated plan mode.");
             }
-            _ = SqlServerPlan.Read([proof]);
+            _ = SqlServerPlan.Read([Proof]);
 
-            using var command = new SqlCommand(sql, _connection);
-            await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, token).ConfigureAwait(false);
+            await using var Command = new SqlCommand(Sql, Connection);
+            await using var Reader = await Command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, Token).ConfigureAwait(false);
             do
             {
-                while (await reader.ReadAsync(token).ConfigureAwait(false))
+                while (await Reader.ReadAsync(Token).ConfigureAwait(false))
                 {
-                    plans.Add(reader.GetString(0));
+                    Plans.Add(Reader.GetString(0));
                 }
             }
-            while (await reader.NextResultAsync(token).ConfigureAwait(false));
+            while (await Reader.NextResultAsync(Token).ConfigureAwait(false));
         }
-        catch (SqlException exception) when (IsClientCancellation(exception, token))
+        catch (SqlException Exception) when (IsClientCancellation(Exception, Token))
         {
-            throw new OperationCanceledException("SQL Server cancelled estimated plan generation.", exception, token);
+            throw new OperationCanceledException("SQL Server cancelled estimated plan generation.", Exception, Token);
         }
         finally
         {
             try
             {
-                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-                await SetShowplanAsync(false, cleanup.Token).ConfigureAwait(false);
+                using var Cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                await SetShowplanAsync(false, Cleanup.Token).ConfigureAwait(false);
             }
             catch
             {
-                _usable = false;
+                Usable = false;
             }
         }
 
@@ -307,123 +307,125 @@ public sealed partial class SqlServerSession
         {
             throw new InvalidOperationException("The tab session was closed because SQL Server could not restore execution mode.");
         }
-        return SqlServerPlan.Read(plans);
+        return SqlServerPlan.Read(Plans);
     }
 
-    private async Task SetShowplanAsync(bool enabled, CancellationToken token)
+    private async Task SetShowplanAsync(bool Enabled, CancellationToken Token)
     {
-        using var command = new SqlCommand(enabled ? "SET SHOWPLAN_XML ON;" : "SET SHOWPLAN_XML OFF;", _connection)
+        await using var Command = new SqlCommand(Enabled ? "SET SHOWPLAN_XML ON;" : "SET SHOWPLAN_XML OFF;", Connection)
         {
             CommandTimeout = 3
         };
-        await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+        await Command.ExecuteNonQueryAsync(Token).ConfigureAwait(false);
     }
 
-    public ValueTask DisposeAsync() => _connection.DisposeAsync();
+    public ValueTask DisposeAsync() => Connection.DisposeAsync();
 
-    private static bool IsClientCancellation(SqlException exception, CancellationToken token) =>
-        token.IsCancellationRequested && exception.Errors.Count > 0 &&
-        exception.Errors.Cast<SqlError>().All(error => error is { Number: 0, State: 0, Class: <= 11 });
+    private static bool IsClientCancellation(SqlException Exception, CancellationToken Token) =>
+        Token.IsCancellationRequested && Exception.Errors.Count > 0 &&
+        Exception.Errors.Cast<SqlError>().All(Error => Error is { Number: 0, State: 0, Class: <= 11 });
 
-    internal static async Task<ResultRow> ReadRowAsync(SqlDataReader reader, string[] types, CancellationToken token)
+    internal static async Task<ResultRow> ReadRowAsync(SqlDataReader Reader, string[] Types, CancellationToken Token)
     {
-        var values = new string?[types.Length];
-        bool[]? truncated = null;
-        for (int ordinal = 0; ordinal < types.Length; ordinal++)
+        var Values = new string?[Types.Length];
+        bool[]? Truncated = null;
+        for (int Ordinal = 0; Ordinal < Types.Length; Ordinal++)
         {
-            if (await reader.IsDBNullAsync(ordinal, token).ConfigureAwait(false))
+            if (await Reader.IsDBNullAsync(Ordinal, Token).ConfigureAwait(false))
             {
                 continue;
             }
 
-            bool shortened = false;
-            string value;
-            string type = types[ordinal].ToLowerInvariant();
-            switch (type)
+            bool Shortened = false;
+            string Value;
+            string Type = Types[Ordinal].ToLowerInvariant();
+            switch (Type)
             {
                 case "timestamp" or "rowversion":
-                    value = "0x" + Convert.ToHexString(reader.GetSqlBinary(ordinal).Value);
+                    Value = "0x" + Convert.ToHexString(Reader.GetSqlBinary(Ordinal).Value);
                     break;
                 case "binary" or "varbinary" or "image" or "geography" or "geometry" or "hierarchyid":
-                    using (var stream = reader.GetStream(ordinal))
+                    await using (var Stream = Reader.GetStream(Ordinal))
                     {
-                        byte[] bytes = new byte[BinaryLimit + 1];
-                        int count = await stream.ReadAtLeastAsync(bytes, bytes.Length, false, token).ConfigureAwait(false);
-                        shortened = count > BinaryLimit;
-                        value = "0x" + Convert.ToHexString(bytes.AsSpan(0, Math.Min(count, BinaryLimit)));
+                        byte[] Bytes = new byte[BinaryLimit + 1];
+                        int Count = await Stream.ReadAtLeastAsync(Bytes, Bytes.Length, false, Token).ConfigureAwait(false);
+                        Shortened = Count > BinaryLimit;
+                        Value = "0x" + Convert.ToHexString(Bytes.AsSpan(0, Math.Min(Count, BinaryLimit)));
                     }
                     break;
                 case "char" or "nchar" or "varchar" or "nvarchar" or "text" or "ntext":
-                    using (var text = reader.GetTextReader(ordinal))
+                    using (var Text = Reader.GetTextReader(Ordinal))
                     {
-                        char[] chars = new char[TextLimit + 1];
-                        int count = await text.ReadBlockAsync(chars.AsMemory(), token).ConfigureAwait(false);
-                        shortened = count > TextLimit;
-                        value = new string(chars, 0, Math.Min(count, TextLimit));
+                        char[] Chars = new char[TextLimit + 1];
+                        int Count = await Text.ReadBlockAsync(Chars.AsMemory(), Token).ConfigureAwait(false);
+                        Shortened = Count > TextLimit;
+                        Value = new string(Chars, 0, Math.Min(Count, TextLimit));
                     }
                     break;
                 case "xml":
-                    using (var xml = reader.GetXmlReader(ordinal))
-                    using (var preview = new PreviewWriter())
+                    using (var Xml = Reader.GetXmlReader(Ordinal))
+                    await using (var Preview = new PreviewWriter())
                     {
-                        using (var writer = XmlWriter.Create(preview, new XmlWriterSettings
+                        await using (var Writer = XmlWriter.Create(Preview, new XmlWriterSettings
                         {
                             ConformanceLevel = ConformanceLevel.Fragment,
                             OmitXmlDeclaration = true
                         }))
                         {
-                            writer.WriteNode(xml, defattr: true);
+#pragma warning disable CA1849 // The XML reader from SqlDataReader is used in synchronous mode.
+                            Writer.WriteNode(Xml, defattr: true);
+#pragma warning restore CA1849
                         }
-                        value = preview.Text.ToString();
-                        shortened = preview.Clipped;
+                        Value = Preview.Text.ToString();
+                        Shortened = Preview.Clipped;
                     }
                     break;
                 case "decimal" or "numeric":
-                    value = reader.GetSqlDecimal(ordinal).ToString();
+                    Value = Reader.GetSqlDecimal(Ordinal).ToString();
                     break;
                 default:
-                    object item = type == "sql_variant" ? reader.GetSqlValue(ordinal) :
-                        type == "json" ? reader.GetSqlJson(ordinal) : reader.GetValue(ordinal);
-                    value = item switch
+                    object Item = Type == "sql_variant" ? Reader.GetSqlValue(Ordinal) :
+                        Type == "json" ? Reader.GetSqlJson(Ordinal) : Reader.GetValue(Ordinal);
+                    Value = Item switch
                     {
-                        DateTime date when types[ordinal] == "date" => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                        DateTime date => date.ToString("yyyy-MM-dd HH:mm:ss.fffffff", CultureInfo.InvariantCulture),
-                        DateTimeOffset date => date.ToString("O", CultureInfo.InvariantCulture),
-                        TimeSpan time => time.ToString("c", CultureInfo.InvariantCulture),
-                        bool boolean => boolean ? "1" : "0",
-                        SqlBoolean boolean => boolean.Value ? "1" : "0",
-                        SqlJson json => json.Value,
-                        SqlDecimal number => number.ToString(),
-                        SqlVector<float> vector => JsonSerializer.Serialize(vector.Memory.ToArray()),
-                        SqlVector<Half> vector => JsonSerializer.Serialize(vector.Memory.ToArray()),
-                        byte[] bytes => "0x" + Convert.ToHexString(bytes),
-                        IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
-                        _ => item.ToString() ?? ""
+                        DateTime Date when Types[Ordinal] == "date" => Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        DateTime Date => Date.ToString("yyyy-MM-dd HH:mm:ss.fffffff", CultureInfo.InvariantCulture),
+                        DateTimeOffset Date => Date.ToString("O", CultureInfo.InvariantCulture),
+                        TimeSpan Time => Time.ToString("c", CultureInfo.InvariantCulture),
+                        bool Boolean => Boolean ? "1" : "0",
+                        SqlBoolean Boolean => Boolean.Value ? "1" : "0",
+                        SqlJson Json => Json.Value,
+                        SqlDecimal Number => Number.ToString(),
+                        SqlVector<float> Vector => JsonSerializer.Serialize(Vector.Memory.ToArray()),
+                        SqlVector<Half> Vector => JsonSerializer.Serialize(Vector.Memory.ToArray()),
+                        byte[] Bytes => "0x" + Convert.ToHexString(Bytes),
+                        IFormattable Formattable => Formattable.ToString(null, CultureInfo.InvariantCulture),
+                        _ => Item.ToString() ?? ""
                     };
-                    shortened = value.Length > TextLimit;
-                    if (shortened)
+                    Shortened = Value.Length > TextLimit;
+                    if (Shortened)
                     {
-                        value = value[..TextLimit];
+                        Value = Value[..TextLimit];
                     }
                     break;
             }
 
-            if (shortened)
+            if (Shortened)
             {
-                (truncated ??= new bool[types.Length])[ordinal] = true;
+                (Truncated ??= new bool[Types.Length])[Ordinal] = true;
             }
-            values[ordinal] = value;
+            Values[Ordinal] = Value;
         }
-        return new ResultRow(values, truncated);
+        return new ResultRow(Values, Truncated);
     }
 
-    private static async ValueTask PublishRowsAsync(List<ResultRow> rows, Func<QueryUpdate, ValueTask> publish)
+    private static async ValueTask PublishRowsAsync(List<ResultRow> Rows, Func<QueryUpdate, ValueTask> Publish)
     {
-        if (rows.Count > 0)
+        if (Rows.Count > 0)
         {
-            var update = new RowsReceived(rows.ToArray());
-            rows.Clear();
-            await publish(update).ConfigureAwait(false);
+            var Update = new RowsReceived(Rows.ToArray());
+            Rows.Clear();
+            await Publish(Update).ConfigureAwait(false);
         }
     }
 
@@ -432,36 +434,36 @@ public sealed partial class SqlServerSession
         internal StringBuilder Text => GetStringBuilder();
         internal bool Clipped { get; private set; }
 
-        public override void Write(char value)
+        public override void Write(char Value)
         {
             if (Text.Length == TextLimit)
             {
                 Clipped = true;
                 return;
             }
-            Text.Append(value);
+            Text.Append(Value);
         }
 
-        public override void Write(string? value) => Write(value.AsSpan());
+        public override void Write(string? Value) => Write(Value.AsSpan());
 
-        public override void Write(char[] buffer, int index, int count) => Write(buffer.AsSpan(index, count));
+        public override void Write(char[] Buffer, int Index, int Count) => Write(Buffer.AsSpan(Index, Count));
 
-        public override void Write(ReadOnlySpan<char> buffer)
+        public override void Write(ReadOnlySpan<char> Buffer)
         {
-            int count = Math.Min(buffer.Length, TextLimit - Text.Length);
-            Clipped |= count < buffer.Length;
-            Text.Append(buffer[..count]);
+            int Count = Math.Min(Buffer.Length, TextLimit - Text.Length);
+            Clipped |= Count < Buffer.Length;
+            Text.Append(Buffer[..Count]);
         }
     }
 }
 
-public sealed class SqlServerQueryException(SqlException cause, int firstLine)
-    : Exception(string.Join(Environment.NewLine, cause.Errors.Cast<SqlError>().Select(error =>
-        $"SQL Server {error.Number} (severity {error.Class}, state {error.State}{Location(error, firstLine)}): {error.Message}")), cause)
+public sealed class SqlServerQueryException(SqlException Cause, int FirstLine)
+    : Exception(string.Join(Environment.NewLine, Cause.Errors.Cast<SqlError>().Select(Error =>
+        $"SQL Server {Error.Number} (severity {Error.Class}, state {Error.State}{Location(Error, FirstLine)}): {Error.Message}")), Cause)
 {
-    public bool IsTimeout => cause.Number == -2;
+    public bool IsTimeout => Cause.Number == -2;
 
-    private static string Location(SqlError error, int firstLine) => !string.IsNullOrEmpty(error.Procedure)
-        ? $", {error.Procedure} line {error.LineNumber}"
-        : error.LineNumber > 0 ? $", line {firstLine + error.LineNumber - 1}" : "";
+    private static string Location(SqlError Error, int FirstLine) => !string.IsNullOrEmpty(Error.Procedure)
+        ? $", {Error.Procedure} line {Error.LineNumber}"
+        : Error.LineNumber > 0 ? $", line {FirstLine + Error.LineNumber - 1}" : "";
 }

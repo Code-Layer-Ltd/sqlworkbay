@@ -6,33 +6,33 @@ namespace SqlWorkbay.App;
 
 public partial class RoutineInspectorPane : UserControl
 {
-    internal RoutineInspectorPane(string target, RoutineDefinition definition)
+    internal RoutineInspectorPane(string Target, RoutineDefinition DefinitionArgument)
     {
         InitializeComponent();
-        RoutineName.Text = target;
-        Note.Text = definition.Note ?? "";
-        Note.Visibility = definition.Note is null ? Visibility.Collapsed : Visibility.Visible;
-        if (definition.Sql is { } sql)
+        RoutineName.Text = Target;
+        Note.Text = DefinitionArgument.Note ?? "";
+        Note.Visibility = DefinitionArgument.Note is null ? Visibility.Collapsed : Visibility.Visible;
+        if (DefinitionArgument.Sql is { } Sql)
         {
-            Definition.Text = sql;
+            Definition.Text = Sql;
             Definition.Visibility = Visibility.Visible;
         }
     }
 
-    internal RoutineInspectorPane(string target, RoutineDependencies dependencies, Func<string, string> quote)
+    internal RoutineInspectorPane(string Target, RoutineDependencies DependenciesArgument, Func<string, string> Quote)
     {
         InitializeComponent();
-        RoutineName.Text = target;
-        Note.Text = dependencies.Entries.Count == 0 ? $"No dependencies returned. {dependencies.Note}" : dependencies.Note;
-        Dependencies.ItemsSource = dependencies.Entries.Select(dependency =>
-            new DependencyRow(dependency.ReferencedBy ? "Referenced by" : "References", QualifiedName(dependency, quote),
-                dependency.Type)).ToArray();
-        Dependencies.Visibility = dependencies.Entries.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        RoutineName.Text = Target;
+        Note.Text = DependenciesArgument.Entries.Count == 0 ? $"No dependencies returned. {DependenciesArgument.Note}" : DependenciesArgument.Note;
+        Dependencies.ItemsSource = DependenciesArgument.Entries.Select(Dependency =>
+            new DependencyRow(Dependency.ReferencedBy ? "Referenced by" : "References", QualifiedName(Dependency, Quote),
+                Dependency.Type)).ToArray();
+        Dependencies.Visibility = DependenciesArgument.Entries.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private static string QualifiedName(RoutineDependency dependency, Func<string, string> quote) =>
-        string.Join(".", new[] { dependency.Server, dependency.Database, dependency.Schema, dependency.Name }
-            .SkipWhile(part => part is null).Select(part => part is null ? "" : quote(part)));
+    private static string QualifiedName(RoutineDependency Dependency, Func<string, string> Quote) =>
+        string.Join(".", new[] { Dependency.Server, Dependency.Database, Dependency.Schema, Dependency.Name }
+            .SkipWhile(Part => Part is null).Select(Part => Part is null ? "" : Quote(Part)));
 
     private sealed record DependencyRow(string Direction, string ObjectName, string Type);
 }

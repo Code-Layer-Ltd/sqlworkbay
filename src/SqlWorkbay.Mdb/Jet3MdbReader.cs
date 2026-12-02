@@ -42,7 +42,7 @@ internal sealed class Jet3MdbReader
     internal const int TextPreviewLimit = 2048;
     internal const int BinaryPreviewLimit = 128;
 
-    internal Jet3MdbReader(FileStream File, CancellationToken token)
+    internal Jet3MdbReader(FileStream File, CancellationToken Token)
     {
         this.File = File;
         long Length = File.Length;
@@ -74,27 +74,27 @@ internal sealed class Jet3MdbReader
             ?? throw new NotSupportedException($"Access code page {CodePage} is unsupported.");
         TextComparer = CultureInfo.GetCultureInfo(Collation).CompareInfo;
 
-        foreach (var row in ReadRows(ReadTable(2), token))
+        foreach (var Row in ReadRows(ReadTable(2), Token))
         {
-            if (row["Type"] is (short)1 && row["Name"] is string name && row["Id"] is int id
-                && row["Flags"] is int flags && (flags & unchecked((int)0x80000002)) == 0)
+            if (Row["Type"] is (short)1 && Row["Name"] is string Name && Row["Id"] is int Id
+                && Row["Flags"] is int Flags && (Flags & unchecked((int)0x80000002)) == 0)
             {
-                TablePages.Add(name, id & 0x00ffffff);
+                TablePages.Add(Name, Id & 0x00ffffff);
             }
         }
     }
 
     internal IEnumerable<string> TableNames => TablePages.Keys;
 
-    internal IReadOnlyList<Jet3Column> ReadColumns(string table) => TablePages.ContainsKey(table)
-        ? GetTable(table).Columns.Values.OrderBy(column => column.Slot).ToArray()
+    internal IReadOnlyList<Jet3Column> ReadColumns(string Table) => TablePages.ContainsKey(Table)
+        ? GetTable(Table).Columns.Values.OrderBy(Column => Column.Slot).ToArray()
         : [];
 
-    internal IEnumerable<Jet3Row> ReadRows(string table, CancellationToken token) =>
-        ReadRows(GetTable(table), token);
+    internal IEnumerable<Jet3Row> ReadRows(string Table, CancellationToken Token) =>
+        ReadRows(GetTable(Table), Token);
 
-    internal int CompareText(string left, string right) =>
-        TextComparer.Compare(left, right, CompareOptions.IgnoreCase);
+    internal int CompareText(string Left, string Right) =>
+        TextComparer.Compare(Left, Right, CompareOptions.IgnoreCase);
 
     private TableDefinition GetTable(string TableName)
     {
@@ -173,35 +173,35 @@ internal sealed class Jet3MdbReader
             Columns.Add(Name, new Jet3Column(Name, Type, Slot, IsFixed, ValueOffset, Size, Encoding));
         }
 
-        uint usageMap = BinaryPrimitives.ReadUInt32LittleEndian(Definition.AsSpan(35));
-        return new TableDefinition(PageNumber, usageMap, HasVariableColumns, Columns);
+        uint UsageMap = BinaryPrimitives.ReadUInt32LittleEndian(Definition.AsSpan(35));
+        return new TableDefinition(PageNumber, UsageMap, HasVariableColumns, Columns);
     }
 
-    private IEnumerable<Jet3Row> ReadRows(TableDefinition table, CancellationToken token)
+    private IEnumerable<Jet3Row> ReadRows(TableDefinition Table, CancellationToken Token)
     {
-        var record = new TableRecord(this, table);
+        var Record = new TableRecord(this, Table);
         // The current row is valid until the iterator moves to the next record.
-        var row = new Jet3Row((name, preview) => record.GetValue(name, preview, token));
-        foreach (int pageNumber in GetMappedPages(table.UsageMap, token))
+        var Row = new Jet3Row((Name, Preview) => Record.GetValue(Name, Preview, Token));
+        foreach (int PageNumber in GetMappedPages(Table.UsageMap, Token))
         {
-            token.ThrowIfCancellationRequested();
-            if (!record.LoadPage(pageNumber))
+            Token.ThrowIfCancellationRequested();
+            if (!Record.LoadPage(PageNumber))
             {
                 continue;
             }
 
-            for (int slot = 0; slot < record.RowCount; slot++)
+            for (int Slot = 0; Slot < Record.RowCount; Slot++)
             {
-                token.ThrowIfCancellationRequested();
-                if (record.LoadSlot(slot))
+                Token.ThrowIfCancellationRequested();
+                if (Record.LoadSlot(Slot))
                 {
-                    yield return row;
+                    yield return Row;
                 }
             }
         }
     }
 
-    private List<int> GetMappedPages(uint Pointer, CancellationToken token)
+    private List<int> GetMappedPages(uint Pointer, CancellationToken Token)
     {
         byte[] Page = new byte[PageSize];
         ReadPage((int)(Pointer >> 8), Page);
@@ -219,7 +219,7 @@ internal sealed class Jet3MdbReader
             byte[] Bitmap = new byte[PageSize];
             for (int Offset = 1; Offset <= Map.Length - sizeof(int); Offset += sizeof(int))
             {
-                token.ThrowIfCancellationRequested();
+                Token.ThrowIfCancellationRequested();
                 int MapPage = BinaryPrimitives.ReadInt32LittleEndian(Map[Offset..]);
                 if (MapPage == 0)
                     continue;
@@ -245,70 +245,70 @@ internal sealed class Jet3MdbReader
         File.ReadExactly(Buffer);
     }
 
-    private Jet3LongValue ReadLongValue(ReadOnlySpan<byte> field, Jet3Column column, bool preview, CancellationToken token)
+    private Jet3LongValue ReadLongValue(ReadOnlySpan<byte> Field, Jet3Column Column, bool Preview, CancellationToken Token)
     {
-        const int headerSize = 12;
-        if (field.Length < headerSize)
+        const int HeaderSize = 12;
+        if (Field.Length < HeaderSize)
         {
             throw new InvalidDataException("The Access database contains an incomplete long value header.");
         }
 
-        uint lengthAndFlags = BinaryPrimitives.ReadUInt32LittleEndian(field);
-        int length = (int)(lengthAndFlags & 0x3fffffff);
-        bool isText = column.Type == 0x0c;
-        int maxBytes = isText ? (preview ? column.Encoding.GetMaxByteCount(TextPreviewLimit) : length) : BinaryPreviewLimit;
-        int bytesToRead = Math.Min(length, maxBytes);
-        var data = new ArrayBufferWriter<byte>();
+        uint LengthAndFlags = BinaryPrimitives.ReadUInt32LittleEndian(Field);
+        int Length = (int)(LengthAndFlags & 0x3fffffff);
+        bool IsText = Column.Type == 0x0c;
+        int MaxBytes = IsText ? (Preview ? Column.Encoding.GetMaxByteCount(TextPreviewLimit) : Length) : BinaryPreviewLimit;
+        int BytesToRead = Math.Min(Length, MaxBytes);
+        var Data = new ArrayBufferWriter<byte>();
 
-        if ((lengthAndFlags & 0x80000000) != 0)
+        if ((LengthAndFlags & 0x80000000) != 0)
         {
-            if (length > field.Length - headerSize)
+            if (Length > Field.Length - HeaderSize)
             {
                 throw new InvalidDataException("The Access database contains an incomplete inline long value.");
             }
-            data.Write(field.Slice(headerSize, bytesToRead));
+            Data.Write(Field.Slice(HeaderSize, BytesToRead));
         }
         else
         {
-            bool singleRecord = (lengthAndFlags & 0x40000000) != 0;
-            uint pointer = BinaryPrimitives.ReadUInt32LittleEndian(field[4..]);
-            var page = new byte[PageSize];
-            var visited = new HashSet<uint>();
-            while (data.WrittenCount < bytesToRead)
+            bool SingleRecord = (LengthAndFlags & 0x40000000) != 0;
+            uint Pointer = BinaryPrimitives.ReadUInt32LittleEndian(Field[4..]);
+            var Page = new byte[PageSize];
+            var Visited = new HashSet<uint>();
+            while (Data.WrittenCount < BytesToRead)
             {
-                token.ThrowIfCancellationRequested();
-                if (pointer == 0 || !visited.Add(pointer))
+                Token.ThrowIfCancellationRequested();
+                if (Pointer == 0 || !Visited.Add(Pointer))
                 {
                     throw new InvalidDataException("The Access database contains an incomplete or cyclic long value.");
                 }
-                ReadPage((int)(pointer >> 8), page);
-                if (page[0] != 1 || !page.AsSpan(4, 4).SequenceEqual("LVAL"u8))
+                ReadPage((int)(Pointer >> 8), Page);
+                if (Page[0] != 1 || !Page.AsSpan(4, 4).SequenceEqual("LVAL"u8))
                 {
                     throw new InvalidDataException("The Access database contains an invalid long value page.");
                 }
-                var record = GetRecord(page, (byte)pointer, out _).Span;
-                if (!singleRecord)
+                var Record = GetRecord(Page, (byte)Pointer, out _).Span;
+                if (!SingleRecord)
                 {
-                    if (record.Length <= sizeof(uint))
+                    if (Record.Length <= sizeof(uint))
                     {
                         throw new InvalidDataException("The Access database contains an incomplete long value record.");
                     }
-                    pointer = BinaryPrimitives.ReadUInt32LittleEndian(record);
-                    record = record[sizeof(uint)..];
+                    Pointer = BinaryPrimitives.ReadUInt32LittleEndian(Record);
+                    Record = Record[sizeof(uint)..];
                 }
                 else
                 {
-                    pointer = 0;
+                    Pointer = 0;
                 }
 
-                int count = Math.Min(record.Length, bytesToRead - data.WrittenCount);
-                data.Write(record[..count]);
+                int Count = Math.Min(Record.Length, BytesToRead - Data.WrittenCount);
+                Data.Write(Record[..Count]);
             }
         }
 
-        string text = isText ? column.Encoding.GetString(data.WrittenSpan) : "0x" + Convert.ToHexString(data.WrittenSpan);
-        bool clippedText = preview && isText && text.Length > TextPreviewLimit;
-        return new Jet3LongValue(clippedText ? text[..TextPreviewLimit] : text, length > bytesToRead || clippedText);
+        string Text = IsText ? Column.Encoding.GetString(Data.WrittenSpan) : "0x" + Convert.ToHexString(Data.WrittenSpan);
+        bool ClippedText = Preview && IsText && Text.Length > TextPreviewLimit;
+        return new Jet3LongValue(ClippedText ? Text[..TextPreviewLimit] : Text, Length > BytesToRead || ClippedText);
     }
 
     private readonly FileStream File;
@@ -369,7 +369,7 @@ internal sealed class Jet3MdbReader
             return true;
         }
 
-        internal object GetValue(string Name, bool preview, CancellationToken token)
+        internal object GetValue(string Name, bool Preview, CancellationToken Token)
         {
             if (!Table.Columns.TryGetValue(Name, out var Column))
                 throw new IndexOutOfRangeException($"Access column '{Name}' was not found.");
@@ -412,7 +412,7 @@ internal sealed class Jet3MdbReader
                 0x08 => DateTime.FromOADate(BinaryPrimitives.ReadDoubleLittleEndian(Value)),
                 0x09 => Value.ToArray(),
                 0x0a => Column.Encoding.GetString(Value),
-                0x0b or 0x0c => Reader.ReadLongValue(Value, Column, preview, token),
+                0x0b or 0x0c => Reader.ReadLongValue(Value, Column, Preview, Token),
                 0x0f => new Guid(Value),
                 _ => throw new NotSupportedException($"Access column '{Name}' uses unsupported type 0x{Column.Type:X2}.")
             };

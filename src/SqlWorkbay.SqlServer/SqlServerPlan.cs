@@ -9,91 +9,91 @@ public static class SqlServerPlan
 {
     private static readonly XNamespace Showplan = "http://schemas.microsoft.com/sqlserver/2004/07/showplan";
 
-    public static ExecutionPlan Read(IReadOnlyList<string> documents, bool isActual = false)
+    public static ExecutionPlan Read(IReadOnlyList<string> Documents, bool IsActual = false)
     {
-        int remaining = 200;
-        bool limited = false;
-        var statements = new List<PlanOperator>();
-        foreach (string xml in documents)
+        int Remaining = 200;
+        bool Limited = false;
+        var Statements = new List<PlanOperator>();
+        foreach (string Xml in Documents)
         {
-            using var reader = CreateReader(xml);
-            var document = XDocument.Load(reader);
-            if (document.Root?.Name != Showplan + "ShowPlanXML")
+            using var Reader = CreateReader(Xml);
+            var Document = XDocument.Load(Reader);
+            if (Document.Root?.Name != Showplan + "ShowPlanXML")
             {
                 throw new InvalidOperationException("SQL Server did not return a showplan document.");
             }
 
-            foreach (var plan in document.Descendants(Showplan + "QueryPlan"))
+            foreach (var Plan in Document.Descendants(Showplan + "QueryPlan"))
             {
-                foreach (var element in plan.Elements(Showplan + "RelOp"))
+                foreach (var Element in Plan.Elements(Showplan + "RelOp"))
                 {
-                    limited |= remaining == 0;
-                    if (remaining > 0)
+                    Limited |= Remaining == 0;
+                    if (Remaining > 0)
                     {
-                        statements.Add(ReadOperator(element));
+                        Statements.Add(ReadOperator(Element));
                     }
                 }
             }
         }
 
-        PlanOperator? root = statements.Count switch
+        PlanOperator? Root = Statements.Count switch
         {
             0 => null,
-            1 => statements[0],
-            _ => new PlanOperator("Statement plans", null, null, null, null, [], statements)
+            1 => Statements[0],
+            _ => new PlanOperator("Statement plans", null, null, null, null, [], Statements)
         };
-        return new ExecutionPlan(string.Join(Environment.NewLine, documents), "XML", root, limited, isActual);
+        return new ExecutionPlan(string.Join(Environment.NewLine, Documents), "XML", Root, Limited, IsActual);
 
-        PlanOperator ReadOperator(XElement element)
+        PlanOperator ReadOperator(XElement Element)
         {
-            remaining--;
-            var children = new List<PlanOperator>();
-            foreach (var child in element.Elements().SelectMany(operation => operation.Elements(Showplan + "RelOp")))
+            Remaining--;
+            var Children = new List<PlanOperator>();
+            foreach (var Child in Element.Elements().SelectMany(Operation => Operation.Elements(Showplan + "RelOp")))
             {
-                if (remaining == 0)
+                if (Remaining == 0)
                 {
-                    limited = true;
+                    Limited = true;
                     break;
                 }
-                children.Add(ReadOperator(child));
+                Children.Add(ReadOperator(Child));
             }
 
-            var operations = element.Elements().ToArray();
-            var source = operations.SelectMany(operation => operation.Elements(Showplan + "Object")).FirstOrDefault();
-            var properties = element.Attributes().Select(attribute => KeyValuePair.Create(attribute.Name.LocalName, attribute.Value)).ToList();
-            if (source is not null)
+            var Operations = Element.Elements().ToArray();
+            var Source = Operations.SelectMany(Operation => Operation.Elements(Showplan + "Object")).FirstOrDefault();
+            var Properties = Element.Attributes().Select(AttributeArgument => KeyValuePair.Create(AttributeArgument.Name.LocalName, AttributeArgument.Value)).ToList();
+            if (Source is not null)
             {
-                properties.AddRange(source.Attributes().Select(attribute => KeyValuePair.Create(attribute.Name.LocalName, attribute.Value)));
+                Properties.AddRange(Source.Attributes().Select(AttributeArgument => KeyValuePair.Create(AttributeArgument.Name.LocalName, AttributeArgument.Value)));
             }
-            if (element.Element(Showplan + "Warnings") is { } warnings)
+            if (Element.Element(Showplan + "Warnings") is { } Warnings)
             {
-                properties.AddRange(warnings.Attributes().Select(attribute => KeyValuePair.Create(attribute.Name.LocalName, attribute.Value)));
-                properties.AddRange(warnings.Elements().Select(warning => KeyValuePair.Create(warning.Name.LocalName,
-                    string.Join(", ", warning.Attributes().Select(attribute => $"{attribute.Name.LocalName} {attribute.Value}")))));
+                Properties.AddRange(Warnings.Attributes().Select(AttributeArgument => KeyValuePair.Create(AttributeArgument.Name.LocalName, AttributeArgument.Value)));
+                Properties.AddRange(Warnings.Elements().Select(Warning => KeyValuePair.Create(Warning.Name.LocalName,
+                    string.Join(", ", Warning.Attributes().Select(AttributeArgument => $"{AttributeArgument.Name.LocalName} {AttributeArgument.Value}")))));
             }
-            string detail = string.Join(Environment.NewLine, operations.SelectMany(operation => operation.Elements())
-                .Where(predicate => predicate.Name == Showplan + "Predicate" || predicate.Name == Showplan + "SeekPredicates")
-                .SelectMany(predicate => predicate.Descendants(Showplan + "ScalarOperator").Attributes("ScalarString"))
-                .Select(attribute => attribute.Value).Distinct(StringComparer.Ordinal));
-            return new PlanOperator(Attribute(element, "PhysicalOp") ?? Attribute(element, "LogicalOp") ?? "Operator",
-                Attribute(source, "Table"), Attribute(source, "Index"), Attribute(element, "EstimateRows"),
-                Attribute(element, "EstimatedTotalSubtreeCost"), properties, children,
-                isActual ? ReadRuntime(element) : null, detail.Length == 0 ? null : detail);
+            string Detail = string.Join(Environment.NewLine, Operations.SelectMany(Operation => Operation.Elements())
+                .Where(Predicate => Predicate.Name == Showplan + "Predicate" || Predicate.Name == Showplan + "SeekPredicates")
+                .SelectMany(Predicate => Predicate.Descendants(Showplan + "ScalarOperator").Attributes("ScalarString"))
+                .Select(AttributeArgument => AttributeArgument.Value).Distinct(StringComparer.Ordinal));
+            return new PlanOperator(Attribute(Element, "PhysicalOp") ?? Attribute(Element, "LogicalOp") ?? "Operator",
+                Attribute(Source, "Table"), Attribute(Source, "Index"), Attribute(Element, "EstimateRows"),
+                Attribute(Element, "EstimatedTotalSubtreeCost"), Properties, Children,
+                IsActual ? ReadRuntime(Element) : null, Detail.Length == 0 ? null : Detail);
         }
     }
 
-    internal static bool HasPlanRoot(string xml)
+    internal static bool HasPlanRoot(string Xml)
     {
-        if (!xml.AsSpan().TrimStart().StartsWith("<", StringComparison.Ordinal))
+        if (!Xml.AsSpan().TrimStart().StartsWith("<", StringComparison.Ordinal))
         {
             return false;
         }
 
         try
         {
-            using var reader = CreateReader(xml);
-            return reader.MoveToContent() == XmlNodeType.Element && reader.LocalName == "ShowPlanXML" &&
-                reader.NamespaceURI == Showplan.NamespaceName;
+            using var Reader = CreateReader(Xml);
+            return Reader.MoveToContent() == XmlNodeType.Element && Reader.LocalName == "ShowPlanXML" &&
+                Reader.NamespaceURI == Showplan.NamespaceName;
         }
         catch (XmlException)
         {
@@ -101,35 +101,35 @@ public static class SqlServerPlan
         }
     }
 
-    private static XmlReader CreateReader(string xml) => XmlReader.Create(new StringReader(xml), new XmlReaderSettings
+    private static XmlReader CreateReader(string Xml) => XmlReader.Create(new StringReader(Xml), new XmlReaderSettings
     {
         DtdProcessing = DtdProcessing.Prohibit,
         MaxCharactersInDocument = 32 * 1024 * 1024
     });
 
-    private static PlanRuntime? ReadRuntime(XElement element)
+    private static PlanRuntime? ReadRuntime(XElement Element)
     {
-        var threads = element.Element(Showplan + "RunTimeInformation")?.Elements(Showplan + "RunTimeCountersPerThread").ToArray();
-        if (threads is null or { Length: 0 })
+        var Threads = Element.Element(Showplan + "RunTimeInformation")?.Elements(Showplan + "RunTimeCountersPerThread").ToArray();
+        if (Threads is null or { Length: 0 })
         {
             return null;
         }
 
-        var executions = threads.Select(thread => long.TryParse(Attribute(thread, "ActualExecutions"), NumberStyles.None,
-            CultureInfo.InvariantCulture, out var value) ? (long?)value : null).OfType<long>().ToArray();
-        long? totalExecutions = executions.Length == 0 ? null : executions.Sum();
-        return new PlanRuntime(Sum("ActualRows"), totalExecutions, threads.Select(thread => Number(thread, "ActualElapsedms")).Max(),
-            CpuMilliseconds: Sum("ActualCPUms"), RowsRead: Sum("ActualRowsRead"), WasSkipped: totalExecutions == 0);
+        var Executions = Threads.Select(Thread => long.TryParse(Attribute(Thread, "ActualExecutions"), NumberStyles.None,
+            CultureInfo.InvariantCulture, out var Value) ? (long?)Value : null).OfType<long>().ToArray();
+        long? TotalExecutions = Executions.Length == 0 ? null : Executions.Sum();
+        return new PlanRuntime(Sum("ActualRows"), TotalExecutions, Threads.Max(Thread => Number(Thread, "ActualElapsedms")),
+            CpuMilliseconds: Sum("ActualCPUms"), RowsRead: Sum("ActualRowsRead"), WasSkipped: TotalExecutions == 0);
 
-        decimal? Sum(string name)
+        decimal? Sum(string Name)
         {
-            var values = threads.Select(thread => Number(thread, name)).OfType<decimal>().ToArray();
-            return values.Length == 0 ? null : values.Sum();
+            var Values = Threads.Select(Thread => Number(Thread, Name)).OfType<decimal>().ToArray();
+            return Values.Length == 0 ? null : Values.Sum();
         }
     }
 
-    private static decimal? Number(XElement element, string name) =>
-        decimal.TryParse(Attribute(element, name), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : null;
+    private static decimal? Number(XElement Element, string Name) =>
+        decimal.TryParse(Attribute(Element, Name), NumberStyles.Float, CultureInfo.InvariantCulture, out var Value) ? Value : null;
 
-    private static string? Attribute(XElement? element, string name) => (string?)element?.Attribute(name);
+    private static string? Attribute(XElement? Element, string Name) => (string?)Element?.Attribute(Name);
 }

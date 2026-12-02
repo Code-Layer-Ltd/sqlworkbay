@@ -9,40 +9,42 @@ public enum PostgreSqlTlsMode
     Disable
 }
 
-public sealed class PostgreSqlConnectionOptions(string host, ushort port, string user, string password)
+public sealed class PostgreSqlConnectionOptions(string HostArgument, ushort PortArgument, string UserArgument, string PasswordArgument)
 {
-    public string Host { get; } = host;
-    public ushort Port { get; } = port;
-    public string User { get; } = user;
-    public string Password { get; } = password;
+    public string Host { get; } = HostArgument;
+    public ushort Port { get; } = PortArgument;
+    public string User { get; } = UserArgument;
+    public string Password { get; } = PasswordArgument;
     public string Database { get; init; } = "";
     public string RootCertificate { get; init; } = "";
     public PostgreSqlTlsMode TlsMode { get; init; } = PostgreSqlTlsMode.VerifyFull;
 
-    internal NpgsqlConnection CreateConnection(string? database = null)
+    internal NpgsqlConnection CreateConnection(string? TargetDatabase = null)
     {
-        var builder = new NpgsqlConnectionStringBuilder
+        var Builder = new NpgsqlConnectionStringBuilder
         {
             Host = Host,
             Port = Port,
             Username = User,
             Password = Password,
-            Database = string.IsNullOrEmpty(database) ? Database : database,
-            SslMode = TlsMode switch
-            {
-                PostgreSqlTlsMode.VerifyFull => SslMode.VerifyFull,
-                PostgreSqlTlsMode.Require => SslMode.Require,
-                PostgreSqlTlsMode.Disable => SslMode.Disable,
-                _ => throw new ArgumentOutOfRangeException(nameof(TlsMode))
-            },
+            Database = string.IsNullOrEmpty(TargetDatabase) ? Database : TargetDatabase,
+            SslMode = ToSslMode(TlsMode),
             GssEncryptionMode = GssEncryptionMode.Disable,
             ApplicationName = "SQL Workbay",
             Pooling = false
         };
         if (TlsMode == PostgreSqlTlsMode.VerifyFull && RootCertificate.Length > 0)
         {
-            builder.RootCertificate = RootCertificate;
+            Builder.RootCertificate = RootCertificate;
         }
-        return new NpgsqlConnection(builder.ConnectionString);
+        return new NpgsqlConnection(Builder.ConnectionString);
     }
+
+    private static SslMode ToSslMode(PostgreSqlTlsMode TlsMode) => TlsMode switch
+    {
+        PostgreSqlTlsMode.VerifyFull => SslMode.VerifyFull,
+        PostgreSqlTlsMode.Require => SslMode.Require,
+        PostgreSqlTlsMode.Disable => SslMode.Disable,
+        _ => throw new ArgumentOutOfRangeException(nameof(TlsMode))
+    };
 }

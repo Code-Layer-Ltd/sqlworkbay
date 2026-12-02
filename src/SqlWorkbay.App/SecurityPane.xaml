@@ -1,7 +1,7 @@
 <UserControl x:Class="SqlWorkbay.App.SecurityPane"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Background="{DynamicResource DocumentSurface}" Loaded="LoadSecurity">
+        Background="{DynamicResource DocumentSurface}" Loaded="LoadSecurityAsync">
     <Grid Margin="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -11,10 +11,10 @@
         <WrapPanel Margin="0,0,0,8">
             <Label x:Name="ScopeLabel" Content="_Scope" Target="{Binding ElementName=ScopePicker}" />
             <ComboBox x:Name="ScopePicker" Width="200" Height="29" Margin="0,0,8,0"
-                      DisplayMemberPath="Label" SelectionChanged="ChangeScope" AutomationProperties.Name="Security scope" />
-            <Button x:Name="RefreshButton" Content="_Refresh" Style="{StaticResource WorkbayButton}" Click="RefreshSecurity"
+                      DisplayMemberPath="Label" SelectionChanged="ChangeScopeAsync" AutomationProperties.Name="Security scope" />
+            <Button x:Name="RefreshButton" Content="_Refresh" Style="{StaticResource WorkbayButton}" Click="RefreshSecurityAsync"
                     Margin="0,0,8,0" />
-            <Button x:Name="NewButton" Content="_New…" Style="{StaticResource WorkbayButton}" Click="CreatePrincipal" />
+            <Button x:Name="NewButton" Content="_New…" Style="{StaticResource WorkbayButton}" Click="CreatePrincipalAsync" />
         </WrapPanel>
         <StackPanel Grid.Row="1" Margin="0,0,0,8">
             <TextBlock x:Name="StatusText" Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" />
@@ -29,7 +29,7 @@
             </Grid.ColumnDefinitions>
             <DataGrid x:Name="PrincipalsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                       SelectionMode="Single" RowHeight="26" AlternatingRowBackground="{DynamicResource AlternateRow}"
-                      SelectionChanged="SelectPrincipal" AutomationProperties.Name="Security principals">
+                      SelectionChanged="SelectPrincipalAsync" AutomationProperties.Name="Security principals">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="Name" Binding="{Binding DisplayName}" Width="2*" MinWidth="126" />
                     <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="*" MinWidth="96" />
@@ -51,11 +51,11 @@
                     <TextBlock x:Name="SelectionDetails" Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" />
                 </StackPanel>
                 <WrapPanel Grid.Row="1" Margin="0,0,0,5">
-                    <Button x:Name="RolesButton" Content="_Roles…" Style="{StaticResource WorkbayButton}" Click="EditRoles" Margin="0,0,5,4" />
-                    <Button x:Name="PermissionsButton" Content="_Permissions…" Style="{StaticResource WorkbayButton}" Click="EditPermissions" Margin="0,0,5,4" />
-                    <Button x:Name="PasswordButton" Content="Set Pass_word…" Style="{StaticResource WorkbayButton}" Click="SetPassword" Margin="0,0,5,4" />
-                    <Button x:Name="LockButton" Style="{StaticResource WorkbayButton}" Click="ToggleLock" Margin="0,0,5,4" />
-                    <Button x:Name="DropButton" Content="_Drop…" Style="{StaticResource WorkbayButton}" Click="DropPrincipal" Margin="0,0,0,4" />
+                    <Button x:Name="RolesButton" Content="_Roles…" Style="{StaticResource WorkbayButton}" Click="EditRolesAsync" Margin="0,0,5,4" />
+                    <Button x:Name="PermissionsButton" Content="_Permissions…" Style="{StaticResource WorkbayButton}" Click="EditPermissionsAsync" Margin="0,0,5,4" />
+                    <Button x:Name="PasswordButton" Content="Set Pass_word…" Style="{StaticResource WorkbayButton}" Click="SetPasswordAsync" Margin="0,0,5,4" />
+                    <Button x:Name="LockButton" Style="{StaticResource WorkbayButton}" Click="ToggleLockAsync" Margin="0,0,5,4" />
+                    <Button x:Name="DropButton" Content="_Drop…" Style="{StaticResource WorkbayButton}" Click="DropPrincipalAsync" Margin="0,0,0,4" />
                 </WrapPanel>
                 <TextBlock x:Name="DetailNote" Grid.Row="2" Margin="0,0,0,6" Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" />
                 <TabControl Grid.Row="3" AutomationProperties.Name="Security details">

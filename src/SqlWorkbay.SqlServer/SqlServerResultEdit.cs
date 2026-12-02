@@ -9,13 +9,13 @@ namespace SqlWorkbay.SqlServer;
 
 public sealed class SqlServerResultEdit : IResultEdit
 {
-    internal SqlServerResultEdit(ResultColumnOrigin target, SqlServerColumn column, string? original,
-        IReadOnlyList<(SqlServerColumn Column, string Value)> keys)
+    internal SqlServerResultEdit(ResultColumnOrigin TargetArgument, SqlServerColumn ColumnArgument, string? Original,
+        IReadOnlyList<(SqlServerColumn Column, string Value)> KeysArgument)
     {
-        Target = target;
-        Column = column;
-        OriginalValue = original;
-        Keys = keys;
+        Target = TargetArgument;
+        Column = ColumnArgument;
+        OriginalValue = Original;
+        Keys = KeysArgument;
     }
 
     public ResultColumnOrigin Target { get; }
@@ -24,16 +24,16 @@ public sealed class SqlServerResultEdit : IResultEdit
     internal SqlServerColumn Column { get; }
     internal IReadOnlyList<(SqlServerColumn Column, string Value)> Keys { get; }
 
-    public static int CountRows(IEnumerable<ResultEditChange> changes) => GroupRows(changes).Count();
+    public static int CountRows(IEnumerable<ResultEditChange> Changes) => GroupRows(Changes).Count();
 
-    public static IReadOnlyList<SqlServerResultUpdate> BuildUpdates(IEnumerable<ResultEditChange> changes) =>
-        GroupRows(changes).Select(group => new SqlServerResultUpdate(group.Key, group.ToArray())).ToArray();
+    public static IReadOnlyList<SqlServerResultUpdate> BuildUpdates(IEnumerable<ResultEditChange> Changes) =>
+        GroupRows(Changes).Select(Group => new SqlServerResultUpdate(Group.Key, Group.ToArray())).ToArray();
 
-    private static IEnumerable<IGrouping<SqlServerResultEdit, ResultEditChange>> GroupRows(IEnumerable<ResultEditChange> changes) =>
-        changes.GroupBy(change => (SqlServerResultEdit)change.Edit, RowComparer.Instance);
+    private static IEnumerable<IGrouping<SqlServerResultEdit, ResultEditChange>> GroupRows(IEnumerable<ResultEditChange> Changes) =>
+        Changes.GroupBy(Change => (SqlServerResultEdit)Change.Edit, RowComparer.Instance);
 
-    internal static bool IsSupported(SqlServerColumn column) => !column.UserDefined && !column.Encrypted &&
-        column.Type is "bit" or "tinyint" or "smallint" or "int" or "bigint" or "decimal" or "numeric" or "money" or
+    internal static bool IsSupported(SqlServerColumn Column) => !Column.UserDefined && !Column.Encrypted &&
+        Column.Type is "bit" or "tinyint" or "smallint" or "int" or "bigint" or "decimal" or "numeric" or "money" or
             "smallmoney" or "char" or "varchar" or "nchar" or "nvarchar" or "date" or "datetime" or "datetime2" or
             "smalldatetime" or "datetimeoffset" or "time" or "uniqueidentifier" or "binary" or "varbinary" or "timestamp" or "rowversion";
 
@@ -41,98 +41,98 @@ public sealed class SqlServerResultEdit : IResultEdit
     {
         internal static readonly RowComparer Instance = new();
 
-        public bool Equals(SqlServerResultEdit? x, SqlServerResultEdit? y) => ReferenceEquals(x, y) ||
-            x is not null && y is not null && x.Target.Database == y.Target.Database && x.Column.ObjectId == y.Column.ObjectId &&
-            x.Keys.SequenceEqual(y.Keys);
+        public bool Equals(SqlServerResultEdit? X, SqlServerResultEdit? Y) => ReferenceEquals(X, Y) ||
+            (X is not null && Y is not null && X.Target.Database == Y.Target.Database && X.Column.ObjectId == Y.Column.ObjectId &&
+            X.Keys.SequenceEqual(Y.Keys));
 
-        public int GetHashCode(SqlServerResultEdit edit)
+        public int GetHashCode(SqlServerResultEdit Edit)
         {
-            var hash = new HashCode();
-            hash.Add(edit.Target.Database, StringComparer.Ordinal);
-            hash.Add(edit.Column.ObjectId);
-            foreach (var key in edit.Keys)
+            var Hash = new HashCode();
+            Hash.Add(Edit.Target.Database, StringComparer.Ordinal);
+            Hash.Add(Edit.Column.ObjectId);
+            foreach (var Key in Edit.Keys)
             {
-                hash.Add(key);
+                Hash.Add(Key);
             }
-            return hash.ToHashCode();
+            return Hash.ToHashCode();
         }
     }
 }
 
 public sealed class SqlServerResultUpdate : IResultUpdate
 {
-    internal SqlServerResultUpdate(SqlServerResultEdit first, IReadOnlyList<ResultEditChange> changes)
+    internal SqlServerResultUpdate(SqlServerResultEdit FirstArgument, IReadOnlyList<ResultEditChange> ChangesArgument)
     {
-        First = first;
-        Changes = changes;
-        Table = new DatabaseObject(first.Target.Schema, first.Target.Table, DatabaseObjectKind.Table, first.Target.Database);
-        string target = QualifiedName(Table);
-        var parameters = new List<EditParameter>();
-        var checks = new List<string>();
-        var readback = new List<string>();
-        var assignments = new List<string>();
-        foreach (var (column, value) in first.Keys)
+        First = FirstArgument;
+        Changes = ChangesArgument;
+        Table = new DatabaseObject(FirstArgument.Target.Schema, FirstArgument.Target.Table, DatabaseObjectKind.Table, FirstArgument.Target.Database);
+        string Target = QualifiedName(Table);
+        var ParametersValue = new List<EditParameter>();
+        var Checks = new List<string>();
+        var Readback = new List<string>();
+        var Assignments = new List<string>();
+        foreach (var (ColumnValue, Value) in FirstArgument.Keys)
         {
-            string predicate = Predicate(column, value);
-            checks.Add(predicate);
-            if (column.KeyOrdinal > 0)
+            string PredicateValue = Predicate(ColumnValue, Value);
+            Checks.Add(PredicateValue);
+            if (ColumnValue.KeyOrdinal > 0)
             {
-                readback.Add(predicate);
+                Readback.Add(PredicateValue);
             }
         }
-        var seen = new HashSet<int>();
-        foreach (var change in changes)
+        var Seen = new HashSet<int>();
+        foreach (var Change in ChangesArgument)
         {
-            var edit = (SqlServerResultEdit)change.Edit;
-            if (!seen.Add(edit.Column.Ordinal))
+            var Edit = (SqlServerResultEdit)Change.Edit;
+            if (!Seen.Add(Edit.Column.Ordinal))
             {
-                throw new InvalidOperationException($"Column {edit.Column.Name} is edited more than once for the same row.");
+                throw new InvalidOperationException($"Column {Edit.Column.Name} is edited more than once for the same row.");
             }
-            if (change.Value is null && !edit.AllowsNull)
+            if (Change.Value is null && !Edit.AllowsNull)
             {
-                throw new InvalidOperationException($"Column {edit.Column.Name} requires a value.");
+                throw new InvalidOperationException($"Column {Edit.Column.Name} requires a value.");
             }
-            checks.Add(Predicate(edit.Column, edit.OriginalValue));
-            assignments.Add($"{QuoteIdentifier(edit.Column.Name)} = {Parameter(edit.Column, change.Value)}");
+            Checks.Add(Predicate(Edit.Column, Edit.OriginalValue));
+            Assignments.Add($"{QuoteIdentifier(Edit.Column.Name)} = {Parameter(Edit.Column, Change.Value)}");
         }
 
-        Parameters = parameters;
-        if (first.Keys.FirstOrDefault(key => key.Column.Type is "timestamp" or "rowversion").Column is { } revision)
+        Parameters = ParametersValue;
+        if (FirstArgument.Keys.FirstOrDefault(Key => Key.Column.Type is "timestamp" or "rowversion").Column is { } Revision)
         {
-            RowVersion = first.Target with { Column = revision.Name };
+            RowVersion = FirstArgument.Target with { Column = Revision.Name };
         }
-        UpdateSql = $"UPDATE {target} SET {string.Join(", ", assignments)}\r\n" +
-            $"OUTPUT CONVERT(bit, 1) INTO @SqlWorkbayAffected\r\nWHERE {string.Join("\r\n  AND ", checks)};";
-        var storedColumns = changes.Select(change => QuoteIdentifier(change.Edit.Target.Column));
-        if (RowVersion is { } rowVersion)
+        UpdateSql = $"UPDATE {Target} SET {string.Join(", ", Assignments)}\r\n" +
+            $"OUTPUT CONVERT(bit, 1) INTO @SqlWorkbayAffected\r\nWHERE {string.Join("\r\n  AND ", Checks)};";
+        var StoredColumns = ChangesArgument.Select(Change => QuoteIdentifier(Change.Edit.Target.Column));
+        if (RowVersion is { } RowVersionValue)
         {
-            storedColumns = storedColumns.Append(QuoteIdentifier(rowVersion.Column));
+            StoredColumns = StoredColumns.Append(QuoteIdentifier(RowVersionValue.Column));
         }
-        ReadbackSql = $"SELECT {string.Join(", ", storedColumns)} " +
-            $"FROM {target} WHERE {string.Join(" AND ", readback)};";
-        Sql = string.Join("\r\n", parameters.Select(parameter => parameter.Declaration)) + "\r\n" +
+        ReadbackSql = $"SELECT {string.Join(", ", StoredColumns)} " +
+            $"FROM {Target} WHERE {string.Join(" AND ", Readback)};";
+        Sql = string.Join("\r\n", ParametersValue.Select(ParameterArgument => ParameterArgument.Declaration)) + "\r\n" +
             "DECLARE @SqlWorkbayAffected table (value bit NOT NULL);\r\n" + UpdateSql +
             "\r\nIF (SELECT COUNT_BIG(*) FROM @SqlWorkbayAffected) <> 1 THROW 51000, 'The original row or values changed.', 1;";
 
-        string Parameter(SqlServerColumn column, string? value)
+        string Parameter(SqlServerColumn ColumnArgument, string? Value)
         {
-            var parameter = EditParameter.Create($"@p{parameters.Count}", column, value);
-            parameters.Add(parameter);
-            return parameter.Name;
+            var ParameterValue = EditParameter.Create($"@p{ParametersValue.Count}", ColumnArgument, Value);
+            ParametersValue.Add(ParameterValue);
+            return ParameterValue.Name;
         }
 
-        string Predicate(SqlServerColumn column, string? value)
+        string Predicate(SqlServerColumn ColumnArgument, string? Value)
         {
-            string name = QuoteIdentifier(column.Name);
-            if (value is null)
+            string Name = QuoteIdentifier(ColumnArgument.Name);
+            if (Value is null)
             {
-                return $"{name} IS NULL";
+                return $"{Name} IS NULL";
             }
-            string parameter = Parameter(column, value);
-            return column.Type is "char" or "varchar" or "nchar" or "nvarchar"
-                ? $"DATALENGTH(CONVERT(nvarchar(max), {name})) = DATALENGTH({parameter}) AND " +
-                  $"CONVERT(varbinary(max), CONVERT(nvarchar(max), {name})) = CONVERT(varbinary(max), {parameter})"
-                : $"{name} = {parameter}";
+            string ParameterValue = Parameter(ColumnArgument, Value);
+            return ColumnArgument.Type is "char" or "varchar" or "nchar" or "nvarchar"
+                ? $"DATALENGTH(CONVERT(nvarchar(max), {Name})) = DATALENGTH({ParameterValue}) AND " +
+                  $"CONVERT(varbinary(max), CONVERT(nvarchar(max), {Name})) = CONVERT(varbinary(max), {ParameterValue})"
+                : $"{Name} = {ParameterValue}";
         }
     }
 
@@ -158,73 +158,73 @@ internal sealed record EditParameter(string Name, SqlDbType Type, string Declara
         Scale = Scale
     };
 
-    internal static EditParameter Create(string name, SqlServerColumn column, string? text)
+    internal static EditParameter Create(string Name, SqlServerColumn Column, string? Text)
     {
         try
         {
-            var type = column.Type switch
+            var Type = Column.Type switch
             {
                 "char" or "varchar" or "nchar" or "nvarchar" => SqlDbType.NVarChar,
                 "timestamp" or "rowversion" or "binary" or "varbinary" => SqlDbType.VarBinary,
                 "numeric" => SqlDbType.Decimal,
-                _ => Enum.Parse<SqlDbType>(column.Type, ignoreCase: true)
+                _ => Enum.Parse<SqlDbType>(Column.Type, ignoreCase: true)
             };
-            string declaration = type switch
+            string Declaration = Type switch
             {
                 SqlDbType.NVarChar => "nvarchar(max)",
                 SqlDbType.VarBinary => "varbinary(max)",
-                _ => column.TypeDeclaration
+                _ => Column.TypeDeclaration
             };
-            int size = type is SqlDbType.NVarChar or SqlDbType.VarBinary ? -1 : 0;
-            if (text is null)
+            int Size = Type is SqlDbType.NVarChar or SqlDbType.VarBinary ? -1 : 0;
+            if (Text is null)
             {
-                return new EditParameter(name, type, declaration, DBNull.Value, "NULL", size, column.Precision, column.Scale);
+                return new EditParameter(Name, Type, Declaration, DBNull.Value, "NULL", Size, Column.Precision, Column.Scale);
             }
-            var culture = CultureInfo.InvariantCulture;
-            object value = type switch
+            var Culture = CultureInfo.InvariantCulture;
+            object Value = Type switch
             {
-                SqlDbType.NVarChar => text,
-                SqlDbType.VarBinary when text.StartsWith("0x", StringComparison.OrdinalIgnoreCase) => Convert.FromHexString(text.AsSpan(2)),
-                SqlDbType.Bit when text is "0" or "1" => text == "1",
-                SqlDbType.TinyInt => byte.Parse(text, NumberStyles.Integer, culture),
-                SqlDbType.SmallInt => short.Parse(text, NumberStyles.Integer, culture),
-                SqlDbType.Int => int.Parse(text, NumberStyles.Integer, culture),
-                SqlDbType.BigInt => long.Parse(text, NumberStyles.Integer, culture),
-                SqlDbType.Decimal => ExactDecimal(text, column),
-                SqlDbType.Money or SqlDbType.SmallMoney => decimal.Parse(text, NumberStyles.Number, culture),
-                SqlDbType.Date => DateTime.ParseExact(text, "yyyy-MM-dd", culture),
-                SqlDbType.Time => TimeSpan.Parse(text, culture),
-                SqlDbType.DateTimeOffset => DateTimeOffset.Parse(text, culture, DateTimeStyles.None),
+                SqlDbType.NVarChar => Text,
+                SqlDbType.VarBinary when Text.StartsWith("0x", StringComparison.OrdinalIgnoreCase) => Convert.FromHexString(Text.AsSpan(2)),
+                SqlDbType.Bit when Text is "0" or "1" => Text == "1",
+                SqlDbType.TinyInt => byte.Parse(Text, NumberStyles.Integer, Culture),
+                SqlDbType.SmallInt => short.Parse(Text, NumberStyles.Integer, Culture),
+                SqlDbType.Int => int.Parse(Text, NumberStyles.Integer, Culture),
+                SqlDbType.BigInt => long.Parse(Text, NumberStyles.Integer, Culture),
+                SqlDbType.Decimal => ExactDecimal(Text, Column),
+                SqlDbType.Money or SqlDbType.SmallMoney => decimal.Parse(Text, NumberStyles.Number, Culture),
+                SqlDbType.Date => DateTime.ParseExact(Text, "yyyy-MM-dd", Culture),
+                SqlDbType.Time => TimeSpan.Parse(Text, Culture),
+                SqlDbType.DateTimeOffset => DateTimeOffset.Parse(Text, Culture, DateTimeStyles.None),
                 SqlDbType.DateTime or SqlDbType.DateTime2 or SqlDbType.SmallDateTime =>
-                    DateTime.Parse(text, culture, DateTimeStyles.None),
-                SqlDbType.UniqueIdentifier => Guid.Parse(text),
+                    DateTime.Parse(Text, Culture, DateTimeStyles.None),
+                SqlDbType.UniqueIdentifier => Guid.Parse(Text),
                 _ => throw new FormatException()
             };
-            string literal = value switch
+            string Literal = Value switch
             {
-                byte[] bytes => "0x" + Convert.ToHexString(bytes),
-                DateTime date when type == SqlDbType.Date => UnicodeLiteral(date.ToString("yyyy-MM-dd", culture)),
-                DateTime date => UnicodeLiteral(date.ToString("yyyy-MM-ddTHH:mm:ss.fffffff", culture)),
-                DateTimeOffset date => UnicodeLiteral(date.ToString("O", culture)),
-                TimeSpan time => UnicodeLiteral(time.ToString("c", culture)),
-                Guid guid => UnicodeLiteral(guid.ToString()),
-                string textValue => UnicodeLiteral(textValue),
-                bool boolean => boolean ? "1" : "0",
-                IFormattable formattable => formattable.ToString(null, culture),
-                _ => value.ToString()!
+                byte[] Bytes => "0x" + Convert.ToHexString(Bytes),
+                DateTime Date when Type == SqlDbType.Date => UnicodeLiteral(Date.ToString("yyyy-MM-dd", Culture)),
+                DateTime Date => UnicodeLiteral(Date.ToString("yyyy-MM-ddTHH:mm:ss.fffffff", Culture)),
+                DateTimeOffset Date => UnicodeLiteral(Date.ToString("O", Culture)),
+                TimeSpan Time => UnicodeLiteral(Time.ToString("c", Culture)),
+                Guid GuidValue => UnicodeLiteral(GuidValue.ToString()),
+                string TextValue => UnicodeLiteral(TextValue),
+                bool Boolean => Boolean ? "1" : "0",
+                IFormattable Formattable => Formattable.ToString(null, Culture),
+                _ => Value.ToString()!
             };
-            return new EditParameter(name, type, declaration, value, literal, size, column.Precision, column.Scale);
+            return new EditParameter(Name, Type, Declaration, Value, Literal, Size, Column.Precision, Column.Scale);
         }
-        catch (Exception exception) when (exception is FormatException or OverflowException or SqlTypeException or ArgumentException)
+        catch (Exception Error) when (Error is FormatException or OverflowException or SqlTypeException or ArgumentException)
         {
-            throw new InvalidOperationException($"Enter a valid {column.TypeDeclaration} value for {column.Name}.", exception);
+            throw new InvalidOperationException($"Enter a valid {Column.TypeDeclaration} value for {Column.Name}.", Error);
         }
     }
 
-    private static SqlDecimal ExactDecimal(string text, SqlServerColumn column)
+    private static SqlDecimal ExactDecimal(string Text, SqlServerColumn Column)
     {
-        var value = SqlDecimal.Parse(text);
-        var converted = SqlDecimal.ConvertToPrecScale(value, column.Precision, column.Scale);
-        return value.CompareTo(converted) == 0 ? converted : throw new FormatException();
+        var Value = SqlDecimal.Parse(Text);
+        var Converted = SqlDecimal.ConvertToPrecScale(Value, Column.Precision, Column.Scale);
+        return Value.CompareTo(Converted) == 0 ? Converted : throw new FormatException();
     }
 }

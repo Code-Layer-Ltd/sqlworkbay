@@ -13,127 +13,127 @@ internal sealed record UserDataDirectory(string DirectoryPath, string? Migration
     internal const string QueryDraftsFolder = "QueryDrafts";
     internal const string CrashLogsFolder = "CrashLogs";
 
-    internal static UserDataDirectory Open(string? legacyDirectory = null)
+    internal static UserDataDirectory Open(string? LegacyDirectory = null)
     {
-        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+        string LocalAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
             Environment.SpecialFolderOption.DoNotVerify);
-        if (string.IsNullOrEmpty(localAppData))
+        if (string.IsNullOrEmpty(LocalAppData))
         {
             throw new IOException("Windows did not provide a LocalAppData folder for this user.");
         }
 
-        return Open(Path.Combine(localAppData, FolderName), legacyDirectory ?? AppContext.BaseDirectory,
-            Path.Combine(localAppData, PreviousFolderName));
+        return Open(Path.Combine(LocalAppData, FolderName), LegacyDirectory ?? AppContext.BaseDirectory,
+            Path.Combine(LocalAppData, PreviousFolderName));
     }
 
-    internal static UserDataDirectory Open(string destination, string legacyDirectory, string? previousUserData = null)
+    internal static UserDataDirectory Open(string Destination, string LegacyDirectory, string? PreviousUserData = null)
     {
-        Directory.CreateDirectory(destination);
-        var errors = new List<string>();
-        if (previousUserData is not null)
+        Directory.CreateDirectory(Destination);
+        var Errors = new List<string>();
+        if (PreviousUserData is not null)
         {
-            MigratePreviousUserData(previousUserData, destination, errors);
+            MigratePreviousUserData(PreviousUserData, Destination, Errors);
         }
-        if (!Directory.Exists(legacyDirectory))
+        if (!Directory.Exists(LegacyDirectory))
         {
-            errors.Add($"Could not open the previous data folder: {legacyDirectory}");
+            Errors.Add($"Could not open the previous data folder: {LegacyDirectory}");
         }
         else
         {
-            CopyDataFiles(legacyDirectory, destination, errors);
+            CopyDataFiles(LegacyDirectory, Destination, Errors);
         }
-        return new UserDataDirectory(destination, errors.Count == 0 ? null : string.Join(Environment.NewLine, errors));
+        return new UserDataDirectory(Destination, Errors.Count == 0 ? null : string.Join(Environment.NewLine, Errors));
     }
 
-    private static void MigratePreviousUserData(string source, string destination, List<string> errors)
+    private static void MigratePreviousUserData(string Source, string Destination, List<string> Errors)
     {
-        string marker = Path.Combine(destination, ".legacy-data-imported");
-        if (File.Exists(marker) || !Directory.Exists(source))
+        string Marker = Path.Combine(Destination, ".legacy-data-imported");
+        if (File.Exists(Marker) || !Directory.Exists(Source))
         {
             return;
         }
 
-        CopyDataFiles(source, destination, errors);
+        CopyDataFiles(Source, Destination, Errors);
         try
         {
-            CopyFolder(source, destination, QueryDraftsFolder, QueryDraftStore.SnapshotPattern);
-            CopyFolder(source, destination, CrashLogsFolder, "crash-*.log");
-            if (errors.Count == 0)
+            CopyFolder(Source, Destination, QueryDraftsFolder, QueryDraftStore.SnapshotPattern);
+            CopyFolder(Source, Destination, CrashLogsFolder, "crash-*.log");
+            if (Errors.Count == 0)
             {
                 // Remember a successful import so that clearing history or drafts does not bring them back.
-                using var completed = File.Open(marker, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite);
+                using var Completed = File.Open(Marker, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite);
             }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception Error) when (Error is IOException or UnauthorizedAccessException)
         {
-            errors.Add($"Could not finish importing data from {PreviousFolderName}. {exception.Message}");
+            Errors.Add($"Could not finish importing data from {PreviousFolderName}. {Error.Message}");
         }
     }
 
-    private static void CopyDataFiles(string source, string destination, List<string> errors)
+    private static void CopyDataFiles(string Source, string Destination, List<string> Errors)
     {
-        foreach (string name in new[] { ConnectionFile, ProfilesFile, SettingsFile, HistoryFile })
+        foreach (string Name in new[] { ConnectionFile, ProfilesFile, SettingsFile, HistoryFile })
         {
             try
             {
-                CopyIfMissing(Path.Combine(source, name), Path.Combine(destination, name));
+                CopyIfMissing(Path.Combine(Source, Name), Path.Combine(Destination, Name));
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception Error) when (Error is IOException or UnauthorizedAccessException)
             {
-                errors.Add($"Could not import {name}. {exception.Message}");
+                Errors.Add($"Could not import {Name}. {Error.Message}");
             }
         }
     }
 
-    private static void CopyFolder(string source, string destination, string name, string pattern)
+    private static void CopyFolder(string Source, string Destination, string Name, string Pattern)
     {
-        string sourceFolder = Path.Combine(source, name);
-        if (!Directory.Exists(sourceFolder))
+        string SourceFolder = Path.Combine(Source, Name);
+        if (!Directory.Exists(SourceFolder))
         {
             return;
         }
 
-        string destinationFolder = Directory.CreateDirectory(Path.Combine(destination, name)).FullName;
-        foreach (string path in Directory.EnumerateFiles(sourceFolder, pattern))
+        string DestinationFolder = Directory.CreateDirectory(Path.Combine(Destination, Name)).FullName;
+        foreach (string FilePath in Directory.EnumerateFiles(SourceFolder, Pattern))
         {
-            CopyIfMissing(path, Path.Combine(destinationFolder, Path.GetFileName(path)));
+            CopyIfMissing(FilePath, Path.Combine(DestinationFolder, Path.GetFileName(FilePath)));
         }
     }
 
-    private static void CopyIfMissing(string source, string destination)
+    private static void CopyIfMissing(string Source, string Destination)
     {
-        if (File.Exists(destination))
+        if (File.Exists(Destination))
         {
             return;
         }
 
-        FileStream input;
+        FileStream Input;
         try
         {
-            input = File.Open(source, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            Input = File.Open(Source, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         }
         catch (FileNotFoundException)
         {
             return;
         }
 
-        string temporaryPath = $"{destination}.{Guid.NewGuid():N}.tmp";
+        string TemporaryPath = $"{Destination}.{Guid.NewGuid():N}.tmp";
         try
         {
-            using (input)
+            using (Input)
             {
-                using (var output = File.Open(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                using (var Output = File.Open(TemporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
-                    input.CopyTo(output);
+                    Input.CopyTo(Output);
                 }
-                File.SetLastWriteTimeUtc(temporaryPath, File.GetLastWriteTimeUtc(input.SafeFileHandle));
+                File.SetLastWriteTimeUtc(TemporaryPath, File.GetLastWriteTimeUtc(Input.SafeFileHandle));
             }
 
             try
             {
-                File.Move(temporaryPath, destination);
+                File.Move(TemporaryPath, Destination);
             }
-            catch (IOException) when (File.Exists(destination))
+            catch (IOException) when (File.Exists(Destination))
             {
                 // A second instance can finish migrating or save newer data while this instance copies.
             }
@@ -142,9 +142,9 @@ internal sealed record UserDataDirectory(string DirectoryPath, string? Migration
         {
             try
             {
-                File.Delete(temporaryPath);
+                File.Delete(TemporaryPath);
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception Error) when (Error is IOException or UnauthorizedAccessException)
             {
                 // Preserve the original migration error.
             }

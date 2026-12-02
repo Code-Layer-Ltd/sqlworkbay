@@ -9,109 +9,109 @@ public partial class MainWindow
     public static RoutedUICommand UnpinQueryTabCommand { get; } =
         new("Unpin Tab", nameof(UnpinQueryTabCommand), typeof(MainWindow));
 
-    private int PinnedTabCount => _workspaceTabs.TakeWhile(IsPinned).Count();
+    private int PinnedTabCount => WorkspaceTabs.TakeWhile(IsPinned).Count();
 
-    private static bool IsPinned(TabItem tab) => tab is WorkspaceTabItem { IsPinned: true };
+    private static bool IsPinned(TabItem Tab) => Tab is WorkspaceTabItem { IsPinned: true };
 
-    private void OnQueryTabMenuOpened(object sender, RoutedEventArgs e)
+    private void OnQueryTabMenuOpened(object Sender, RoutedEventArgs E)
     {
-        if (sender is not ContextMenu { PlacementTarget: FrameworkElement { Tag: TabItem tab } } menu)
+        if (Sender is not ContextMenu { PlacementTarget: FrameworkElement { Tag: TabItem Tab } } Menu)
         {
             return;
         }
 
-        bool isQuery = tab.Content is QueryPane;
-        bool havePinned = PinnedTabCount > 0;
-        foreach (var item in menu.Items.OfType<MenuItem>())
+        bool IsQuery = Tab.Content is QueryPane;
+        bool HavePinned = PinnedTabCount > 0;
+        foreach (var Item in Menu.Items.OfType<MenuItem>())
         {
-            switch (item.Name)
+            switch (Item.Name)
             {
                 case "CloseTabAction":
-                    item.IsEnabled = CanCloseTabs([tab]);
+                    Item.IsEnabled = CanCloseTabs([Tab]);
                     break;
                 case "CloseRightAction":
-                    item.Header = havePinned ? "Close Unpinned Tabs to the _Right" : "Close All Tabs to the _Right";
-                    item.IsEnabled = CanCloseTabs(TabsToRight(tab));
+                    Item.Header = HavePinned ? "Close Unpinned Tabs to the _Right" : "Close All Tabs to the _Right";
+                    Item.IsEnabled = CanCloseTabs(TabsToRight(Tab));
                     break;
                 case "CloseAllAction":
-                    item.Header = havePinned ? "Close All _Unpinned Tabs" : "Close _All Tabs";
-                    item.IsEnabled = CanCloseTabs(_workspaceTabs.Where(candidate => !IsPinned(candidate)).ToArray());
+                    Item.Header = HavePinned ? "Close All _Unpinned Tabs" : "Close _All Tabs";
+                    Item.IsEnabled = CanCloseTabs(WorkspaceTabs.Where(Candidate => !IsPinned(Candidate)).ToArray());
                     break;
                 case "RenameQueryAction":
                 case "PinQueryAction":
-                    item.Visibility = isQuery ? Visibility.Visible : Visibility.Collapsed;
-                    item.IsEnabled = isQuery && WorkspaceIdle;
-                    if (item.Name == "PinQueryAction")
+                    Item.Visibility = IsQuery ? Visibility.Visible : Visibility.Collapsed;
+                    Item.IsEnabled = IsQuery && WorkspaceIdle;
+                    if (Item.Name == "PinQueryAction")
                     {
-                        item.Header = IsPinned(tab) ? "_Unpin Tab" : "_Pin Tab";
+                        Item.Header = IsPinned(Tab) ? "_Unpin Tab" : "_Pin Tab";
                     }
                     break;
             }
         }
-        menu.Items.OfType<Separator>().Single().Visibility = isQuery ? Visibility.Visible : Visibility.Collapsed;
+        Menu.Items.OfType<Separator>().Single().Visibility = IsQuery ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void RenameQueryFromMenu(object sender, RoutedEventArgs e)
+    private void RenameQueryFromMenu(object Sender, RoutedEventArgs E)
     {
-        if (!WorkspaceIdle || ContextTab(sender) is not { Content: QueryPane query })
+        if (!WorkspaceIdle || ContextTab(Sender) is not { Content: QueryPane Query })
         {
             return;
         }
 
-        var dialog = new QueryTabRenameDialog(query.DocumentName) { Owner = this };
-        if (dialog.ShowDialog() == true)
+        var Dialog = new QueryTabRenameDialog(Query.DocumentName) { Owner = this };
+        if (Dialog.ShowDialog() == true)
         {
-            query.RenameDocument(dialog.TabName);
+            Query.RenameDocument(Dialog.TabName);
         }
     }
 
-    private void TogglePinFromMenu(object sender, RoutedEventArgs e)
+    private void TogglePinFromMenu(object Sender, RoutedEventArgs E)
     {
-        if (ContextTab(sender) is { } tab)
+        if (ContextTab(Sender) is { } Tab)
         {
-            SetTabPinned(tab, !IsPinned(tab));
+            SetTabPinned(Tab, !IsPinned(Tab));
         }
     }
 
-    private void CanUnpinQueryTab(object sender, CanExecuteRoutedEventArgs e) =>
-        e.CanExecute = WorkspaceIdle && e.Parameter is WorkspaceTabItem { IsPinned: true };
+    private void CanUnpinQueryTab(object Sender, CanExecuteRoutedEventArgs E) =>
+        E.CanExecute = WorkspaceIdle && E.Parameter is WorkspaceTabItem { IsPinned: true };
 
-    private void UnpinQueryTab(object sender, ExecutedRoutedEventArgs e)
+    private void UnpinQueryTab(object Sender, ExecutedRoutedEventArgs E)
     {
-        if (e.Parameter is WorkspaceTabItem tab)
+        if (E.Parameter is WorkspaceTabItem Tab)
         {
-            SetTabPinned(tab, false);
+            SetTabPinned(Tab, false);
         }
     }
 
-    private void SetTabPinned(TabItem tab, bool pinned)
+    private void SetTabPinned(TabItem Tab, bool Pinned)
     {
-        if (!WorkspaceIdle || tab.Content is not QueryPane query || query.IsPinned == pinned)
+        if (!WorkspaceIdle || Tab.Content is not QueryPane Query || Query.IsPinned == Pinned)
         {
             return;
         }
 
-        int source = _workspaceTabs.IndexOf(tab);
-        if (source < 0)
+        int Source = WorkspaceTabs.IndexOf(Tab);
+        if (Source < 0)
         {
             return;
         }
 
-        int destination = PinnedTabCount - (query.IsPinned ? 1 : 0);
-        query.SetPinned(pinned);
-        MoveTabPreservingSelection(source, destination);
+        int Destination = PinnedTabCount - (Query.IsPinned ? 1 : 0);
+        Query.SetPinned(Pinned);
+        MoveTabPreservingSelection(Source, Destination);
         CommandManager.InvalidateRequerySuggested();
     }
 
-    private void MoveTabPreservingSelection(int source, int destination)
+    private void MoveTabPreservingSelection(int Source, int Destination)
     {
-        if (source == destination)
+        if (Source == Destination)
         {
             return;
         }
 
-        var selected = QueryTabs.SelectedItem;
-        _workspaceTabs.Move(source, destination);
-        QueryTabs.SelectedItem = selected;
+        var Selected = QueryTabs.SelectedItem;
+        WorkspaceTabs.Move(Source, Destination);
+        QueryTabs.SelectedItem = Selected;
     }
 }

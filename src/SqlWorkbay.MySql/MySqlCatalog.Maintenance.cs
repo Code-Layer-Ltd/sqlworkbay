@@ -5,45 +5,45 @@ namespace SqlWorkbay.MySql;
 
 public sealed partial class MySqlCatalog
 {
-    public static string AnalyzeTableSql(DatabaseObject table) => TableMaintenanceSql("ANALYZE TABLE", table);
+    public static string AnalyzeTableSql(DatabaseObject Table) => TableMaintenanceSql("ANALYZE TABLE", Table);
 
-    public static string OptimizeTableSql(DatabaseObject table) => TableMaintenanceSql("OPTIMIZE TABLE", table);
+    public static string OptimizeTableSql(DatabaseObject Table) => TableMaintenanceSql("OPTIMIZE TABLE", Table);
 
-    public Task<TableMaintenanceResult> AnalyzeTableAsync(DatabaseObject table, CancellationToken token) =>
-        RunTableMaintenanceAsync(AnalyzeTableSql(table), token);
+    public Task<TableMaintenanceResult> AnalyzeTableAsync(DatabaseObject Table, CancellationToken Token) =>
+        RunTableMaintenanceAsync(AnalyzeTableSql(Table), Token);
 
-    public Task<TableMaintenanceResult> OptimizeTableAsync(DatabaseObject table, CancellationToken token) =>
-        RunTableMaintenanceAsync(OptimizeTableSql(table), token);
+    public Task<TableMaintenanceResult> OptimizeTableAsync(DatabaseObject Table, CancellationToken Token) =>
+        RunTableMaintenanceAsync(OptimizeTableSql(Table), Token);
 
-    private static string TableMaintenanceSql(string command, DatabaseObject table)
+    private static string TableMaintenanceSql(string Command, DatabaseObject Table)
     {
-        if (table.Kind != DatabaseObjectKind.Table)
+        if (Table.Kind != DatabaseObjectKind.Table)
         {
-            throw new ArgumentException("Choose a table for maintenance.", nameof(table));
+            throw new ArgumentException("Choose a table for maintenance.", nameof(Table));
         }
-        return $"{command} {MySqlStatements.QualifiedName(table.Schema, table.Name)};";
+        return $"{Command} {MySqlStatements.QualifiedName(Table.Schema, Table.Name)};";
     }
 
-    private async Task<TableMaintenanceResult> RunTableMaintenanceAsync(string sql, CancellationToken token)
+    private async Task<TableMaintenanceResult> RunTableMaintenanceAsync(string Sql, CancellationToken Token)
     {
-        await using var connection = MySqlSession.CreateConnection(options, database: null);
-        await connection.OpenAsync(token).ConfigureAwait(false);
-        using var command = new MySqlCommand(sql, connection) { CommandTimeout = 0 };
-        await using var reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
+        await using var Connection = MySqlSession.CreateConnection(Options, TargetDatabase: null);
+        await Connection.OpenAsync(Token).ConfigureAwait(false);
+        await using var Command = new MySqlCommand(Sql, Connection) { CommandTimeout = 0 };
+        await using var Reader = await Command.ExecuteReaderAsync(Token).ConfigureAwait(false);
 
-        var messages = new List<string>();
-        bool completed = false;
-        bool failed = false;
-        while (await reader.ReadAsync(token).ConfigureAwait(false))
+        var Messages = new List<string>();
+        bool Completed = false;
+        bool Failed = false;
+        while (await Reader.ReadAsync(Token).ConfigureAwait(false))
         {
-            string type = reader.GetString(2);
-            string message = reader.GetString(3);
-            messages.Add($"{type}: {message}");
-            failed |= type.Equals("error", StringComparison.OrdinalIgnoreCase);
-            completed |= type.Equals("status", StringComparison.OrdinalIgnoreCase) &&
-                (message.Equals("OK", StringComparison.OrdinalIgnoreCase) ||
-                 message.Equals("Table is already up to date", StringComparison.OrdinalIgnoreCase));
+            string Type = Reader.GetString(2);
+            string Message = Reader.GetString(3);
+            Messages.Add($"{Type}: {Message}");
+            Failed |= Type.Equals("error", StringComparison.OrdinalIgnoreCase);
+            Completed |= Type.Equals("status", StringComparison.OrdinalIgnoreCase) &&
+                (Message.Equals("OK", StringComparison.OrdinalIgnoreCase) ||
+                 Message.Equals("Table is already up to date", StringComparison.OrdinalIgnoreCase));
         }
-        return new TableMaintenanceResult(completed && !failed, messages);
+        return new TableMaintenanceResult(Completed && !Failed, Messages);
     }
 }

@@ -10,55 +10,55 @@ public sealed record MySqlCompletionContext(
 
 public static partial class MySqlEditorLanguage
 {
-    public static MySqlCompletionContext? FindCompletionContext(string sql, int caret,
-        IReadOnlyList<MySqlToken>? lexicalTokens = null, CancellationToken cancellationToken = default)
+    public static MySqlCompletionContext? FindCompletionContext(string Sql, int Caret,
+        IReadOnlyList<MySqlToken>? LexicalTokens = null, CancellationToken Token = default)
     {
-        var tokens = ToSharedTokens(lexicalTokens ?? Tokenize(sql, cancellationToken));
-        var context = SqlCompletionAnalyzer.FindCompletionContext(sql, caret, tokens, cancellationToken);
-        return context is null ? null : new MySqlCompletionContext(context.Start, context.Length, context.Prefix,
-            context.TablePosition, context.SchemaPosition, context.Qualifiers,
-            context.Sources.Select(ToMySqlSource).ToArray(), context.LocalTables.Select(ToMySqlSource).ToArray());
+        var Tokens = ToSharedTokens(LexicalTokens ?? Tokenize(Sql, Token));
+        var Context = SqlCompletionAnalyzer.FindCompletionContext(Sql, Caret, Tokens, Token);
+        return Context is null ? null : new MySqlCompletionContext(Context.Start, Context.Length, Context.Prefix,
+            Context.TablePosition, Context.SchemaPosition, Context.Qualifiers,
+            Context.Sources.Select(ToMySqlSource).ToArray(), Context.LocalTables.Select(ToMySqlSource).ToArray());
     }
 
-    public static SqlToken[] ToSharedTokens(IEnumerable<MySqlToken> tokens) =>
-        tokens.Select(token => new SqlToken(token.Start, token.Length, (SqlTokenKind)token.Kind, token.Complete)).ToArray();
+    public static SqlToken[] ToSharedTokens(IEnumerable<MySqlToken> Tokens) =>
+        Tokens.Select(Token => new SqlToken(Token.Start, Token.Length, (SqlTokenKind)Token.Kind, Token.Complete)).ToArray();
 
-    private static MySqlCompletionSource ToMySqlSource(SqlCompletionSource source) =>
-        new(source.Schema, source.Table, source.Alias, source.ProjectedColumns);
+    private static MySqlCompletionSource ToMySqlSource(SqlCompletionSource Source) =>
+        new(Source.Schema, Source.Table, Source.Alias, Source.ProjectedColumns);
 
-    public static bool MayChangeSchema(string sql)
+    public static bool MayChangeSchema(string Sql)
     {
-        if (!sql.Contains("CREATE", StringComparison.OrdinalIgnoreCase) && !sql.Contains("ALTER", StringComparison.OrdinalIgnoreCase) &&
-            !sql.Contains("DROP", StringComparison.OrdinalIgnoreCase) && !sql.Contains("RENAME", StringComparison.OrdinalIgnoreCase))
+        if (!Sql.Contains("CREATE", StringComparison.OrdinalIgnoreCase) && !Sql.Contains("ALTER", StringComparison.OrdinalIgnoreCase) &&
+            !Sql.Contains("DROP", StringComparison.OrdinalIgnoreCase) && !Sql.Contains("RENAME", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
 
-        bool start = true;
-        foreach (var token in Tokenize(sql))
+        bool Start = true;
+        foreach (var Token in Tokenize(Sql))
         {
-            if (token.Kind == MySqlTokenKind.Comment)
+            if (Token.Kind == MySqlTokenKind.Comment)
             {
-                if (sql.AsSpan(token.Start, token.Length).StartsWith("/*!"))
+                if (Sql.AsSpan(Token.Start, Token.Length).StartsWith("/*!"))
                 {
                     return true;
                 }
                 continue;
             }
-            if (start && (IsWord(sql, token, "CREATE") || IsWord(sql, token, "ALTER") ||
-                IsWord(sql, token, "DROP") || IsWord(sql, token, "RENAME")))
+            if (Start && (IsWord(Sql, Token, "CREATE") || IsWord(Sql, Token, "ALTER") ||
+                IsWord(Sql, Token, "DROP") || IsWord(Sql, Token, "RENAME")))
             {
                 return true;
             }
-            start = IsSymbol(sql, token, ';');
+            Start = IsSymbol(Sql, Token, ';');
         }
         return false;
     }
 
-    private static bool IsWord(string sql, MySqlToken token, string word) =>
-        token.Kind is MySqlTokenKind.Identifier or MySqlTokenKind.Keyword or MySqlTokenKind.Function &&
-        sql.AsSpan(token.Start, token.Length).Equals(word, StringComparison.OrdinalIgnoreCase);
+    private static bool IsWord(string Sql, MySqlToken Token, string Word) =>
+        Token.Kind is MySqlTokenKind.Identifier or MySqlTokenKind.Keyword or MySqlTokenKind.Function &&
+        Sql.AsSpan(Token.Start, Token.Length).Equals(Word, StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsSymbol(string sql, MySqlToken token, char symbol) =>
-        token.Kind == MySqlTokenKind.Symbol && sql[token.Start] == symbol;
+    private static bool IsSymbol(string Sql, MySqlToken Token, char Symbol) =>
+        Token.Kind == MySqlTokenKind.Symbol && Sql[Token.Start] == Symbol;
 }

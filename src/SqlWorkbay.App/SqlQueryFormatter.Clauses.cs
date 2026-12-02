@@ -28,251 +28,251 @@ internal static partial class SqlQueryFormatter
         internal int CaseDepth;
     }
 
-    private static ClauseLayout[] FindClauseLayout(string sql, DatabaseEngine engine, SqlToken[] tokens, string?[] words)
+    private static ClauseLayout[] FindClauseLayout(string Sql, DatabaseEngine Engine, SqlToken[] Tokens, string?[] Words)
     {
-        var layout = new ClauseLayout[tokens.Length + 1];
-        var parents = new Stack<ClauseScope>();
-        var scope = new ClauseScope { IsQuery = true };
-        bool squareBrackets = engine == DatabaseEngine.PostgreSql;
-        for (int i = 0; i < tokens.Length; i++)
+        var Layout = new ClauseLayout[Tokens.Length + 1];
+        var Parents = new Stack<ClauseScope>();
+        var Scope = new ClauseScope { IsQuery = true };
+        bool SquareBrackets = Engine == DatabaseEngine.PostgreSql;
+        for (int I = 0; I < Tokens.Length; I++)
         {
-            var token = tokens[i];
-            if (token.Kind == SqlTokenKind.Comment)
+            var Token = Tokens[I];
+            if (Token.Kind == SqlTokenKind.Comment)
             {
                 continue;
             }
-            if (token.Kind == SqlTokenKind.BatchSeparator)
+            if (Token.Kind == SqlTokenKind.BatchSeparator)
             {
-                FinishScopes(i);
-                scope = new ClauseScope { IsQuery = true };
-                continue;
-            }
-
-            if ((IsSymbol(sql, token, ')') || squareBrackets && IsSymbol(sql, token, ']')) && parents.TryPop(out var parent))
-            {
-                FinishClause(i);
-                scope = parent;
+                FinishScopes(I);
+                Scope = new ClauseScope { IsQuery = true };
                 continue;
             }
 
-            if (scope.IsQuery && i >= scope.BodyStart)
+            if ((IsSymbol(Sql, Token, ')') || (SquareBrackets && IsSymbol(Sql, Token, ']'))) && Parents.TryPop(out var Parent))
             {
-                string? word = words[i];
-                if (word == "CASE")
+                FinishClause(I);
+                Scope = Parent;
+                continue;
+            }
+
+            if (Scope.IsQuery && I >= Scope.BodyStart)
+            {
+                string? Word = Words[I];
+                if (Word == "CASE")
                 {
-                    scope.CaseDepth++;
+                    Scope.CaseDepth++;
                 }
-                else if (scope.CaseDepth > 0)
+                else if (Scope.CaseDepth > 0)
                 {
                     // MySQL also accepts END as an identifier, so its formatter preserves the original casing.
-                    if (word == "END" || engine == DatabaseEngine.MySql && IsMySqlCaseEnd(sql, tokens, words, i))
+                    if (Word == "END" || (Engine == DatabaseEngine.MySql && IsMySqlCaseEnd(Sql, Tokens, Words, I)))
                     {
-                        scope.CaseDepth--;
+                        Scope.CaseDepth--;
                     }
                 }
-                else if (word is "SELECT" or "WHERE" or "JOIN" or "USING" || word == "ON" && scope.AwaitingJoinCondition ||
-                    IsClauseBoundary(sql, tokens, words, i))
+                else if (Word is "SELECT" or "WHERE" or "JOIN" or "USING" || (Word == "ON" && Scope.AwaitingJoinCondition) ||
+                    IsClauseBoundary(Sql, Tokens, Words, I))
                 {
-                    FinishClause(i);
-                    scope.AwaitingJoinCondition = word == "JOIN";
-                    scope.Kind = word switch
+                    FinishClause(I);
+                    Scope.AwaitingJoinCondition = Word == "JOIN";
+                    Scope.Kind = Word switch
                     {
                         "SELECT" => ClauseKind.Projection,
                         "ON" or "WHERE" => ClauseKind.Predicate,
                         _ => ClauseKind.None
                     };
-                    if (word == "ON")
+                    if (Word == "ON")
                     {
-                        layout[i].Gap = ClauseGap.Inline;
+                        Layout[I].Gap = ClauseGap.Inline;
                     }
-                    scope.BodyStart = scope.Kind == ClauseKind.Projection
-                        ? FindProjectionStart(sql, engine, tokens, words, i)
-                        : NextCode(tokens, i);
+                    Scope.BodyStart = Scope.Kind == ClauseKind.Projection
+                        ? FindProjectionStart(Sql, Engine, Tokens, Words, I)
+                        : NextCode(Tokens, I);
                 }
-                else if (scope.Kind == ClauseKind.Projection && IsSymbol(sql, token, ','))
+                else if (Scope.Kind == ClauseKind.Projection && IsSymbol(Sql, Token, ','))
                 {
-                    int next = NextCode(tokens, i);
-                    if (next < tokens.Length && !IsSymbol(sql, tokens[next], ')') && !IsClauseBoundary(sql, tokens, words, next))
+                    int Next = NextCode(Tokens, I);
+                    if (Next < Tokens.Length && !IsSymbol(Sql, Tokens[Next], ')') && !IsClauseBoundary(Sql, Tokens, Words, Next))
                     {
-                        layout[i].Gap = ClauseGap.Tight;
-                        BreakBeforeItem(next);
+                        Layout[I].Gap = ClauseGap.Tight;
+                        BreakBeforeItem(Next);
                     }
                 }
-                else if (scope.Kind == ClauseKind.Predicate)
+                else if (Scope.Kind == ClauseKind.Predicate)
                 {
-                    if (word == "BETWEEN")
+                    if (Word == "BETWEEN")
                     {
-                        scope.PendingBetween++;
+                        Scope.PendingBetween++;
                     }
-                    else if (word == "AND" && scope.PendingBetween > 0)
+                    else if (Word == "AND" && Scope.PendingBetween > 0)
                     {
                         // This AND separates the bounds of BETWEEN.
-                        scope.PendingBetween--;
+                        Scope.PendingBetween--;
                     }
-                    else if (word is "AND" or "OR" && i > scope.BodyStart)
+                    else if (Word is "AND" or "OR" && I > Scope.BodyStart)
                     {
-                        int next = NextCode(tokens, i);
-                        if (next < tokens.Length && !IsSymbol(sql, tokens[next], ')') && !IsClauseBoundary(sql, tokens, words, next))
+                        int Next = NextCode(Tokens, I);
+                        if (Next < Tokens.Length && !IsSymbol(Sql, Tokens[Next], ')') && !IsClauseBoundary(Sql, Tokens, Words, Next))
                         {
-                            BreakBeforeItem(i);
-                            layout[next].Gap = ClauseGap.Inline;
+                            BreakBeforeItem(I);
+                            Layout[Next].Gap = ClauseGap.Inline;
                         }
                     }
                 }
             }
 
-            bool openingParenthesis = IsSymbol(sql, token, '(');
-            if (openingParenthesis || squareBrackets && IsSymbol(sql, token, '['))
+            bool OpeningParenthesis = IsSymbol(Sql, Token, '(');
+            if (OpeningParenthesis || (SquareBrackets && IsSymbol(Sql, Token, '[')))
             {
-                parents.Push(scope);
-                scope = new ClauseScope { IsQuery = openingParenthesis && StartsSubquery(tokens, words, i) };
+                Parents.Push(Scope);
+                Scope = new ClauseScope { IsQuery = OpeningParenthesis && StartsSubquery(Tokens, Words, I) };
             }
         }
 
-        FinishScopes(tokens.Length);
-        return layout;
+        FinishScopes(Tokens.Length);
+        return Layout;
 
-        void BreakBeforeItem(int index)
+        void BreakBeforeItem(int Index)
         {
-            scope.HasMultipleItems = true;
-            layout[index].Gap = ClauseGap.Indented;
+            Scope.HasMultipleItems = true;
+            Layout[Index].Gap = ClauseGap.Indented;
         }
 
-        void FinishClause(int end)
+        void FinishClause(int End)
         {
-            if (scope.Kind != ClauseKind.None && scope.BodyStart < end)
+            if (Scope.Kind != ClauseKind.None && Scope.BodyStart < End)
             {
-                layout[scope.BodyStart].Gap = scope.HasMultipleItems ? ClauseGap.Indented : ClauseGap.Inline;
-                if (scope.HasMultipleItems)
+                Layout[Scope.BodyStart].Gap = Scope.HasMultipleItems ? ClauseGap.Indented : ClauseGap.Inline;
+                if (Scope.HasMultipleItems)
                 {
                     // Carry the continuation indent through any subqueries inside this item.
-                    layout[scope.BodyStart].IndentChange++;
-                    layout[end].IndentChange--;
+                    Layout[Scope.BodyStart].IndentChange++;
+                    Layout[End].IndentChange--;
                 }
             }
-            scope.Kind = ClauseKind.None;
-            scope.HasMultipleItems = false;
-            scope.PendingBetween = 0;
+            Scope.Kind = ClauseKind.None;
+            Scope.HasMultipleItems = false;
+            Scope.PendingBetween = 0;
         }
 
-        void FinishScopes(int end)
+        void FinishScopes(int End)
         {
-            FinishClause(end);
-            while (parents.TryPop(out scope))
+            FinishClause(End);
+            while (Parents.TryPop(out Scope))
             {
-                FinishClause(end);
+                FinishClause(End);
             }
         }
     }
 
-    private static bool IsClauseBoundary(string sql, SqlToken[] tokens, string?[] words, int i) =>
-        tokens[i].Kind == SqlTokenKind.BatchSeparator || IsSymbol(sql, tokens[i], ';') ||
-        words[i] is "INTO" or "FOR" or "WINDOW" or "OPTION" || i > 0 && StartsClause(sql, tokens, words, i);
+    private static bool IsClauseBoundary(string Sql, SqlToken[] Tokens, string?[] Words, int I) =>
+        Tokens[I].Kind == SqlTokenKind.BatchSeparator || IsSymbol(Sql, Tokens[I], ';') ||
+        Words[I] is "INTO" or "FOR" or "WINDOW" or "OPTION" || (I > 0 && StartsClause(Sql, Tokens, Words, I));
 
-    private static bool IsMySqlCaseEnd(string sql, SqlToken[] tokens, string?[] words, int i)
+    private static bool IsMySqlCaseEnd(string Sql, SqlToken[] Tokens, string?[] Words, int I)
     {
-        if (!SqlStatementLocator.IsWord(sql, tokens[i], "END"))
+        if (!SqlStatementLocator.IsWord(Sql, Tokens[I], "END"))
         {
             return false;
         }
-        int previous = i - 1;
-        while (previous >= 0 && tokens[previous].Kind == SqlTokenKind.Comment)
+        int Previous = I - 1;
+        while (Previous >= 0 && Tokens[Previous].Kind == SqlTokenKind.Comment)
         {
-            previous--;
+            Previous--;
         }
-        int next = NextCode(tokens, i);
-        return previous >= 0 && words[previous] is not ("CASE" or "WHEN" or "THEN" or "ELSE" or "AND" or "OR") &&
-            (tokens[previous].Kind != SqlTokenKind.Symbol || IsSymbol(sql, tokens[previous], ')')) &&
-            (next == tokens.Length || !IsSymbol(sql, tokens[next], '.'));
+        int Next = NextCode(Tokens, I);
+        return Previous >= 0 && Words[Previous] is not ("CASE" or "WHEN" or "THEN" or "ELSE" or "AND" or "OR") &&
+            (Tokens[Previous].Kind != SqlTokenKind.Symbol || IsSymbol(Sql, Tokens[Previous], ')')) &&
+            (Next == Tokens.Length || !IsSymbol(Sql, Tokens[Next], '.'));
     }
 
-    private static int FindProjectionStart(string sql, DatabaseEngine engine, SqlToken[] tokens, string?[] words, int select)
+    private static int FindProjectionStart(string Sql, DatabaseEngine Engine, SqlToken[] Tokens, string?[] Words, int Select)
     {
-        int start = NextCode(tokens, select);
-        if (engine == DatabaseEngine.MySql)
+        int Start = NextCode(Tokens, Select);
+        if (Engine == DatabaseEngine.MySql)
         {
-            var modifiers = MySqlSelectModifiers.GetAlternateLookup<ReadOnlySpan<char>>();
-            while (start < tokens.Length && tokens[start].Kind is SqlTokenKind.Identifier or SqlTokenKind.Keyword &&
-                modifiers.Contains(sql.AsSpan(tokens[start].Start, tokens[start].Length)))
+            var Modifiers = MySqlSelectModifiers.GetAlternateLookup<ReadOnlySpan<char>>();
+            while (Start < Tokens.Length && Tokens[Start].Kind is SqlTokenKind.Identifier or SqlTokenKind.Keyword &&
+                Modifiers.Contains(Sql.AsSpan(Tokens[Start].Start, Tokens[Start].Length)))
             {
-                int next = NextCode(tokens, start);
-                if (next == tokens.Length || IsSymbol(sql, tokens[next], '.') || IsSymbol(sql, tokens[next], ','))
+                int Next = NextCode(Tokens, Start);
+                if (Next == Tokens.Length || IsSymbol(Sql, Tokens[Next], '.') || IsSymbol(Sql, Tokens[Next], ','))
                 {
                     break;
                 }
-                start = next;
+                Start = Next;
             }
-            return start;
+            return Start;
         }
 
-        if (start < tokens.Length && words[start] is "ALL" or "DISTINCT")
+        if (Start < Tokens.Length && Words[Start] is "ALL" or "DISTINCT")
         {
-            bool distinct = words[start] == "DISTINCT";
-            start = NextCode(tokens, start);
-            if (engine == DatabaseEngine.PostgreSql && distinct && start < tokens.Length && words[start] == "ON")
+            bool Distinct = Words[Start] == "DISTINCT";
+            Start = NextCode(Tokens, Start);
+            if (Engine == DatabaseEngine.PostgreSql && Distinct && Start < Tokens.Length && Words[Start] == "ON")
             {
-                start = NextCode(tokens, start);
-                if (start < tokens.Length && IsSymbol(sql, tokens[start], '('))
+                Start = NextCode(Tokens, Start);
+                if (Start < Tokens.Length && IsSymbol(Sql, Tokens[Start], '('))
                 {
-                    start = AfterParenthesizedModifier(sql, tokens, start);
+                    Start = AfterParenthesizedModifier(Sql, Tokens, Start);
                 }
             }
         }
 
-        if (engine is DatabaseEngine.SqlServer or DatabaseEngine.Mdb or DatabaseEngine.Odbc or DatabaseEngine.OleDb &&
-            start < tokens.Length && words[start] == "TOP")
+        if (Engine is DatabaseEngine.SqlServer or DatabaseEngine.Mdb or DatabaseEngine.Odbc or DatabaseEngine.OleDb &&
+            Start < Tokens.Length && Words[Start] == "TOP")
         {
-            start = NextCode(tokens, start);
-            if (start < tokens.Length)
+            Start = NextCode(Tokens, Start);
+            if (Start < Tokens.Length)
             {
-                start = IsSymbol(sql, tokens[start], '(') ? AfterParenthesizedModifier(sql, tokens, start) : NextCode(tokens, start);
+                Start = IsSymbol(Sql, Tokens[Start], '(') ? AfterParenthesizedModifier(Sql, Tokens, Start) : NextCode(Tokens, Start);
             }
-            if (start < tokens.Length && SqlStatementLocator.IsWord(sql, tokens[start], "PERCENT"))
+            if (Start < Tokens.Length && SqlStatementLocator.IsWord(Sql, Tokens[Start], "PERCENT"))
             {
-                start = NextCode(tokens, start);
+                Start = NextCode(Tokens, Start);
             }
-            if (start < tokens.Length && words[start] == "WITH")
+            if (Start < Tokens.Length && Words[Start] == "WITH")
             {
-                int ties = NextCode(tokens, start);
-                if (ties < tokens.Length && SqlStatementLocator.IsWord(sql, tokens[ties], "TIES"))
+                int Ties = NextCode(Tokens, Start);
+                if (Ties < Tokens.Length && SqlStatementLocator.IsWord(Sql, Tokens[Ties], "TIES"))
                 {
-                    start = NextCode(tokens, ties);
+                    Start = NextCode(Tokens, Ties);
                 }
             }
         }
 
-        return start;
+        return Start;
     }
 
-    private static int AfterParenthesizedModifier(string sql, SqlToken[] tokens, int opening)
+    private static int AfterParenthesizedModifier(string Sql, SqlToken[] Tokens, int Opening)
     {
-        int depth = 1;
-        for (int i = opening + 1; i < tokens.Length; i++)
+        int Depth = 1;
+        for (int I = Opening + 1; I < Tokens.Length; I++)
         {
-            if (IsSymbol(sql, tokens[i], '('))
+            if (IsSymbol(Sql, Tokens[I], '('))
             {
-                depth++;
+                Depth++;
             }
-            else if (IsSymbol(sql, tokens[i], ')') && --depth == 0)
+            else if (IsSymbol(Sql, Tokens[I], ')') && --Depth == 0)
             {
-                return NextCode(tokens, i);
+                return NextCode(Tokens, I);
             }
         }
-        return tokens.Length;
+        return Tokens.Length;
     }
 
-    private static bool StartsSubquery(SqlToken[] tokens, string?[] words, int opening)
+    private static bool StartsSubquery(SqlToken[] Tokens, string?[] Words, int Opening)
     {
-        int next = NextCode(tokens, opening);
-        return next < tokens.Length && words[next] is "SELECT" or "WITH" or "VALUES";
+        int Next = NextCode(Tokens, Opening);
+        return Next < Tokens.Length && Words[Next] is "SELECT" or "WITH" or "VALUES";
     }
 
-    private static int NextCode(SqlToken[] tokens, int index)
+    private static int NextCode(SqlToken[] Tokens, int Index)
     {
         do
         {
-            index++;
-        } while (index < tokens.Length && tokens[index].Kind == SqlTokenKind.Comment);
-        return index;
+            Index++;
+        } while (Index < Tokens.Length && Tokens[Index].Kind == SqlTokenKind.Comment);
+        return Index;
     }
 }

@@ -6,40 +6,40 @@ namespace SqlWorkbay.PostgreSql;
 
 public static class PostgreSqlSession
 {
-    public static async Task<IDatabaseSession> ConnectAsync(PostgreSqlConnectionOptions options, string? database, CancellationToken token)
+    public static async Task<IDatabaseSession> ConnectAsync(PostgreSqlConnectionOptions Options, string? Database, CancellationToken Token)
     {
-        var connection = options.CreateConnection(database);
+        var Connection = Options.CreateConnection(Database);
         try
         {
-            await connection.OpenAsync(token).ConfigureAwait(false);
-            var observer = options.CreateConnection(connection.Database);
-            return new DbQuerySession(connection, connection.Database,
-                cancellationToken => ReadTransactionStateAsync(connection, observer, cancellationToken),
-                connection.ServerVersion, useAsync: true, transactionObserver: observer);
+            await Connection.OpenAsync(Token).ConfigureAwait(false);
+            var Observer = Options.CreateConnection(Connection.Database);
+            return new DbQuerySession(Connection, Connection.Database,
+                Token => ReadTransactionStateAsync(Connection, Observer, Token),
+                Connection.ServerVersion, UseAsync: true, TransactionObserver: Observer);
         }
         catch
         {
-            await connection.DisposeAsync().ConfigureAwait(false);
+            await Connection.DisposeAsync().ConfigureAwait(false);
             throw;
         }
     }
 
-    private static async Task<TransactionState> ReadTransactionStateAsync(NpgsqlConnection connection,
-        NpgsqlConnection observer, CancellationToken cancellationToken)
+    private static async Task<TransactionState> ReadTransactionStateAsync(NpgsqlConnection Connection,
+        NpgsqlConnection Observer, CancellationToken Token)
     {
         // A SELECT on the query connection can establish the user's transaction snapshot.
-        if (observer.State != ConnectionState.Open)
+        if (Observer.State != ConnectionState.Open)
         {
-            await observer.CloseAsync().ConfigureAwait(false);
-            await observer.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await Observer.CloseAsync().ConfigureAwait(false);
+            await Observer.OpenAsync(Token).ConfigureAwait(false);
         }
 
-        using var command = new NpgsqlCommand("SELECT state FROM pg_catalog.pg_stat_activity WHERE pid = $1;", observer)
+        await using var Command = new NpgsqlCommand("SELECT state FROM pg_catalog.pg_stat_activity WHERE pid = $1;", Observer)
         {
             CommandTimeout = 3
         };
-        command.Parameters.Add(new NpgsqlParameter<int> { TypedValue = connection.ProcessID });
-        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) switch
+        Command.Parameters.Add(new NpgsqlParameter<int> { TypedValue = Connection.ProcessID });
+        return await Command.ExecuteScalarAsync(Token).ConfigureAwait(false) switch
         {
             "idle" => TransactionState.None,
             "idle in transaction" => TransactionState.Open,

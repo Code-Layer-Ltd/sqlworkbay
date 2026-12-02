@@ -7,93 +7,93 @@ public readonly record struct SqlTextSpan(int Start, int Length)
 
 public static class SqlStatementLocator
 {
-    public static SqlTextSpan? FindLexical(string sql, int caret, SqlToken[] tokens, CancellationToken token,
-        Func<ReadOnlySpan<SqlToken>, bool>? ambiguousStatement = null)
+    public static SqlTextSpan? FindLexical(string Sql, int Caret, SqlToken[] Tokens, CancellationToken Token,
+        Func<ReadOnlySpan<SqlToken>, bool>? AmbiguousStatement = null)
     {
-        int start = -1;
-        int firstCode = -1;
-        int end = 0;
-        int depth = 0;
-        bool incomplete = false;
-        SqlTextSpan? match = null;
-        for (int index = 0; index < tokens.Length; index++)
+        int Start = -1;
+        int FirstCode = -1;
+        int End = 0;
+        int Depth = 0;
+        bool Incomplete = false;
+        SqlTextSpan? Match = null;
+        for (int Index = 0; Index < Tokens.Length; Index++)
         {
-            token.ThrowIfCancellationRequested();
-            var lexeme = tokens[index];
-            if (lexeme.Kind == SqlTokenKind.Comment)
+            Token.ThrowIfCancellationRequested();
+            var Lexeme = Tokens[Index];
+            if (Lexeme.Kind == SqlTokenKind.Comment)
             {
-                if (start < 0)
+                if (Start < 0)
                 {
-                    start = index;
+                    Start = Index;
                 }
-                if (!lexeme.Complete && sql.AsSpan(lexeme.Start, lexeme.Length).StartsWith("/*", StringComparison.Ordinal))
+                if (!Lexeme.Complete && Sql.AsSpan(Lexeme.Start, Lexeme.Length).StartsWith("/*", StringComparison.Ordinal))
                 {
-                    incomplete = true;
+                    Incomplete = true;
                 }
                 continue;
             }
 
-            var text = sql.AsSpan(lexeme.Start, lexeme.Length);
-            if (lexeme.Kind == SqlTokenKind.Symbol && depth == 0 && text.SequenceEqual(";"))
+            var Text = Sql.AsSpan(Lexeme.Start, Lexeme.Length);
+            if (Lexeme.Kind == SqlTokenKind.Symbol && Depth == 0 && Text.SequenceEqual(";"))
             {
-                if (Ambiguous(index))
+                if (Ambiguous(Index))
                 {
                     return null;
                 }
-                if (ContainsCaret(lexeme.End))
+                if (ContainsCaret(Lexeme.End))
                 {
-                    match = new SqlTextSpan(tokens[start].Start, lexeme.End - tokens[start].Start);
+                    Match = new SqlTextSpan(Tokens[Start].Start, Lexeme.End - Tokens[Start].Start);
                 }
-                start = firstCode = -1;
-                incomplete = false;
+                Start = FirstCode = -1;
+                Incomplete = false;
                 continue;
             }
 
-            if (firstCode < 0)
+            if (FirstCode < 0)
             {
-                if (lexeme.Start > caret)
+                if (Lexeme.Start > Caret)
                 {
-                    return match;
+                    return Match;
                 }
-                firstCode = index;
-                if (start < 0)
+                FirstCode = Index;
+                if (Start < 0)
                 {
-                    start = index;
+                    Start = Index;
                 }
             }
-            if (lexeme.Kind == SqlTokenKind.Symbol)
+            if (Lexeme.Kind == SqlTokenKind.Symbol)
             {
-                if (text.SequenceEqual("("))
+                if (Text.SequenceEqual("("))
                 {
-                    depth++;
+                    Depth++;
                 }
-                else if (text.SequenceEqual(")"))
+                else if (Text.SequenceEqual(")"))
                 {
-                    if (depth == 0)
+                    if (Depth == 0)
                     {
-                        incomplete = true;
+                        Incomplete = true;
                     }
                     else
                     {
-                        depth--;
+                        Depth--;
                     }
                 }
             }
-            incomplete |= !lexeme.Complete;
-            end = lexeme.End;
+            Incomplete |= !Lexeme.Complete;
+            End = Lexeme.End;
         }
 
-        if (Ambiguous(tokens.Length))
+        if (Ambiguous(Tokens.Length))
         {
             return null;
         }
-        return depth == 0 && ContainsCaret(end) ? new SqlTextSpan(tokens[start].Start, end - tokens[start].Start) : match;
+        return Depth == 0 && ContainsCaret(End) ? new SqlTextSpan(Tokens[Start].Start, End - Tokens[Start].Start) : Match;
 
-        bool ContainsCaret(int statementEnd) => firstCode >= 0 && caret >= tokens[firstCode].Start && caret <= statementEnd && !incomplete;
-        bool Ambiguous(int last) => start >= 0 && ambiguousStatement?.Invoke(tokens.AsSpan(start, last - start)) == true;
+        bool ContainsCaret(int StatementEnd) => FirstCode >= 0 && Caret >= Tokens[FirstCode].Start && Caret <= StatementEnd && !Incomplete;
+        bool Ambiguous(int Last) => Start >= 0 && AmbiguousStatement?.Invoke(Tokens.AsSpan(Start, Last - Start)) == true;
     }
 
-    public static bool IsWord(string sql, SqlToken lexeme, string word) =>
-        lexeme.Kind is SqlTokenKind.Keyword or SqlTokenKind.Identifier or SqlTokenKind.Function &&
-        sql.AsSpan(lexeme.Start, lexeme.Length).Equals(word, StringComparison.OrdinalIgnoreCase);
+    public static bool IsWord(string Sql, SqlToken Lexeme, string Word) =>
+        Lexeme.Kind is SqlTokenKind.Keyword or SqlTokenKind.Identifier or SqlTokenKind.Function &&
+        Sql.AsSpan(Lexeme.Start, Lexeme.Length).Equals(Word, StringComparison.OrdinalIgnoreCase);
 }

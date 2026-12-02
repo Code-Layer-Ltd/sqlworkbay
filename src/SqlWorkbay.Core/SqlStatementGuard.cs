@@ -2,132 +2,132 @@ namespace SqlWorkbay.Core;
 
 public static class SqlStatementGuard
 {
-    public static bool RequiresConfirmation(string sql, IEnumerable<SqlToken> tokens, bool singleStatement = false)
+    public static bool RequiresConfirmation(string Sql, IEnumerable<SqlToken> Tokens, bool SingleStatement = false)
     {
-        var code = tokens.Where(token => token.Kind != SqlTokenKind.Comment).ToArray();
-        if (singleStatement)
+        var Code = Tokens.Where(Token => Token.Kind != SqlTokenKind.Comment).ToArray();
+        if (SingleStatement)
         {
-            return CheckStatement(sql, code);
+            return CheckStatement(Sql, Code);
         }
 
-        int depth = 0;
-        int start = 0;
-        for (int index = 0; index < code.Length; index++)
+        int Depth = 0;
+        int Start = 0;
+        for (int Index = 0; Index < Code.Length; Index++)
         {
-            switch (Symbol(sql, code[index]))
+            switch (Symbol(Sql, Code[Index]))
             {
                 case '(':
-                    depth++;
+                    Depth++;
                     break;
                 case ')':
-                    depth = Math.Max(0, depth - 1);
+                    Depth = Math.Max(0, Depth - 1);
                     break;
-                case ';' when depth == 0:
-                    if (CheckStatement(sql, code.AsSpan(start, index - start)))
+                case ';' when Depth == 0:
+                    if (CheckStatement(Sql, Code.AsSpan(Start, Index - Start)))
                     {
                         return true;
                     }
-                    start = index + 1;
+                    Start = Index + 1;
                     break;
             }
         }
-        return CheckStatement(sql, code.AsSpan(start));
+        return CheckStatement(Sql, Code.AsSpan(Start));
     }
 
-    private static bool CheckStatement(string sql, ReadOnlySpan<SqlToken> tokens)
+    private static bool CheckStatement(string Sql, ReadOnlySpan<SqlToken> Tokens)
     {
-        if (IsWord(sql, tokens, 0, "EXPLAIN"))
+        if (IsWord(Sql, Tokens, 0, "EXPLAIN"))
         {
-            tokens = ExplainedCommand(sql, tokens);
+            Tokens = ExplainedCommand(Sql, Tokens);
         }
-        if (!IsWord(sql, tokens, 0, "WITH"))
+        if (!IsWord(Sql, Tokens, 0, "WITH"))
         {
-            return CheckCommand(sql, tokens);
+            return CheckCommand(Sql, Tokens);
         }
 
         // PostgreSQL can execute data changes inside a CTE as well as in its main statement.
-        var pending = new Stack<(int Start, int End)>();
-        pending.Push((0, tokens.Length));
-        while (pending.TryPop(out var range))
+        var Pending = new Stack<(int Start, int End)>();
+        Pending.Push((0, Tokens.Length));
+        while (Pending.TryPop(out var Range))
         {
-            var statement = tokens[range.Start..range.End];
-            if (!IsWord(sql, statement, 0, "WITH"))
+            var Statement = Tokens[Range.Start..Range.End];
+            if (!IsWord(Sql, Statement, 0, "WITH"))
             {
-                if (CheckCommand(sql, statement))
+                if (CheckCommand(Sql, Statement))
                 {
                     return true;
                 }
                 continue;
             }
 
-            int index = IsWord(sql, statement, 1, "RECURSIVE") ? 2 : 1;
-            while (index < statement.Length)
+            int Index = IsWord(Sql, Statement, 1, "RECURSIVE") ? 2 : 1;
+            while (Index < Statement.Length)
             {
-                index++; // CTE name
-                if (SymbolAt(sql, statement, index) == '(')
+                Index++; // CTE name
+                if (SymbolAt(Sql, Statement, Index) == '(')
                 {
-                    index = AfterParentheses(sql, statement, index);
+                    Index = AfterParentheses(Sql, Statement, Index);
                 }
-                if (!IsWord(sql, statement, index, "AS"))
+                if (!IsWord(Sql, Statement, Index, "AS"))
                 {
                     break;
                 }
-                index++;
-                if (IsWord(sql, statement, index, "NOT"))
+                Index++;
+                if (IsWord(Sql, Statement, Index, "NOT"))
                 {
-                    index++;
+                    Index++;
                 }
-                if (IsWord(sql, statement, index, "MATERIALIZED"))
+                if (IsWord(Sql, Statement, Index, "MATERIALIZED"))
                 {
-                    index++;
+                    Index++;
                 }
-                if (SymbolAt(sql, statement, index) != '(')
+                if (SymbolAt(Sql, Statement, Index) != '(')
                 {
                     break;
                 }
 
-                int body = index + 1;
-                index = AfterParentheses(sql, statement, index);
-                int bodyEnd = SymbolAt(sql, statement, index - 1) == ')' ? index - 1 : index;
-                pending.Push((range.Start + body, range.Start + bodyEnd));
-                if (IsWord(sql, statement, index, "SEARCH"))
+                int Body = Index + 1;
+                Index = AfterParentheses(Sql, Statement, Index);
+                int BodyEnd = SymbolAt(Sql, Statement, Index - 1) == ')' ? Index - 1 : Index;
+                Pending.Push((Range.Start + Body, Range.Start + BodyEnd));
+                if (IsWord(Sql, Statement, Index, "SEARCH"))
                 {
-                    index = AfterClauseName(sql, statement, index, "SET");
+                    Index = AfterClauseName(Sql, Statement, Index, "SET");
                 }
-                if (IsWord(sql, statement, index, "CYCLE"))
+                if (IsWord(Sql, Statement, Index, "CYCLE"))
                 {
-                    index = AfterClauseName(sql, statement, index, "USING");
+                    Index = AfterClauseName(Sql, Statement, Index, "USING");
                 }
-                if (SymbolAt(sql, statement, index) != ',')
+                if (SymbolAt(Sql, Statement, Index) != ',')
                 {
-                    pending.Push((range.Start + index, range.End));
+                    Pending.Push((Range.Start + Index, Range.End));
                     break;
                 }
-                index++;
+                Index++;
             }
         }
         return false;
     }
 
-    private static ReadOnlySpan<SqlToken> ExplainedCommand(string sql, ReadOnlySpan<SqlToken> tokens)
+    private static ReadOnlySpan<SqlToken> ExplainedCommand(string Sql, ReadOnlySpan<SqlToken> Tokens)
     {
-        if (IsAnalyze(sql, tokens, 1))
+        if (IsAnalyze(Sql, Tokens, 1))
         {
-            return tokens[(IsWord(sql, tokens, 2, "VERBOSE") ? 3 : 2)..];
+            return Tokens[(IsWord(Sql, Tokens, 2, "VERBOSE") ? 3 : 2)..];
         }
-        if (SymbolAt(sql, tokens, 1) == '(')
+        if (SymbolAt(Sql, Tokens, 1) == '(')
         {
-            int command = AfterParentheses(sql, tokens, 1);
-            for (int index = 2; index < command - 1; index++)
+            int Command = AfterParentheses(Sql, Tokens, 1);
+            for (int Index = 2; Index < Command - 1; Index++)
             {
-                if (IsAnalyze(sql, tokens, index) && (index == 2 || SymbolAt(sql, tokens, index - 1) == ','))
+                if (IsAnalyze(Sql, Tokens, Index) && (Index == 2 || SymbolAt(Sql, Tokens, Index - 1) == ','))
                 {
-                    var value = sql.AsSpan(tokens[index + 1].Start, tokens[index + 1].Length).Trim('\'').Trim('"');
-                    if (!value.Equals("FALSE", StringComparison.OrdinalIgnoreCase) &&
-                        !value.Equals("OFF", StringComparison.OrdinalIgnoreCase) &&
-                        !value.Equals("NO", StringComparison.OrdinalIgnoreCase) && !value.SequenceEqual("0"))
+                    var Value = Sql.AsSpan(Tokens[Index + 1].Start, Tokens[Index + 1].Length).Trim('\'').Trim('"');
+                    if (!Value.Equals("FALSE", StringComparison.OrdinalIgnoreCase) &&
+                        !Value.Equals("OFF", StringComparison.OrdinalIgnoreCase) &&
+                        !Value.Equals("NO", StringComparison.OrdinalIgnoreCase) && !Value.SequenceEqual("0"))
                     {
-                        return tokens[command..];
+                        return Tokens[Command..];
                     }
                 }
             }
@@ -135,71 +135,71 @@ public static class SqlStatementGuard
         return [];
     }
 
-    private static bool IsAnalyze(string sql, ReadOnlySpan<SqlToken> tokens, int index) =>
-        IsWord(sql, tokens, index, "ANALYZE") || IsWord(sql, tokens, index, "ANALYSE");
+    private static bool IsAnalyze(string Sql, ReadOnlySpan<SqlToken> Tokens, int Index) =>
+        IsWord(Sql, Tokens, Index, "ANALYZE") || IsWord(Sql, Tokens, Index, "ANALYSE");
 
-    private static bool CheckCommand(string sql, ReadOnlySpan<SqlToken> tokens)
+    private static bool CheckCommand(string Sql, ReadOnlySpan<SqlToken> Tokens)
     {
-        if (IsWord(sql, tokens, 0, "DROP") || IsWord(sql, tokens, 0, "TRUNCATE"))
+        if (IsWord(Sql, Tokens, 0, "DROP") || IsWord(Sql, Tokens, 0, "TRUNCATE"))
         {
             return true;
         }
-        if (!IsWord(sql, tokens, 0, "UPDATE") && !IsWord(sql, tokens, 0, "DELETE"))
+        if (!IsWord(Sql, Tokens, 0, "UPDATE") && !IsWord(Sql, Tokens, 0, "DELETE"))
         {
             return false;
         }
 
-        for (int index = 1; index < tokens.Length;)
+        for (int Index = 1; Index < Tokens.Length;)
         {
-            if (IsWord(sql, tokens, index, "WHERE"))
+            if (IsWord(Sql, Tokens, Index, "WHERE"))
             {
                 return false;
             }
-            index = Symbol(sql, tokens[index]) == '(' ? AfterParentheses(sql, tokens, index) : index + 1;
+            Index = Symbol(Sql, Tokens[Index]) == '(' ? AfterParentheses(Sql, Tokens, Index) : Index + 1;
         }
         return true;
     }
 
-    private static int AfterParentheses(string sql, ReadOnlySpan<SqlToken> tokens, int opening)
+    private static int AfterParentheses(string Sql, ReadOnlySpan<SqlToken> Tokens, int Opening)
     {
-        int depth = 1;
-        for (int index = opening + 1; index < tokens.Length; index++)
+        int Depth = 1;
+        for (int Index = Opening + 1; Index < Tokens.Length; Index++)
         {
-            switch (Symbol(sql, tokens[index]))
+            switch (Symbol(Sql, Tokens[Index]))
             {
                 case '(':
-                    depth++;
+                    Depth++;
                     break;
                 case ')':
-                    depth--;
-                    if (depth == 0)
+                    Depth--;
+                    if (Depth == 0)
                     {
-                        return index + 1;
+                        return Index + 1;
                     }
                     break;
             }
         }
-        return tokens.Length;
+        return Tokens.Length;
     }
 
-    private static int AfterClauseName(string sql, ReadOnlySpan<SqlToken> tokens, int start, string keyword)
+    private static int AfterClauseName(string Sql, ReadOnlySpan<SqlToken> Tokens, int Start, string Keyword)
     {
-        for (int index = start + 1; index < tokens.Length - 1; index++)
+        for (int Index = Start + 1; Index < Tokens.Length - 1; Index++)
         {
-            if (IsWord(sql, tokens, index, keyword))
+            if (IsWord(Sql, Tokens, Index, Keyword))
             {
-                return index + 2;
+                return Index + 2;
             }
         }
-        return tokens.Length;
+        return Tokens.Length;
     }
 
-    private static bool IsWord(string sql, ReadOnlySpan<SqlToken> tokens, int index, string word) =>
-        index < tokens.Length && SqlStatementLocator.IsWord(sql, tokens[index], word);
+    private static bool IsWord(string Sql, ReadOnlySpan<SqlToken> Tokens, int Index, string Word) =>
+        Index < Tokens.Length && SqlStatementLocator.IsWord(Sql, Tokens[Index], Word);
 
-    private static char SymbolAt(string sql, ReadOnlySpan<SqlToken> tokens, int index) =>
-        index < tokens.Length ? Symbol(sql, tokens[index]) : '\0';
+    private static char SymbolAt(string Sql, ReadOnlySpan<SqlToken> Tokens, int Index) =>
+        Index < Tokens.Length ? Symbol(Sql, Tokens[Index]) : '\0';
 
-    private static char Symbol(string sql, SqlToken token) =>
-        token is { Kind: SqlTokenKind.Symbol, Length: 1 } ? sql[token.Start] : '\0';
+    private static char Symbol(string Sql, SqlToken Token) =>
+        Token is { Kind: SqlTokenKind.Symbol, Length: 1 } ? Sql[Token.Start] : '\0';
 }

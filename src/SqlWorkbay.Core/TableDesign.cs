@@ -12,9 +12,9 @@ public interface ITableDesign
     string? PrimaryKey { get; }
     IReadOnlyList<string> ColumnTypes { get; }
     bool IsNewTable => Table.Name.Length == 0;
-    DesignColumnParts ReadColumnParts(DesignColumn column);
-    DesignColumn BuildColumn(string name, DesignColumnParts parts);
-    string BuildCreate(string tableName, IEnumerable<DesignColumn> columns, IEnumerable<string> primaryKey, IEnumerable<DesignIndex> indexes);
-    string BuildAlter(IEnumerable<(DesignColumn? Original, DesignColumn? Current)> columns,
-        IEnumerable<(DesignIndex? Original, DesignIndex? Current)> indexes);
+    DesignColumnParts ReadColumnParts(DesignColumn Column);
+    DesignColumn BuildColumn(string Name, DesignColumnParts Parts);
+    string BuildCreate(string TableName, IEnumerable<DesignColumn> Columns, IEnumerable<string> PrimaryKey, IEnumerable<DesignIndex> Indexes);
+    string BuildAlter(IEnumerable<(DesignColumn? Original, DesignColumn? Current)> Columns,
+        IEnumerable<(DesignIndex? Original, DesignIndex? Current)> Indexes);
 }

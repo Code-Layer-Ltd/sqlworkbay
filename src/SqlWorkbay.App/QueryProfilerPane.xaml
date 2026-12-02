@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:SqlWorkbay.App"
-        Loaded="OnLoaded" Background="{DynamicResource DocumentSurface}">
+        Loaded="OnLoadedAsync" Background="{DynamicResource DocumentSurface}">
     <Grid Margin="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -12,15 +12,15 @@
             <RowDefinition Height="2*" MaxHeight="150" MinHeight="55" />
         </Grid.RowDefinitions>
         <WrapPanel Margin="0,0,0,8">
-            <ComboBox x:Name="ModePicker" SelectedIndex="0" Width="169" Height="29" SelectionChanged="ChangeMode"
+            <ComboBox x:Name="ModePicker" SelectedIndex="0" Width="169" Height="29" SelectionChanged="ChangeModeAsync"
                       Margin="0,0,8,0" AutomationProperties.Name="Profiler view">
                 <ComboBoxItem Content="Recent statements" />
                 <ComboBoxItem Content="Top statements" />
             </ComboBox>
             <ComboBox x:Name="DatabasePicker" Width="140" Height="29" Margin="0,0,8,0"
-                      AutomationProperties.Name="Profiler database" Visibility="Collapsed" SelectionChanged="ChangeMode" />
+                      AutomationProperties.Name="Profiler database" Visibility="Collapsed" SelectionChanged="ChangeModeAsync" />
             <Button x:Name="RefreshButton" Content="_Refresh" Style="{StaticResource WorkbayButton}"
-                    Click="RefreshFromButton" Margin="0,0,14,0" />
+                    Click="RefreshFromButtonAsync" Margin="0,0,14,0" />
             <local:AutoRefreshControl x:Name="AutoRefresh" />
         </WrapPanel>
         <TextBlock x:Name="ProfilerStatus" Grid.Row="1" Margin="0,0,0,8" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryInk}" />

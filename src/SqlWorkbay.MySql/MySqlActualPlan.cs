@@ -9,91 +9,91 @@ public static partial class MySqlActualPlan
     private const int OperatorLimit = 200;
     private const string Number = @"[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?";
 
-    public static ExecutionPlan Read(string tree)
+    public static ExecutionPlan Read(string Tree)
     {
-        var roots = new List<TreeNode>();
-        var parents = new Stack<TreeNode>();
-        using var lines = new StringReader(tree);
-        int count = 0;
-        bool limited = false;
-        while (lines.ReadLine() is { } line)
+        var Roots = new List<TreeNode>();
+        var Parents = new Stack<TreeNode>();
+        using var Lines = new StringReader(Tree);
+        int Count = 0;
+        bool Limited = false;
+        while (Lines.ReadLine() is { } Line)
         {
-            string content = line.TrimStart();
-            if (!content.StartsWith("-> ", StringComparison.Ordinal))
+            string Content = Line.TrimStart();
+            if (!Content.StartsWith("-> ", StringComparison.Ordinal))
             {
                 continue;
             }
-            if (count == OperatorLimit)
+            if (Count == OperatorLimit)
             {
-                limited = true;
+                Limited = true;
                 break;
             }
 
-            var node = new TreeNode(line.Length - content.Length, ReadOperator(content[3..].Trim()));
-            while (parents.TryPeek(out var parent) && parent.Indent >= node.Indent)
+            var Node = new TreeNode(Line.Length - Content.Length, ReadOperator(Content[3..].Trim()));
+            while (Parents.TryPeek(out var Parent) && Parent.Indent >= Node.Indent)
             {
-                parents.Pop();
+                Parents.Pop();
             }
-            if (parents.TryPeek(out var inputTo))
+            if (Parents.TryPeek(out var InputTo))
             {
-                inputTo.Children.Add(node);
+                InputTo.Children.Add(Node);
             }
             else
             {
-                roots.Add(node);
+                Roots.Add(Node);
             }
-            parents.Push(node);
-            count++;
+            Parents.Push(Node);
+            Count++;
         }
 
-        PlanOperator? root = roots.Count switch
+        PlanOperator? Root = Roots.Count switch
         {
             0 => null,
-            1 => roots[0].Build(),
-            _ => new PlanOperator("Statement plans", null, null, null, null, [], roots.Select(node => node.Build()).ToArray())
+            1 => Roots[0].Build(),
+            _ => new PlanOperator("Statement plans", null, null, null, null, [], Roots.Select(Node => Node.Build()).ToArray())
         };
-        return new ExecutionPlan(tree, "TREE", root, limited, IsActual: true);
+        return new ExecutionPlan(Tree, "TREE", Root, Limited, IsActual: true);
     }
 
-    internal static PlanOperator ReadOperator(string text)
+    internal static PlanOperator ReadOperator(string Text)
     {
-        PlanRuntime? runtime = null;
-        var timing = ActualSuffix().Match(text);
-        if (timing.Success)
+        PlanRuntime? Runtime = null;
+        var Timing = ActualSuffix().Match(Text);
+        if (Timing.Success)
         {
-            runtime = timing.Groups["skipped"].Success
+            Runtime = Timing.Groups["skipped"].Success
                 ? new PlanRuntime(null, 0, null, WasSkipped: true)
-                : new PlanRuntime(ReadNumber(timing, "rows"), ReadInteger(timing, "loops"),
-                    ReadNumber(timing, "last"), FirstRowMilliseconds: ReadNumber(timing, "first"));
-            text = text[..timing.Index].TrimEnd();
+                : new PlanRuntime(ReadNumber(Timing, "rows"), ReadInteger(Timing, "loops"),
+                    ReadNumber(Timing, "last"), FirstRowMilliseconds: ReadNumber(Timing, "first"));
+            Text = Text[..Timing.Index].TrimEnd();
         }
 
-        string? cost = null;
-        string? rows = null;
-        var estimate = EstimateSuffix().Match(text);
-        if (estimate.Success)
+        string? Cost = null;
+        string? Rows = null;
+        var Estimate = EstimateSuffix().Match(Text);
+        if (Estimate.Success)
         {
-            cost = Value(estimate, "cost");
-            rows = Value(estimate, "rows");
-            text = text[..estimate.Index].TrimEnd();
+            Cost = Value(Estimate, "cost");
+            Rows = Value(Estimate, "rows");
+            Text = Text[..Estimate.Index].TrimEnd();
         }
 
-        var access = TableAccess().Match(text);
-        int colon = text.IndexOf(": ", StringComparison.Ordinal);
-        string name = access.Success ? access.Groups["name"].Value : colon >= 0 ? text[..colon] : text;
-        string? table = Value(access, "table");
-        string? index = Value(access, "index");
-        return new PlanOperator(name, table, index, rows, cost, [], [], runtime, Detail: text);
+        var Access = TableAccess().Match(Text);
+        int Colon = Text.IndexOf(": ", StringComparison.Ordinal);
+        string Name = Access.Success ? Access.Groups["name"].Value : Colon >= 0 ? Text[..Colon] : Text;
+        string? Table = Value(Access, "table");
+        string? Index = Value(Access, "index");
+        return new PlanOperator(Name, Table, Index, Rows, Cost, [], [], Runtime, Detail: Text);
     }
 
-    private static string? Value(Match match, string group) =>
-        match.Groups[group].Success ? match.Groups[group].Value : null;
+    private static string? Value(Match MatchArgument, string Group) =>
+        MatchArgument.Groups[Group].Success ? MatchArgument.Groups[Group].Value : null;
 
-    private static decimal? ReadNumber(Match match, string group) =>
-        decimal.TryParse(match.Groups[group].ValueSpan, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : null;
+    private static decimal? ReadNumber(Match MatchArgument, string Group) =>
+        decimal.TryParse(MatchArgument.Groups[Group].ValueSpan, NumberStyles.Float, CultureInfo.InvariantCulture, out var Value) ? Value : null;
 
-    private static long? ReadInteger(Match match, string group) =>
-        long.TryParse(match.Groups[group].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out long value) ? value : null;
+    private static long? ReadInteger(Match MatchArgument, string Group) =>
+        long.TryParse(MatchArgument.Groups[Group].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out long Value) ? Value : null;
 
     [GeneratedRegex(@"(?:\(actual time=(?<first>" + Number + @")\.\.(?<last>" + Number + @") rows=(?<rows>" +
         Number + @") loops=(?<loops>\d+)\)|(?<skipped>\((?:never|not) executed\)|<(?:never|not) executed>))$",
@@ -112,6 +112,6 @@ public static partial class MySqlActualPlan
     {
         public List<TreeNode> Children { get; } = [];
 
-        public PlanOperator Build() => Operator with { Children = Children.Select(child => child.Build()).ToArray() };
+        public PlanOperator Build() => Operator with { Children = Children.Select(Child => Child.Build()).ToArray() };
     }
 }

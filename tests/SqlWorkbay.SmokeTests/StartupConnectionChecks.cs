@@ -9,143 +9,143 @@ namespace SqlWorkbay.SmokeTests;
 
 internal static partial class WindowChecks
 {
-    private static async Task CheckStartupConnectionsAsync(string directory)
+    private static async Task CheckStartupConnectionsAsync(string DirectoryPath)
     {
-        string workspace = Directory.CreateDirectory(Path.Combine(directory, "startup-connections")).FullName;
-        string settingsPath = Path.Combine(workspace, "connection.json");
-        string firstPath = Program.WriteSqliteFixture(Directory.CreateDirectory(Path.Combine(workspace, "first")).FullName);
-        string secondPath = Program.WriteSqliteFixture(Directory.CreateDirectory(Path.Combine(workspace, "second")).FullName);
-        Guid activeDocument;
+        string Workspace = Directory.CreateDirectory(Path.Combine(DirectoryPath, "startup-connections")).FullName;
+        string SettingsPath = Path.Combine(Workspace, "connection.json");
+        string FirstPath = Program.WriteSqliteFixture(Directory.CreateDirectory(Path.Combine(Workspace, "first")).FullName);
+        string SecondPath = Program.WriteSqliteFixture(Directory.CreateDirectory(Path.Combine(Workspace, "second")).FullName);
+        Guid ActiveDocument;
 
-        var window = CreateWindow(settingsPath);
+        var Window = CreateWindow(SettingsPath);
         try
         {
-            window.Show();
-            foreach (string path in new[] { firstPath, secondPath })
+            Window.Show();
+            foreach (string FilePath in new[] { FirstPath, SecondPath })
             {
-                await OpenConnectDialogAsync(window, dialog =>
+                await OpenConnectDialogAsync(Window, Dialog =>
                 {
-                    dialog.EngineInput.SelectedItem = DatabaseProviders.Get(DatabaseEngine.Sqlite);
-                    dialog.FileInput.Text = path;
-                    Click(dialog.SubmitButton);
+                    Dialog.EngineInput.SelectedItem = DatabaseProviders.Get(DatabaseEngine.Sqlite);
+                    Dialog.FileInput.Text = FilePath;
+                    Click(Dialog.SubmitButton);
                 });
-                await WaitUntilAsync(() => GetActiveQuery(window).Server?.Preferences.FilePath == path &&
-                    MainWindow.ExecuteQueryCommand.CanExecute(null, window), "The selected SQLite file did not finish opening.");
+                await WaitUntilAsync(() => GetActiveQuery(Window).Server?.Preferences.FilePath == FilePath &&
+                    MainWindow.ExecuteQueryCommand.CanExecute(null, Window), "The selected SQLite file did not finish opening.");
             }
-            activeDocument = GetActiveQuery(window).DocumentId;
+            ActiveDocument = GetActiveQuery(Window).DocumentId;
         }
         finally
         {
-            await CloseAsync(window);
+            await CloseAsync(Window);
         }
 
-        await CheckReopenedAsync([firstPath, secondPath], async reopened =>
+        await CheckReopenedAsync([FirstPath, SecondPath], async Reopened =>
         {
-            var active = GetActiveQuery(reopened);
-            Program.Check(active.Server?.Preferences.FilePath == secondPath && MainWindow.ExecuteQueryCommand.CanExecute(null, reopened),
+            var Active = GetActiveQuery(Reopened);
+            Program.Check(Active.Server?.Preferences.FilePath == SecondPath && MainWindow.ExecuteQueryCommand.CanExecute(null, Reopened),
                 "Startup must reconnect the active query tab to its database.");
-            await ExecuteAsync(reopened, active, "SELECT 42 AS restored;");
-            Program.Check(((ResultGridRow)active.ResultsGrid.Items[0])[0] == "42", "The restored connection must be ready to run queries.");
-            MainWindow.DisconnectCommand.Execute(null, reopened);
-            await WaitUntilAsync(() => active.Server is null && MainWindow.ConnectCommand.CanExecute(null, reopened),
+            await ExecuteAsync(Reopened, Active, "SELECT 42 AS restored;");
+            Program.Check(((ResultGridRow)Active.ResultsGrid.Items[0])[0] == "42", "The restored connection must be ready to run queries.");
+            MainWindow.DisconnectCommand.Execute(null, Reopened);
+            await WaitUntilAsync(() => Active.Server is null && MainWindow.ConnectCommand.CanExecute(null, Reopened),
                 "The explicit disconnect did not finish.");
         });
 
-        await CheckReopenedAsync([firstPath], reopened =>
+        await CheckReopenedAsync([FirstPath], Reopened =>
         {
-            Program.Check(GetActiveQuery(reopened).Server is null, "Startup must honor an explicit disconnect while restoring other open databases.");
+            Program.Check(GetActiveQuery(Reopened).Server is null, "Startup must honor an explicit disconnect while restoring other open databases.");
             return Task.CompletedTask;
         });
 
-        File.Move(firstPath, firstPath + ".moved");
-        var fallback = CreateWindow(settingsPath, openConnectionOnLoad: true);
-        ConnectionDialog? retry = null;
+        File.Move(FirstPath, FirstPath + ".moved");
+        var Fallback = CreateWindow(SettingsPath, OpenConnectionOnLoad: true);
+        ConnectionDialog? Retry = null;
         try
         {
-            fallback.Show();
-            await WaitUntilAsync(() => (retry = Application.Current.Windows.OfType<ConnectionDialog>()
-                .SingleOrDefault(candidate => candidate.Owner == fallback && candidate.IsVisible)) is not null,
+            Fallback.Show();
+            await WaitUntilAsync(() => (Retry = Application.Current.Windows.OfType<ConnectionDialog>()
+                .SingleOrDefault(Candidate => Candidate.Owner == Fallback && Candidate.IsVisible)) is not null,
                 "Startup must offer the connection dialog when the saved database cannot open.");
-            Program.Check(retry!.FileInput.Text == firstPath && retry.ValidationText.Text.Contains("Could not reconnect", StringComparison.Ordinal),
+            Program.Check(Retry!.FileInput.Text == FirstPath && Retry.ValidationText.Text.Contains("Could not reconnect", StringComparison.Ordinal),
                 "The fallback dialog must show the failed target and its connection error.");
         }
         finally
         {
-            retry?.Close();
-            await CloseAsync(fallback);
+            Retry?.Close();
+            await CloseAsync(Fallback);
         }
         Console.WriteLine("PASS startup reconnects open databases, respects explicit disconnects, and offers a retry after failure");
 
-        async Task CheckReopenedAsync(string[] expectedPaths, Func<MainWindow, Task> check)
+        async Task CheckReopenedAsync(string[] ExpectedPaths, Func<MainWindow, Task> Check)
         {
-            var reopened = CreateWindow(settingsPath, openConnectionOnLoad: true);
-            ConnectionDialog? dialog = null;
+            var Reopened = CreateWindow(SettingsPath, OpenConnectionOnLoad: true);
+            ConnectionDialog? Dialog = null;
             try
             {
-                reopened.Show();
-                var tree = Find<TreeView>(reopened, "ObjectTree");
-                await WaitUntilAsync(() => tree.Items.Count == expectedPaths.Length && MainWindow.ConnectCommand.CanExecute(null, reopened) ||
-                    (dialog = Application.Current.Windows.OfType<ConnectionDialog>()
-                        .SingleOrDefault(candidate => candidate.Owner == reopened && candidate.IsVisible)) is not null,
+                Reopened.Show();
+                var Tree = Find<TreeView>(Reopened, "ObjectTree");
+                await WaitUntilAsync(() => (Tree.Items.Count == ExpectedPaths.Length && MainWindow.ConnectCommand.CanExecute(null, Reopened)) ||
+                    (Dialog = Application.Current.Windows.OfType<ConnectionDialog>()
+                        .SingleOrDefault(Candidate => Candidate.Owner == Reopened && Candidate.IsVisible)) is not null,
                     "Startup must restore the open databases.");
-                Program.Check(dialog is null && tree.Items.OfType<ExplorerNode>().Select(node => node.Server?.Preferences.FilePath)
-                    .SequenceEqual(expectedPaths) && GetActiveQuery(reopened).DocumentId == activeDocument,
+                Program.Check(Dialog is null && Tree.Items.OfType<ExplorerNode>().Select(Node => Node.Server?.Preferences.FilePath)
+                    .SequenceEqual(ExpectedPaths) && GetActiveQuery(Reopened).DocumentId == ActiveDocument,
                     "Startup must restore the open databases and active tab without a connection dialog.");
-                await check(reopened);
+                await Check(Reopened);
             }
             finally
             {
-                dialog?.Close();
-                await CloseAsync(reopened);
+                Dialog?.Close();
+                await CloseAsync(Reopened);
             }
         }
     }
 
-    private static async Task CheckRememberedMySqlStartupAsync(MySqlConnectionOptions options, string directory)
+    private static async Task CheckRememberedMySqlStartupAsync(MySqlConnectionOptions Options, string DirectoryPath)
     {
-        string workspace = Directory.CreateDirectory(Path.Combine(directory, "remembered-startup")).FullName;
-        string settingsPath = Path.Combine(workspace, "connection.json");
-        Guid profileId = Guid.NewGuid();
-        var saved = ConnectionPreferences.FromConnection(options) with
+        string Workspace = Directory.CreateDirectory(Path.Combine(DirectoryPath, "remembered-startup")).FullName;
+        string SettingsPath = Path.Combine(Workspace, "connection.json");
+        Guid ProfileIdValue = Guid.NewGuid();
+        var Saved = ConnectionPreferences.FromConnection(Options) with
         {
             Name = "Startup smoke fixture",
-            ProfileId = profileId,
+            ProfileId = ProfileIdValue,
             RememberPassword = true
         };
-        await new ConnectionPreferencesFile(settingsPath).SaveAsync(saved, CancellationToken.None);
-        await new LocalJsonFile<ConnectionPreferences[]>(Path.Combine(workspace, UserDataDirectory.ProfilesFile),
-            ConnectionPreferencesFile.JsonOptions).SaveAsync([saved], CancellationToken.None);
-        WindowsCredentials.Save(profileId, saved.User, options.Password);
+        await new ConnectionPreferencesFile(SettingsPath).SaveAsync(Saved, CancellationToken.None);
+        await new LocalJsonFile<ConnectionPreferences[]>(Path.Combine(Workspace, UserDataDirectory.ProfilesFile),
+            ConnectionPreferencesFile.JsonOptions).SaveAsync([Saved], CancellationToken.None);
+        WindowsCredentials.Save(ProfileIdValue, Saved.User, Options.Password);
         try
         {
-            for (int launch = 0; launch < 2; launch++)
+            for (int Launch = 0; Launch < 2; Launch++)
             {
-                var window = CreateWindow(settingsPath, openConnectionOnLoad: true);
-                ConnectionDialog? dialog = null;
+                var Window = CreateWindow(SettingsPath, OpenConnectionOnLoad: true);
+                ConnectionDialog? Dialog = null;
                 try
                 {
-                    window.Show();
-                    var query = GetActiveQuery(window);
-                    await WaitUntilAsync(() => query.Session is { IsConnected: true } && MainWindow.ExecuteQueryCommand.CanExecute(null, window) ||
-                        (dialog = Application.Current.Windows.OfType<ConnectionDialog>()
-                            .SingleOrDefault(candidate => candidate.Owner == window && candidate.IsVisible)) is not null,
+                    Window.Show();
+                    var Query = GetActiveQuery(Window);
+                    await WaitUntilAsync(() => (Query.Session is { IsConnected: true } && MainWindow.ExecuteQueryCommand.CanExecute(null, Window)) ||
+                        (Dialog = Application.Current.Windows.OfType<ConnectionDialog>()
+                            .SingleOrDefault(Candidate => Candidate.Owner == Window && Candidate.IsVisible)) is not null,
                         "Startup must attempt the saved MySQL connection.");
-                    Program.Check(dialog is null && query.Server?.Preferences.ProfileId == profileId,
+                    Program.Check(Dialog is null && Query.Server?.Preferences.ProfileId == ProfileIdValue,
                         "Startup must reuse the saved MySQL password and connect without opening the modal.");
-                    await ExecuteAsync(window, query, "SELECT 42 AS restored;");
-                    Program.Check(((ResultGridRow)query.ResultsGrid.Items[0])[0] == "42",
+                    await ExecuteAsync(Window, Query, "SELECT 42 AS restored;");
+                    Program.Check(((ResultGridRow)Query.ResultsGrid.Items[0])[0] == "42",
                         "The remembered MySQL connection must be ready to run queries.");
                 }
                 finally
                 {
-                    dialog?.Close();
-                    await CloseAsync(window);
+                    Dialog?.Close();
+                    await CloseAsync(Window);
                 }
             }
         }
         finally
         {
-            WindowsCredentials.Save(profileId, saved.User, null);
+            WindowsCredentials.Save(ProfileIdValue, Saved.User, null);
         }
         Console.WriteLine("PASS startup reuses a saved MySQL password from Windows Credential Manager");
     }

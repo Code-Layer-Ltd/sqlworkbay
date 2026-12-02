@@ -7,22 +7,22 @@ namespace SqlWorkbay.SqlServer;
 
 public sealed class SqlServerTableDesign : ITableDesign
 {
-    private readonly Dictionary<string, SqlServerColumn> _original;
-    private readonly HashSet<string> _readOnlyIndexes;
-    private readonly bool _readOnly;
+    private readonly Dictionary<string, SqlServerColumn> Original;
+    private readonly HashSet<string> ReadOnlyIndexes;
+    private readonly bool ReadOnly;
 
-    internal SqlServerTableDesign(DatabaseObject table, IReadOnlyList<SqlServerColumn> columns, IReadOnlyList<DesignIndex> indexes,
-        bool readOnly, HashSet<string>? readOnlyIndexes = null)
+    internal SqlServerTableDesign(DatabaseObject TableArgument, IReadOnlyList<SqlServerColumn> ColumnsArgument, IReadOnlyList<DesignIndex> IndexesArgument,
+        bool ReadOnlyArgument, HashSet<string>? ReadOnlyIndexesArgument = null)
     {
-        Table = table;
-        _original = columns.ToDictionary(column => column.Name, StringComparer.Ordinal);
-        _readOnly = readOnly;
-        _readOnlyIndexes = readOnlyIndexes ?? [];
-        Columns = columns.Select(column => new DesignColumn(column.Name, Definition(Parts(column)))).ToArray();
-        Indexes = indexes;
-        var keys = columns.Where(column => column.KeyOrdinal > 0).OrderBy(column => column.KeyOrdinal).Select(column => QuoteIdentifier(column.Name));
-        string primaryKey = string.Join(", ", keys);
-        PrimaryKey = primaryKey.Length > 0 ? $"PRIMARY KEY ({primaryKey})" : null;
+        Table = TableArgument;
+        Original = ColumnsArgument.ToDictionary(Column => Column.Name, StringComparer.Ordinal);
+        ReadOnly = ReadOnlyArgument;
+        ReadOnlyIndexes = ReadOnlyIndexesArgument ?? [];
+        Columns = ColumnsArgument.Select(Column => new DesignColumn(Column.Name, Definition(Parts(Column)))).ToArray();
+        Indexes = IndexesArgument;
+        var Keys = ColumnsArgument.Where(Column => Column.KeyOrdinal > 0).OrderBy(Column => Column.KeyOrdinal).Select(Column => QuoteIdentifier(Column.Name));
+        string PrimaryKeyValue = string.Join(", ", Keys);
+        PrimaryKey = PrimaryKeyValue.Length > 0 ? $"PRIMARY KEY ({PrimaryKeyValue})" : null;
     }
 
     public DatabaseObject Table { get; }
@@ -30,265 +30,265 @@ public sealed class SqlServerTableDesign : ITableDesign
     public IReadOnlyList<DesignIndex> Indexes { get; }
     public string? PrimaryKey { get; }
 
-    public IReadOnlyList<string> ColumnTypes => Table.Database is null ? StandardTypes : _columnTypes ?? StandardTypes;
-    private IReadOnlyList<string>? _columnTypes;
-    private static readonly IReadOnlyList<string> StandardTypes = Array.AsReadOnly(new[]
-    {
+    public IReadOnlyList<string> ColumnTypes => Table.Database is null ? StandardTypes : AvailableColumnTypes ?? StandardTypes;
+    private IReadOnlyList<string>? AvailableColumnTypes;
+    private static readonly IReadOnlyList<string> StandardTypes = Array.AsReadOnly(
+    [
         "BIGINT", "BINARY", "BIT", "CHAR", "COMPUTED", "DATE", "DATETIME", "DATETIME2", "DATETIMEOFFSET",
         "DECIMAL", "FLOAT", "GEOGRAPHY", "GEOMETRY", "HIERARCHYID", "INT", "MONEY", "NCHAR", "NUMERIC", "NVARCHAR",
         "REAL", "ROWVERSION", "SMALLDATETIME", "SMALLINT", "SMALLMONEY", "SQL_VARIANT", "TIME", "TINYINT",
         "UNIQUEIDENTIFIER", "VARBINARY", "VARCHAR", "XML"
-    });
+    ]);
 
-    internal void Enable2025Types() => _columnTypes = StandardTypes.Concat(["JSON", "VECTOR"]).Order(StringComparer.Ordinal).ToArray();
+    internal void Enable2025Types() => AvailableColumnTypes = StandardTypes.Concat(["JSON", "VECTOR"]).Order(StringComparer.Ordinal).ToArray();
 
-    public DesignColumnParts ReadColumnParts(DesignColumn column) => Parts(_original[column.Name]);
+    public DesignColumnParts ReadColumnParts(DesignColumn Column) => Parts(Original[Column.Name]);
 
-    public DesignColumn BuildColumn(string name, DesignColumnParts parts)
+    public DesignColumn BuildColumn(string Name, DesignColumnParts Parts)
     {
-        string definition = Definition(parts);
-        _ = ParseColumn(name, definition);
-        return new DesignColumn(name, definition);
+        string DefinitionValue = Definition(Parts);
+        _ = ParseColumn(Name, DefinitionValue);
+        return new DesignColumn(Name, DefinitionValue);
     }
 
-    public string BuildCreate(string tableName, IEnumerable<DesignColumn> columns, IEnumerable<string> primaryKey, IEnumerable<DesignIndex> indexes)
+    public string BuildCreate(string TableName, IEnumerable<DesignColumn> Columns, IEnumerable<string> PrimaryKey, IEnumerable<DesignIndex> Indexes)
     {
-        ValidateName(tableName);
-        string table = QualifiedName(Table with { Name = tableName });
-        var definitions = new List<string>();
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var column in columns)
+        ValidateName(TableName);
+        string TableValue = QualifiedName(Table with { Name = TableName });
+        var Definitions = new List<string>();
+        var Names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var Column in Columns)
         {
-            _ = ParseColumn(column.Name, column.Definition);
-            if (!names.Add(column.Name))
+            _ = ParseColumn(Column.Name, Column.Definition);
+            if (!Names.Add(Column.Name))
             {
-                throw new InvalidOperationException($"Column {column.Name} is listed twice.");
+                throw new InvalidOperationException($"Column {Column.Name} is listed twice.");
             }
-            definitions.Add($"{QuoteIdentifier(column.Name)} {column.Definition}");
+            Definitions.Add($"{QuoteIdentifier(Column.Name)} {Column.Definition}");
         }
-        if (names.Count == 0)
+        if (Names.Count == 0)
         {
             throw new InvalidOperationException("A table needs at least one column.");
         }
 
-        var keys = primaryKey.ToArray();
-        if (keys.Length > 0)
+        var Keys = PrimaryKey.ToArray();
+        if (Keys.Length > 0)
         {
-            if (keys.Any(key => !names.Contains(key)) || keys.Distinct(StringComparer.Ordinal).Count() != keys.Length)
+            if (Keys.Any(Key => !Names.Contains(Key)) || Keys.Distinct(StringComparer.Ordinal).Count() != Keys.Length)
             {
                 throw new InvalidOperationException("The primary key must name distinct columns from the new table.");
             }
-            definitions.Add($"PRIMARY KEY ({string.Join(", ", keys.Select(QuoteIdentifier))})");
+            Definitions.Add($"PRIMARY KEY ({string.Join(", ", Keys.Select(QuoteIdentifier))})");
         }
 
-        var definitionsSql = $"CREATE TABLE {table} (\r\n    {string.Join(",\r\n    ", definitions)}\r\n);";
-        var indexList = indexes.ToArray();
-        CheckIndexNames(indexList);
-        return BuildScript([definitionsSql, .. indexList.Select(index => CreateIndex(table, index))]);
+        var DefinitionsSql = $"CREATE TABLE {TableValue} (\r\n    {string.Join(",\r\n    ", Definitions)}\r\n);";
+        var IndexList = Indexes.ToArray();
+        CheckIndexNames(IndexList);
+        return BuildScript([DefinitionsSql, .. IndexList.Select(Index => CreateIndex(TableValue, Index))]);
     }
 
-    public string BuildAlter(IEnumerable<(DesignColumn? Original, DesignColumn? Current)> columns,
-        IEnumerable<(DesignIndex? Original, DesignIndex? Current)> indexes)
+    public string BuildAlter(IEnumerable<(DesignColumn? Original, DesignColumn? Current)> Columns,
+        IEnumerable<(DesignIndex? Original, DesignIndex? Current)> Indexes)
     {
-        var columnList = columns.ToArray();
-        var indexList = indexes.ToArray();
-        var changedColumns = columnList.Where(change => change.Original != change.Current).ToArray();
-        var changedIndexes = indexList.Where(change => change.Original != change.Current).ToArray();
-        if (changedColumns.Length == 0 && changedIndexes.Length == 0)
+        var ColumnList = Columns.ToArray();
+        var IndexList = Indexes.ToArray();
+        var ChangedColumns = ColumnList.Where(Change => Change.Original != Change.Current).ToArray();
+        var ChangedIndexes = IndexList.Where(Change => Change.Original != Change.Current).ToArray();
+        if (ChangedColumns.Length == 0 && ChangedIndexes.Length == 0)
         {
             return "";
         }
-        if (_readOnly)
+        if (ReadOnly)
         {
             throw new InvalidOperationException("This table uses features that require a hand-written migration.");
         }
 
-        var names = columnList.Where(change => change.Current is not null).Select(change => change.Current!.Name).ToArray();
-        if (names.Length == 0 || names.Distinct(StringComparer.Ordinal).Count() != names.Length)
+        var Names = ColumnList.Where(Change => Change.Current is not null).Select(Change => Change.Current!.Name).ToArray();
+        if (Names.Length == 0 || Names.Distinct(StringComparer.Ordinal).Count() != Names.Length)
         {
             throw new InvalidOperationException("A table needs one or more distinct column names.");
         }
-        CheckIndexNames(indexList.Select(change => change.Current).OfType<DesignIndex>());
-        string table = QualifiedName(Table);
-        var drops = new List<string>();
-        var alterations = new List<string>();
-        var additions = new List<string>();
-        foreach (var change in changedIndexes)
+        CheckIndexNames(IndexList.Select(Change => Change.Current).OfType<DesignIndex>());
+        string TableValue = QualifiedName(Table);
+        var Drops = new List<string>();
+        var Alterations = new List<string>();
+        var Additions = new List<string>();
+        foreach (var Change in ChangedIndexes)
         {
-            if (change.Original is { } original)
+            if (Change.Original is { } OriginalValue)
             {
-                if (_readOnlyIndexes.Contains(original.Name))
+                if (ReadOnlyIndexes.Contains(OriginalValue.Name))
                 {
-                    throw new InvalidOperationException($"Index {original.Name} requires a hand-written migration.");
+                    throw new InvalidOperationException($"Index {OriginalValue.Name} requires a hand-written migration.");
                 }
-                drops.Add(SqlServerStatements.Drop(Table, new CatalogMember(original.Name, IsFullText(original) ?
-                    CatalogMemberKind.FullTextIndex : CatalogMemberKind.Index, original.Kind))!);
+                Drops.Add(SqlServerStatements.Drop(Table, new CatalogMember(OriginalValue.Name, IsFullText(OriginalValue) ?
+                    CatalogMemberKind.FullTextIndex : CatalogMemberKind.Index, OriginalValue.Kind))!);
             }
-            if (change.Current is { } current)
+            if (Change.Current is { } Current)
             {
-                additions.Add(CreateIndex(table, current));
+                Additions.Add(CreateIndex(TableValue, Current));
             }
         }
 
-        foreach (var change in changedColumns)
+        foreach (var Change in ChangedColumns)
         {
-            if (change.Original is null && change.Current is { } added)
+            if (Change.Original is null && Change.Current is { } Added)
             {
-                _ = ParseColumn(added.Name, added.Definition);
-                alterations.Add($"ALTER TABLE {table} ADD {QuoteIdentifier(added.Name)} {added.Definition};");
+                _ = ParseColumn(Added.Name, Added.Definition);
+                Alterations.Add($"ALTER TABLE {TableValue} ADD {QuoteIdentifier(Added.Name)} {Added.Definition};");
                 continue;
             }
-            if (change.Original is not { } original)
+            if (Change.Original is not { } OriginalValue)
             {
                 continue;
             }
 
-            var stored = _original[original.Name];
-            if (stored.Generated != 0 || stored.Hidden || stored.Encrypted || stored.Sparse || stored.XmlCollection != 0)
+            var Stored = Original[OriginalValue.Name];
+            if (Stored.Generated != 0 || Stored.Hidden || Stored.Encrypted || Stored.Sparse || Stored.XmlCollection != 0)
             {
-                throw new InvalidOperationException($"Column {stored.Name} requires a hand-written migration.");
+                throw new InvalidOperationException($"Column {Stored.Name} requires a hand-written migration.");
             }
-            if (change.Current is null)
+            if (Change.Current is null)
             {
                 DropDefault();
-                alterations.Add($"ALTER TABLE {table} DROP COLUMN {QuoteIdentifier(stored.Name)};");
+                Alterations.Add($"ALTER TABLE {TableValue} DROP COLUMN {QuoteIdentifier(Stored.Name)};");
                 continue;
             }
 
-            var current = change.Current;
-            if (original.Name != current.Name)
+            var Current = Change.Current;
+            if (OriginalValue.Name != Current.Name)
             {
-                alterations.Add(SqlServerStatements.Rename(Table, current.Name,
-                    new CatalogMember(original.Name, CatalogMemberKind.Column, ""))!);
+                Alterations.Add(SqlServerStatements.Rename(Table, Current.Name,
+                    new CatalogMember(OriginalValue.Name, CatalogMemberKind.Column, ""))!);
             }
-            if (original.Definition == current.Definition)
+            if (OriginalValue.Definition == Current.Definition)
             {
                 continue;
             }
-            if (stored.Identity || stored.Computed || stored.Type is "timestamp" or "rowversion" || stored.KeyOrdinal != 0)
+            if (Stored.Identity || Stored.Computed || Stored.Type is "timestamp" or "rowversion" || Stored.KeyOrdinal != 0)
             {
-                throw new InvalidOperationException($"Alter {stored.Name} in a hand-written migration to preserve its identity, computed definition, row version, or primary key.");
+                throw new InvalidOperationException($"Alter {Stored.Name} in a hand-written migration to preserve its identity, computed definition, row version, or primary key.");
             }
 
-            const string prefix = "CREATE TABLE [__column] (";
-            string definitionSql = prefix + QuoteIdentifier(current.Name) + " " + current.Definition + ");";
-            var definition = ParseColumn(current.Name, current.Definition);
-            if (definition is { DataType: null } || definition.IdentityOptions is not null ||
-                definition.Constraints.Any(constraint => constraint is not NullableConstraintDefinition) ||
-                definition.StorageOptions is not null || definition.IsRowGuidCol || definition.Index is not null ||
-                definition.Encryption is not null || definition.IsMasked || definition.GeneratedAlways is not null)
+            const string Prefix = "CREATE TABLE [__column] (";
+            string DefinitionSql = Prefix + QuoteIdentifier(Current.Name) + " " + Current.Definition + ");";
+            var Definition = ParseColumn(Current.Name, Current.Definition);
+            if (Definition is { DataType: null } || Definition.IdentityOptions is not null ||
+                Definition.Constraints.Any(Constraint => Constraint is not NullableConstraintDefinition) ||
+                Definition.StorageOptions is not null || Definition.IsRowGuidCol || Definition.Index is not null ||
+                Definition.Encryption is not null || Definition.IsMasked || Definition.GeneratedAlways is not null)
             {
-                throw new InvalidOperationException($"Alter {current.Name} in a hand-written migration to preserve its attributes.");
+                throw new InvalidOperationException($"Alter {Current.Name} in a hand-written migration to preserve its attributes.");
             }
 
             DropDefault();
-            string name = QuoteIdentifier(current.Name);
-            string type = FragmentText(definitionSql, definition.DataType);
-            string collation = definition.Collation is { } collationId ? $" COLLATE {QuoteIdentifier(collationId.Value)}" : "";
-            string nullable = definition.Constraints.OfType<NullableConstraintDefinition>().SingleOrDefault()?.Nullable == false ? "NOT NULL" : "NULL";
-            alterations.Add($"ALTER TABLE {table} ALTER COLUMN {name} {type}{collation} {nullable};");
-            if (definition.DefaultConstraint is { Expression: { } expression } defaultConstraint)
+            string Name = QuoteIdentifier(Current.Name);
+            string Type = FragmentText(DefinitionSql, Definition.DataType);
+            string Collation = Definition.Collation is { } CollationId ? $" COLLATE {QuoteIdentifier(CollationId.Value)}" : "";
+            string Nullable = Definition.Constraints.OfType<NullableConstraintDefinition>().SingleOrDefault()?.Nullable == false ? "NOT NULL" : "NULL";
+            Alterations.Add($"ALTER TABLE {TableValue} ALTER COLUMN {Name} {Type}{Collation} {Nullable};");
+            if (Definition.DefaultConstraint is { Expression: { } Expression } DefaultConstraint)
             {
-                string? constraintName = defaultConstraint.ConstraintIdentifier?.Value ?? stored.DefaultName;
-                string constraint = constraintName is null ? "" : $"CONSTRAINT {QuoteIdentifier(constraintName)} ";
-                alterations.Add($"ALTER TABLE {table} ADD {constraint}DEFAULT {FragmentText(definitionSql, expression)} FOR {name};");
+                string? ConstraintName = DefaultConstraint.ConstraintIdentifier?.Value ?? Stored.DefaultName;
+                string Constraint = ConstraintName is null ? "" : $"CONSTRAINT {QuoteIdentifier(ConstraintName)} ";
+                Alterations.Add($"ALTER TABLE {TableValue} ADD {Constraint}DEFAULT {FragmentText(DefinitionSql, Expression)} FOR {Name};");
             }
 
             void DropDefault()
             {
-                if (stored.DefaultName is { } defaultName)
+                if (Stored.DefaultName is { } DefaultName)
                 {
-                    alterations.Add($"ALTER TABLE {table} DROP CONSTRAINT {QuoteIdentifier(defaultName)};");
+                    Alterations.Add($"ALTER TABLE {TableValue} DROP CONSTRAINT {QuoteIdentifier(DefaultName)};");
                 }
             }
         }
 
-        return BuildScript([.. drops, .. alterations, .. additions]);
+        return BuildScript([.. Drops, .. Alterations, .. Additions]);
     }
 
-    private static DesignColumnParts Parts(SqlServerColumn column)
+    private static DesignColumnParts Parts(SqlServerColumn Column)
     {
-        if (column.Computed)
+        if (Column.Computed)
         {
-            return new DesignColumnParts("COMPUTED", "", false, $"{column.ComputedExpression}{(column.Persisted ? " PERSISTED" : "")}");
+            return new DesignColumnParts("COMPUTED", "", false, $"{Column.ComputedExpression}{(Column.Persisted ? " PERSISTED" : "")}");
         }
 
-        string declaration = column.TypeDeclaration;
-        int separator = column.UserDefined ? -1 : declaration.IndexOf('(');
-        string type = separator < 0 ? declaration : declaration[..separator];
-        string size = separator < 0 ? "" : declaration[(separator + 1)..^1];
-        var modifiers = new StringBuilder();
-        if (column.Collation is { } collation)
+        string Declaration = Column.TypeDeclaration;
+        int Separator = Column.UserDefined ? -1 : Declaration.IndexOf('(');
+        string Type = Separator < 0 ? Declaration : Declaration[..Separator];
+        string Size = Separator < 0 ? "" : Declaration[(Separator + 1)..^1];
+        var Modifiers = new StringBuilder();
+        if (Column.Collation is { } Collation)
         {
-            modifiers.Append("COLLATE ").Append(QuoteIdentifier(collation)).Append(' ');
+            Modifiers.Append("COLLATE ").Append(QuoteIdentifier(Collation)).Append(' ');
         }
-        if (column.Identity)
+        if (Column.Identity)
         {
-            modifiers.Append("IDENTITY(").Append(column.Seed).Append(',').Append(column.Increment).Append(") ");
+            Modifiers.Append("IDENTITY(").Append(Column.Seed).Append(',').Append(Column.Increment).Append(") ");
         }
-        if (column.DefaultExpression is { } expression)
+        if (Column.DefaultExpression is { } Expression)
         {
-            modifiers.Append("DEFAULT ").Append(expression);
+            Modifiers.Append("DEFAULT ").Append(Expression);
         }
-        return new DesignColumnParts(column.UserDefined ? type : type.ToUpperInvariant(), size, !column.Nullable, modifiers.ToString().Trim());
+        return new DesignColumnParts(Column.UserDefined ? Type : Type.ToUpperInvariant(), Size, !Column.Nullable, Modifiers.ToString().Trim());
     }
 
-    private static string Definition(DesignColumnParts parts)
+    private static string Definition(DesignColumnParts Parts)
     {
-        string type = parts.Type.Trim();
-        string attributes = parts.Attributes.Trim();
-        if (type.Equals("COMPUTED", StringComparison.OrdinalIgnoreCase))
+        string Type = Parts.Type.Trim();
+        string Attributes = Parts.Attributes.Trim();
+        if (Type.Equals("COMPUTED", StringComparison.OrdinalIgnoreCase))
         {
-            return "AS " + attributes;
+            return "AS " + Attributes;
         }
-        string size = parts.Size.Trim();
+        string Size = Parts.Size.Trim();
         // SQL Server requires COLLATE and IDENTITY to precede nullability, and accepts it after DEFAULT.
-        return type + (size.Length == 0 ? "" : $"({size})") + (attributes.Length == 0 ? "" : $" {attributes}") +
-            (type.Equals("ROWVERSION", StringComparison.OrdinalIgnoreCase) || type.Equals("TIMESTAMP", StringComparison.OrdinalIgnoreCase)
-                ? "" : parts.IsNotNull ? " NOT NULL" : " NULL");
+        return Type + (Size.Length == 0 ? "" : $"({Size})") + (Attributes.Length == 0 ? "" : $" {Attributes}") +
+            (Type.Equals("ROWVERSION", StringComparison.OrdinalIgnoreCase) || Type.Equals("TIMESTAMP", StringComparison.OrdinalIgnoreCase)
+                ? "" : Parts.IsNotNull ? " NOT NULL" : " NULL");
     }
 
-    private static ColumnDefinition ParseColumn(string name, string definition)
+    private static ColumnDefinition ParseColumn(string Name, string Definition)
     {
-        ValidateName(name);
-        return SingleStatement($"CREATE TABLE [__column] ({QuoteIdentifier(name)} {definition});") is
-            CreateTableStatement { Definition: { ColumnDefinitions: [var column], TableConstraints.Count: 0 } }
-            ? column : throw new InvalidOperationException($"Enter one valid SQL Server definition for column {name}.");
+        ValidateName(Name);
+        return SingleStatement($"CREATE TABLE [__column] ({QuoteIdentifier(Name)} {Definition});") is
+            CreateTableStatement { Definition: { ColumnDefinitions: [var Column], TableConstraints.Count: 0 } }
+            ? Column : throw new InvalidOperationException($"Enter one valid SQL Server definition for column {Name}.");
     }
 
-    private static string CreateIndex(string table, DesignIndex index)
+    private static string CreateIndex(string Table, DesignIndex Index)
     {
-        ValidateName(index.Name);
-        string name = QuoteIdentifier(index.Name);
-        string sql = index.Kind.Trim().ToUpperInvariant() switch
+        ValidateName(Index.Name);
+        string Name = QuoteIdentifier(Index.Name);
+        string Sql = Index.Kind.Trim().ToUpperInvariant() switch
         {
-            "INDEX" or "NONCLUSTERED" => $"CREATE NONCLUSTERED INDEX {name} ON {table} {index.Definition};",
-            "UNIQUE" or "UNIQUE NONCLUSTERED" => $"CREATE UNIQUE NONCLUSTERED INDEX {name} ON {table} {index.Definition};",
-            "CLUSTERED" => $"CREATE CLUSTERED INDEX {name} ON {table} {index.Definition};",
-            "UNIQUE CLUSTERED" => $"CREATE UNIQUE CLUSTERED INDEX {name} ON {table} {index.Definition};",
-            "SPATIAL" => $"CREATE SPATIAL INDEX {name} ON {table} {index.Definition};",
-            "FULLTEXT" => $"CREATE FULLTEXT INDEX ON {table} {index.Definition};",
-            _ => throw new InvalidOperationException($"Choose INDEX, UNIQUE, CLUSTERED, UNIQUE CLUSTERED, SPATIAL, or FULLTEXT for {index.Name}.")
+            "INDEX" or "NONCLUSTERED" => $"CREATE NONCLUSTERED INDEX {Name} ON {Table} {Index.Definition};",
+            "UNIQUE" or "UNIQUE NONCLUSTERED" => $"CREATE UNIQUE NONCLUSTERED INDEX {Name} ON {Table} {Index.Definition};",
+            "CLUSTERED" => $"CREATE CLUSTERED INDEX {Name} ON {Table} {Index.Definition};",
+            "UNIQUE CLUSTERED" => $"CREATE UNIQUE CLUSTERED INDEX {Name} ON {Table} {Index.Definition};",
+            "SPATIAL" => $"CREATE SPATIAL INDEX {Name} ON {Table} {Index.Definition};",
+            "FULLTEXT" => $"CREATE FULLTEXT INDEX ON {Table} {Index.Definition};",
+            _ => throw new InvalidOperationException($"Choose INDEX, UNIQUE, CLUSTERED, UNIQUE CLUSTERED, SPATIAL, or FULLTEXT for {Index.Name}.")
         };
-        return SingleStatement(sql) is CreateIndexStatement or CreateSpatialIndexStatement or CreateFullTextIndexStatement
-            ? sql : throw new InvalidOperationException($"Enter one valid SQL Server definition for index {index.Name}.");
+        return SingleStatement(Sql) is CreateIndexStatement or CreateSpatialIndexStatement or CreateFullTextIndexStatement
+            ? Sql : throw new InvalidOperationException($"Enter one valid SQL Server definition for index {Index.Name}.");
     }
 
-    private static bool IsFullText(DesignIndex index) => index.Kind.Equals("FULLTEXT", StringComparison.OrdinalIgnoreCase);
+    private static bool IsFullText(DesignIndex Index) => Index.Kind.Equals("FULLTEXT", StringComparison.OrdinalIgnoreCase);
 
-    private static string BuildScript(IReadOnlyList<string> statements)
+    private static string BuildScript(IReadOnlyList<string> Statements)
     {
-        if (statements.Count <= 1 || statements.Any(statement => statement.StartsWith("CREATE FULLTEXT ", StringComparison.Ordinal) ||
-            statement.StartsWith("DROP FULLTEXT ", StringComparison.Ordinal)))
+        if (Statements.Count <= 1 || Statements.Any(Statement => Statement.StartsWith("CREATE FULLTEXT ", StringComparison.Ordinal) ||
+            Statement.StartsWith("DROP FULLTEXT ", StringComparison.Ordinal)))
         {
-            return string.Join("\r\n", statements);
+            return string.Join("\r\n", Statements);
         }
         return """
             DECLARE @SqlWorkbayOwnTransaction bit = CASE WHEN @@TRANCOUNT = 0 THEN 1 ELSE 0 END;
             IF @SqlWorkbayOwnTransaction = 1 BEGIN TRANSACTION;
             ELSE SAVE TRANSACTION SqlWorkbayTableDesign;
             BEGIN TRY
-            """ + "\r\n    " + string.Join("\r\n    ", statements) + "\r\n" + """
+            """ + "\r\n    " + string.Join("\r\n    ", Statements) + "\r\n" + """
                 IF @SqlWorkbayOwnTransaction = 1 COMMIT TRANSACTION;
             END TRY
             BEGIN CATCH
@@ -299,28 +299,28 @@ public sealed class SqlServerTableDesign : ITableDesign
             """;
     }
 
-    private static void CheckIndexNames(IEnumerable<DesignIndex> indexes)
+    private static void CheckIndexNames(IEnumerable<DesignIndex> Indexes)
     {
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        bool fullText = false;
-        foreach (var index in indexes)
+        var Names = new HashSet<string>(StringComparer.Ordinal);
+        bool FullText = false;
+        foreach (var Index in Indexes)
         {
-            ValidateName(index.Name);
-            if (!names.Add(index.Name) || fullText && IsFullText(index))
+            ValidateName(Index.Name);
+            if (!Names.Add(Index.Name) || (FullText && IsFullText(Index)))
             {
                 throw new InvalidOperationException("Index names must be distinct and a table can have one full-text index.");
             }
-            fullText |= IsFullText(index);
+            FullText |= IsFullText(Index);
         }
     }
 
-    private static void ValidateName(string name)
+    private static void ValidateName(string Name)
     {
-        if (string.IsNullOrWhiteSpace(name) || name.Length > 128 || name.Contains('\0'))
+        if (string.IsNullOrWhiteSpace(Name) || Name.Length > 128 || Name.Contains('\0'))
         {
             throw new InvalidOperationException("Enter a name of 1–128 characters.");
         }
     }
 
-    private static string FragmentText(string sql, TSqlFragment fragment) => sql.Substring(fragment.StartOffset, fragment.FragmentLength);
+    private static string FragmentText(string Sql, TSqlFragment Fragment) => Sql.Substring(Fragment.StartOffset, Fragment.FragmentLength);
 }

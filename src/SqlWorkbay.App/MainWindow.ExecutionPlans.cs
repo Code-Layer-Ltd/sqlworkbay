@@ -10,46 +10,46 @@ public partial class MainWindow
     public static RoutedUICommand ComparePlansCommand { get; } =
         new("Compare Plans", nameof(ComparePlansCommand), typeof(MainWindow));
 
-    private readonly Dictionary<DatabaseEngine, List<CapturedPlan>> _planHistory = [];
-    private int _planNumber;
+    private readonly Dictionary<DatabaseEngine, List<CapturedPlan>> PlanHistory = [];
+    private int PlanNumber;
 
-    private async void ExecuteActualPlan(object sender, ExecutedRoutedEventArgs e) => await ExecuteQueryAsync(withActualPlan: true);
+    private async void ExecuteActualPlanAsync(object Sender, ExecutedRoutedEventArgs E) => await ExecuteQueryAsync(WithActualPlan: true);
 
-    private void ShowCapturedPlan(QueryPane query, ExecutionPlan plan)
+    private void ShowCapturedPlan(QueryPane Query, ExecutionPlan Plan)
     {
-        if (plan.Root is not null)
+        if (Plan.Root is not null)
         {
-            if (!_planHistory.TryGetValue(query.Engine, out var history))
+            if (!PlanHistory.TryGetValue(Query.Engine, out var History))
             {
-                history = [];
-                _planHistory.Add(query.Engine, history);
+                History = [];
+                PlanHistory.Add(Query.Engine, History);
             }
 
-            var source = query.Server?.Preferences.TargetName ?? query.Target ?? query.EngineName;
-            history.Insert(0, new CapturedPlan(++_planNumber, DateTimeOffset.Now, query.DocumentName, source, query.Database, plan));
-            const int retainedCharacters = 32 * 1024 * 1024;
-            while (history.Count > 1 && (history.Count > 12 || history.Sum(item => (long)item.Plan.Raw.Length) > retainedCharacters))
+            var Source = Query.Server?.Preferences.TargetName ?? Query.Target ?? Query.EngineName;
+            History.Insert(0, new CapturedPlan(++PlanNumber, DateTimeOffset.Now, Query.DocumentName, Source, Query.Database, Plan));
+            const int RetainedCharacters = 32 * 1024 * 1024;
+            while (History.Count > 1 && (History.Count > 12 || History.Sum(Item => (long)Item.Plan.Raw.Length) > RetainedCharacters))
             {
-                history.RemoveAt(history.Count - 1);
+                History.RemoveAt(History.Count - 1);
             }
             CommandManager.InvalidateRequerySuggested();
         }
-        query.ShowPlan(plan);
+        Query.ShowPlan(Plan);
     }
 
-    private void CanComparePlans(object sender, CanExecuteRoutedEventArgs e) =>
-        e.CanExecute = !_closing && ActiveQuery is { } query &&
-            _planHistory.TryGetValue(query.Engine, out var plans) && plans.Count >= 2;
+    private void CanComparePlans(object Sender, CanExecuteRoutedEventArgs E) =>
+        E.CanExecute = !IsClosing && ActiveQuery is { } Query &&
+            PlanHistory.TryGetValue(Query.Engine, out var Plans) && Plans.Count >= 2;
 
-    private void ComparePlans(object sender, ExecutedRoutedEventArgs e)
+    private void ComparePlans(object Sender, ExecutedRoutedEventArgs E)
     {
-        if (_closing || ActiveQuery is not { } query ||
-            !_planHistory.TryGetValue(query.Engine, out var plans) || plans.Count < 2)
+        if (IsClosing || ActiveQuery is not { } Query ||
+            !PlanHistory.TryGetValue(Query.Engine, out var Plans) || Plans.Count < 2)
         {
             return;
         }
-        var current = (query.PlanHost.Content as ExecutionPlanPane)?.Plan;
-        new PlanComparisonDialog(plans.ToArray(), query.EngineName, current) { Owner = this }.ShowDialog();
+        var Current = (Query.PlanHost.Content as ExecutionPlanPane)?.Plan;
+        new PlanComparisonDialog(Plans.ToArray(), Query.EngineName, Current) { Owner = this }.ShowDialog();
     }
 }
 

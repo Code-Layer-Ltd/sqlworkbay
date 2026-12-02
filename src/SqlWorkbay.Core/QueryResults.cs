@@ -14,13 +14,13 @@ public sealed record RowsReceived(IReadOnlyList<ResultRow> Rows) : QueryUpdate;
 
 public sealed record ResultFinished(long RowsRead, bool PreviewLimited, long? RowsRetained = null) : QueryUpdate;
 
-public sealed class ResultRow(string?[] values, bool[]? truncated = null)
+public sealed class ResultRow(string?[] Values, bool[]? Truncated = null)
 {
-    public string? this[int index] => values[index];
-    public bool IsTruncated(int index) => truncated?[index] == true;
-    public int EstimatedBytes { get; } = 32 + values.Length * IntPtr.Size +
-        values.Sum(value => value is null ? 0 : 24 + value.Length * sizeof(char)) +
-        (truncated is null ? 0 : 24 + truncated.Length);
+    public string? this[int Index] => Values[Index];
+    public bool IsTruncated(int Index) => Truncated?[Index] == true;
+    public int EstimatedBytes { get; } = 32 + (Values.Length * IntPtr.Size) +
+        Values.Sum(Value => Value is null ? 0 : 24 + (Value.Length * sizeof(char))) +
+        (Truncated is null ? 0 : 24 + Truncated.Length);
 }
 
 public sealed record QuerySummary(long RowsRead, int ResultSetCount, long? RowsAffected, bool PreviewLimited, long? RowsRetained = null);

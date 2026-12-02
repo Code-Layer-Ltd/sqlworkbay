@@ -4,8 +4,8 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Threading;
-using SqlWorkbay.MySql;
 using SqlWorkbay.Core;
+using SqlWorkbay.MySql;
 
 namespace SqlWorkbay.App;
 
@@ -13,32 +13,32 @@ public sealed partial class SqlQueryEditor
 {
     private const int HighlightDocumentLimit = 1_000_000;
     private const int ImmediateHighlightLimit = 8_192;
-    private readonly DispatcherTimer _highlightTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(90) };
-    private CancellationTokenSource? _highlightRequest;
-    private HighlightSnapshot? _highlight;
-    private AdornerLayer? _syntaxLayer;
-    private SyntaxAdorner? _syntax;
-    private bool _overlayActive;
-    private int _unchangedPrefixLength;
-    private int _unchangedSuffixLength;
+    private readonly DispatcherTimer HighlightTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(90) };
+    private CancellationTokenSource? HighlightRequest;
+    private HighlightSnapshot? Highlight;
+    private AdornerLayer? SyntaxLayer;
+    private SyntaxAdorner? Syntax;
+    private bool OverlayActive;
+    private int UnchangedPrefixLength;
+    private int UnchangedSuffixLength;
 
-    internal IReadOnlyList<MySqlToken> HighlightTokens => _overlayActive && _highlight?.Text == Text
-        ? _highlight.Tokens.Select(token => new MySqlToken(token.Start, token.Length, (MySqlTokenKind)token.Kind, token.Complete)).ToArray()
+    internal IReadOnlyList<MySqlToken> HighlightTokens => OverlayActive && Highlight?.Text == Text
+        ? Highlight.Tokens.Select(Token => new MySqlToken(Token.Start, Token.Length, (MySqlTokenKind)Token.Kind, Token.Complete)).ToArray()
         : [];
 
-    private static SqlToken[] Tokenize(string text, DatabaseEngine engine, CancellationToken token = default) =>
-        DatabaseProviders.Get(engine).Dialect.Tokenize(text, token);
+    private static SqlToken[] Tokenize(string Text, DatabaseEngine Engine, CancellationToken Token = default) =>
+        DatabaseProviders.Get(Engine).Dialect.Tokenize(Text, Token);
 
     private void AttachSyntax()
     {
-        _syntaxLayer = AdornerLayer.GetAdornerLayer(this);
-        if (_syntaxLayer is null)
+        SyntaxLayer = AdornerLayer.GetAdornerLayer(this);
+        if (SyntaxLayer is null)
         {
             return;
         }
-        _syntax = new SyntaxAdorner(this);
-        _syntaxLayer.Add(_syntax);
-        _highlightTimer.Tick += HighlightAsync;
+        Syntax = new SyntaxAdorner(this);
+        SyntaxLayer.Add(Syntax);
+        HighlightTimer.Tick += HighlightAsync;
         WorkbayThemes.Changed += InvalidateSyntax;
         ScheduleHighlight();
     }
@@ -46,86 +46,86 @@ public sealed partial class SqlQueryEditor
     private void DetachSyntax()
     {
         ClearExecutedStatement();
-        _highlightTimer.Stop();
-        _highlightTimer.Tick -= HighlightAsync;
-        _highlightRequest?.Cancel();
-        _highlightRequest = null;
+        HighlightTimer.Stop();
+        HighlightTimer.Tick -= HighlightAsync;
+        HighlightRequest?.Cancel();
+        HighlightRequest = null;
         WorkbayThemes.Changed -= InvalidateSyntax;
-        if (_syntax is not null)
+        if (Syntax is not null)
         {
-            _syntaxLayer?.Remove(_syntax);
-            _syntax = null;
+            SyntaxLayer?.Remove(Syntax);
+            Syntax = null;
         }
-        _syntaxLayer = null;
+        SyntaxLayer = null;
         SetOverlayActive(false);
     }
 
-    private void ScheduleHighlight(ICollection<TextChange>? changes = null)
+    private void ScheduleHighlight(ICollection<TextChange>? Changes = null)
     {
-        _highlightTimer.Stop();
-        var oldRequest = _highlightRequest;
-        _highlightRequest = null;
-        oldRequest?.Cancel();
-        string text = Text;
-        bool active = _syntax is not null && text.Length <= HighlightDocumentLimit;
-        SetOverlayActive(active);
-        if (!active)
+        HighlightTimer.Stop();
+        var OldRequest = HighlightRequest;
+        HighlightRequest = null;
+        OldRequest?.Cancel();
+        string TextValue = Text;
+        bool Active = Syntax is not null && TextValue.Length <= HighlightDocumentLimit;
+        SetOverlayActive(Active);
+        if (!Active)
         {
-            _highlight = null;
+            Highlight = null;
         }
-        else if (ReferenceEquals(_highlight?.Text, text))
+        else if (ReferenceEquals(Highlight?.Text, TextValue))
         {
-            _unchangedPrefixLength = _unchangedSuffixLength = text.Length;
+            UnchangedPrefixLength = UnchangedSuffixLength = TextValue.Length;
         }
-        else if (text.Length <= ImmediateHighlightLimit)
+        else if (TextValue.Length <= ImmediateHighlightLimit)
         {
-            SetHighlight(text, Tokenize(text, Engine));
+            SetHighlight(TextValue, Tokenize(TextValue, Engine));
         }
         else
         {
-            RetainUnchangedHighlight(text.Length, changes);
-            _highlightTimer.Start();
+            RetainUnchangedHighlight(TextValue.Length, Changes);
+            HighlightTimer.Start();
         }
         InvalidateSyntax();
     }
 
-    private void RetainUnchangedHighlight(int length, ICollection<TextChange>? changes)
+    private void RetainUnchangedHighlight(int Length, ICollection<TextChange>? Changes)
     {
-        if (_highlight is null || changes is null || changes.Count == 0)
+        if (Highlight is null || Changes is null || Changes.Count == 0)
         {
-            _unchangedPrefixLength = _unchangedSuffixLength = 0;
+            UnchangedPrefixLength = UnchangedSuffixLength = 0;
             return;
         }
 
         // Keep the regions that have not changed since the last full tokenization.
         // On each edit the prefix stays at the same offset and the suffix moves with the end of the document.
-        int first = length;
-        int last = 0;
-        foreach (var change in changes)
+        int First = Length;
+        int Last = 0;
+        foreach (var Change in Changes)
         {
-            first = Math.Min(first, change.Offset);
-            last = Math.Max(last, change.Offset + change.AddedLength);
+            First = Math.Min(First, Change.Offset);
+            Last = Math.Max(Last, Change.Offset + Change.AddedLength);
         }
-        _unchangedPrefixLength = Math.Min(_unchangedPrefixLength, first);
-        _unchangedSuffixLength = Math.Min(_unchangedSuffixLength, Math.Max(0, length - last));
+        UnchangedPrefixLength = Math.Min(UnchangedPrefixLength, First);
+        UnchangedSuffixLength = Math.Min(UnchangedSuffixLength, Math.Max(0, Length - Last));
     }
 
-    private void SetHighlight(string text, SqlToken[] tokens)
+    private void SetHighlight(string Text, SqlToken[] Tokens)
     {
-        _highlight = new HighlightSnapshot(text, tokens);
-        _unchangedPrefixLength = _unchangedSuffixLength = text.Length;
+        Highlight = new HighlightSnapshot(Text, Tokens);
+        UnchangedPrefixLength = UnchangedSuffixLength = Text.Length;
     }
 
-    private void SetOverlayActive(bool active)
+    private void SetOverlayActive(bool Active)
     {
-        if (_overlayActive == active)
+        if (OverlayActive == Active)
         {
             return;
         }
-        _overlayActive = active;
-        if (!active)
+        OverlayActive = Active;
+        if (!Active)
         {
-            _syntax?.ClearDrawing();
+            Syntax?.ClearDrawing();
             SetResourceReference(ForegroundProperty, "Ink");
             ClearValue(SelectionTextBrushProperty);
             ClearValue(SelectionBrushProperty);
@@ -144,254 +144,254 @@ public sealed partial class SqlQueryEditor
         }
     }
 
-    private async void HighlightAsync(object? sender, EventArgs e)
+    private async void HighlightAsync(object? Sender, EventArgs E)
     {
-        _highlightTimer.Stop();
-        var request = new CancellationTokenSource();
-        _highlightRequest = request;
-        string text = Text;
-        var token = request.Token;
+        HighlightTimer.Stop();
+        var Request = new CancellationTokenSource();
+        HighlightRequest = Request;
+        string TextValue = Text;
+        var Token = Request.Token;
         try
         {
-            var engine = Engine;
-            var tokens = await Task.Run(() => Tokenize(text, engine, token), token);
-            if (ReferenceEquals(_highlightRequest, request) && _overlayActive && Text == text)
+            var EngineValue = Engine;
+            var Tokens = await Task.Run(() => Tokenize(TextValue, EngineValue, Token), Token);
+            if (ReferenceEquals(HighlightRequest, Request) && OverlayActive && Text == TextValue)
             {
-                SetHighlight(text, tokens);
+                SetHighlight(TextValue, Tokens);
                 InvalidateSyntax();
             }
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        catch (OperationCanceledException) when (Token.IsCancellationRequested)
         {
         }
         finally
         {
-            if (ReferenceEquals(_highlightRequest, request))
+            if (ReferenceEquals(HighlightRequest, Request))
             {
-                _highlightRequest = null;
+                HighlightRequest = null;
             }
-            request.Dispose();
+            Request.Dispose();
         }
     }
 
-    private void InvalidateSyntax() => _syntax?.RequestRedraw();
+    private void InvalidateSyntax() => Syntax?.RequestRedraw();
 
     private sealed record HighlightSnapshot(string Text, SqlToken[] Tokens);
 
     private sealed class SyntaxAdorner : Adorner
     {
-        private readonly SqlQueryEditor _editor;
-        private readonly DrawingVisual _drawing = new();
-        private bool _redrawQueued;
+        private readonly SqlQueryEditor Editor;
+        private readonly DrawingVisual Drawing = new();
+        private bool RedrawQueued;
 
         static SyntaxAdorner()
         {
             IsHitTestVisibleProperty.OverrideMetadata(typeof(SyntaxAdorner), new FrameworkPropertyMetadata(false));
         }
 
-        internal SyntaxAdorner(SqlQueryEditor editor) : base(editor)
+        internal SyntaxAdorner(SqlQueryEditor EditorArgument) : base(EditorArgument)
         {
-            _editor = editor;
-            AddVisualChild(_drawing);
+            Editor = EditorArgument;
+            AddVisualChild(Drawing);
         }
 
         protected override int VisualChildrenCount => 1;
 
-        protected override Visual GetVisualChild(int index) => index == 0 ? _drawing :
-            throw new ArgumentOutOfRangeException(nameof(index));
+        protected override Visual GetVisualChild(int Index) => Index == 0 ? Drawing :
+            throw new ArgumentOutOfRangeException(nameof(Index));
 
-        internal void ClearDrawing() => _drawing.RenderOpen().Close();
+        internal void ClearDrawing() => Drawing.RenderOpen().Close();
 
         internal void RequestRedraw()
         {
-            if (_redrawQueued)
+            if (RedrawQueued)
             {
                 return;
             }
 
-            _redrawQueued = true;
+            RedrawQueued = true;
             // TextBox line metrics can be temporarily unavailable during layout. Paint after layout
             // and keep the last drawing until the current viewport is ready.
-            _editor.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, (Action)Redraw);
+            Editor.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, Redraw);
         }
 
         private void Redraw()
         {
-            _redrawQueued = false;
-            var editor = _editor;
-            if (!ReferenceEquals(editor._syntax, this) ||
-                editor.Template.FindName("PART_ContentHost", editor) is not ScrollViewer scroll)
+            RedrawQueued = false;
+            var EditorValue = Editor;
+            if (!ReferenceEquals(EditorValue.Syntax, this) ||
+                EditorValue.Template.FindName("PART_ContentHost", EditorValue) is not ScrollViewer Scroll)
             {
                 return;
             }
-            if (scroll.Template.FindName("PART_ScrollContentPresenter", scroll) is not FrameworkElement presenter ||
-                presenter.ActualWidth <= 0 || presenter.ActualHeight <= 0)
+            if (Scroll.Template.FindName("PART_ScrollContentPresenter", Scroll) is not FrameworkElement Presenter ||
+                Presenter.ActualWidth <= 0 || Presenter.ActualHeight <= 0)
             {
                 return;
             }
-            var text = editor.Text;
-            bool overlay = editor._overlayActive;
-            var searchMatch = editor.SearchMatch;
-            var statement = editor._executedStatement is { } executed && executed.Document == text ? executed.Range : (SqlTextSpan?)null;
-            if (text.Length == 0 || !overlay && searchMatch is null && statement is null)
+            var Text = EditorValue.Text;
+            bool Overlay = EditorValue.OverlayActive;
+            var SearchMatch = EditorValue.SearchMatch;
+            var Statement = EditorValue.ExecutedStatement is { } Executed && Executed.Document == Text ? Executed.Range : (SqlTextSpan?)null;
+            if (Text.Length == 0 || (!Overlay && SearchMatch is null && Statement is null))
             {
                 ClearDrawing();
                 return;
             }
-            var viewport = new Rect(presenter.TranslatePoint(new Point(), editor), presenter.RenderSize);
-            int first = editor.GetFirstVisibleLineIndex();
-            int last = Math.Min(editor.GetLastVisibleLineIndex(), editor.LineCount - 1);
-            if (first < 0 || last < first)
+            var Viewport = new Rect(Presenter.TranslatePoint(new Point(), EditorValue), Presenter.RenderSize);
+            int First = EditorValue.GetFirstVisibleLineIndex();
+            int Last = Math.Min(EditorValue.GetLastVisibleLineIndex(), EditorValue.LineCount - 1);
+            if (First < 0 || Last < First)
             {
                 return;
             }
 
-            var highlight = editor._highlight;
-            var ink = BrushFor("Ink");
-            var rangeOutline = new Pen(BrushFor("Accent"), 1);
-            var searchFill = overlay && searchMatch is not null ? BrushFor("SelectionSurface") : null;
-            var palette = new Brush?[]
+            var Highlight = EditorValue.Highlight;
+            var Ink = BrushFor("Ink");
+            var RangeOutline = new Pen(BrushFor("Accent"), 1);
+            var SearchFill = Overlay && SearchMatch is not null ? BrushFor("SelectionSurface") : null;
+            var Palette = new Brush?[]
             {
                 null, BrushFor("SqlKeyword"), BrushFor("SqlFunction"), BrushFor("SqlIdentifier"), BrushFor("SqlString"),
                 BrushFor("SqlNumber"), BrushFor("SqlComment"), BrushFor("SqlVariable"), null, BrushFor("SqlKeyword")
             };
-            double dpi = VisualTreeHelper.GetDpi(editor).PixelsPerDip;
-            var typeface = new Typeface(editor.FontFamily, editor.FontStyle, editor.FontWeight, editor.FontStretch);
-            var mode = TextOptions.GetTextFormattingMode(editor);
-            using var drawing = _drawing.RenderOpen();
-            drawing.PushClip(new RectangleGeometry(viewport));
-            for (int line = first; line <= last; line++)
+            double Dpi = VisualTreeHelper.GetDpi(EditorValue).PixelsPerDip;
+            var TypefaceValue = new Typeface(EditorValue.FontFamily, EditorValue.FontStyle, EditorValue.FontWeight, EditorValue.FontStretch);
+            var Mode = TextOptions.GetTextFormattingMode(EditorValue);
+            using var DrawingValue = Drawing.RenderOpen();
+            DrawingValue.PushClip(new RectangleGeometry(Viewport));
+            for (int Line = First; Line <= Last; Line++)
             {
-                int start = editor.GetCharacterIndexFromLineIndex(line);
-                int end = Math.Min(text.Length, start + editor.GetLineLength(line));
-                if (start < 0 || end <= start || !overlay &&
-                    (searchMatch is not { } search || search.Start >= end || search.Start + search.Length <= start) &&
-                    (statement is not { } executedRange || executedRange.Start >= end || executedRange.End <= start))
+                int Start = EditorValue.GetCharacterIndexFromLineIndex(Line);
+                int End = Math.Min(Text.Length, Start + EditorValue.GetLineLength(Line));
+                if (Start < 0 || End <= Start || (!Overlay &&
+                    (SearchMatch is not { } Search || Search.Start >= End || Search.Start + Search.Length <= Start) &&
+                    (Statement is not { } ExecutedRange || ExecutedRange.Start >= End || ExecutedRange.End <= Start)))
                 {
                     continue;
                 }
-                Rect position = editor.GetRectFromCharacterIndex(start);
-                if (position.IsEmpty)
+                Rect Position = EditorValue.GetRectFromCharacterIndex(Start);
+                if (Position.IsEmpty)
                 {
                     continue;
                 }
-                if (end - start > 2400)
+                if (End - Start > 2400)
                 {
                     // Bound layout work to text near the viewport, including for a very long SQL literal.
-                    int visibleIndex = editor.GetCharacterIndexFromPoint(new Point(viewport.Left + 2, position.Y + position.Height / 2), true);
-                    start = Math.Clamp(visibleIndex - 12, start, end - 1);
-                    end = Math.Min(end, start + Math.Max(480, (int)(viewport.Width / editor.FontSize * 6)));
-                    position = editor.GetRectFromCharacterIndex(start);
+                    int VisibleIndex = EditorValue.GetCharacterIndexFromPoint(new Point(Viewport.Left + 2, Position.Y + (Position.Height / 2)), true);
+                    Start = Math.Clamp(VisibleIndex - 12, Start, End - 1);
+                    End = Math.Min(End, Start + Math.Max(480, (int)(Viewport.Width / EditorValue.FontSize * 6)));
+                    Position = EditorValue.GetRectFromCharacterIndex(Start);
                 }
-                if (position.IsEmpty)
+                if (Position.IsEmpty)
                 {
                     continue;
                 }
 
-                string lineText = text[start..end].TrimEnd('\r', '\n');
-                if (lineText.Length == 0)
+                string LineText = Text[Start..End].TrimEnd('\r', '\n');
+                if (LineText.Length == 0)
                 {
                     continue;
                 }
-                end = start + lineText.Length;
-                var formatted = new FormattedText(lineText, CultureInfo.CurrentCulture, editor.FlowDirection,
-                    typeface, editor.FontSize, ink, null, mode, dpi);
-                if (highlight is not null)
+                End = Start + LineText.Length;
+                var Formatted = new FormattedText(LineText, CultureInfo.CurrentCulture, EditorValue.FlowDirection,
+                    TypefaceValue, EditorValue.FontSize, Ink, null, Mode, Dpi);
+                if (Highlight is not null)
                 {
-                    int prefixEnd = Math.Min(editor._unchangedPrefixLength, text.Length);
-                    ApplyTokens(highlight.Tokens, 0, prefixEnd, offset: 0);
-                    if (prefixEnd < end && editor._unchangedSuffixLength > 0)
+                    int PrefixEnd = Math.Min(EditorValue.UnchangedPrefixLength, Text.Length);
+                    ApplyTokens(Highlight.Tokens, 0, PrefixEnd, Offset: 0);
+                    if (PrefixEnd < End && EditorValue.UnchangedSuffixLength > 0)
                     {
-                        int suffixStart = highlight.Text.Length - editor._unchangedSuffixLength;
-                        ApplyTokens(highlight.Tokens, suffixStart, highlight.Text.Length, text.Length - highlight.Text.Length);
+                        int SuffixStart = Highlight.Text.Length - EditorValue.UnchangedSuffixLength;
+                        ApplyTokens(Highlight.Tokens, SuffixStart, Highlight.Text.Length, Text.Length - Highlight.Text.Length);
                     }
                 }
-                if (overlay && editor.SelectionLength > 0 && (editor.IsKeyboardFocusWithin || editor.IsInactiveSelectionHighlightEnabled))
+                if (Overlay && EditorValue.SelectionLength > 0 && (EditorValue.IsKeyboardFocusWithin || EditorValue.IsInactiveSelectionHighlightEnabled))
                 {
-                    ApplyBrush(ink, editor.SelectionStart, editor.SelectionStart + editor.SelectionLength);
+                    ApplyBrush(Ink, EditorValue.SelectionStart, EditorValue.SelectionStart + EditorValue.SelectionLength);
                 }
-                if (statement is { } range)
+                if (Statement is { } Range)
                 {
-                    DrawRange(range.Start, range.End, fill: null);
+                    DrawRange(Range.Start, Range.End, Fill: null);
                 }
-                if (searchMatch is { } match)
+                if (SearchMatch is { } Match)
                 {
-                    DrawRange(match.Start, match.Start + match.Length, searchFill);
-                    if (overlay)
+                    DrawRange(Match.Start, Match.Start + Match.Length, SearchFill);
+                    if (Overlay)
                     {
-                        ApplyBrush(ink, match.Start, match.Start + match.Length);
+                        ApplyBrush(Ink, Match.Start, Match.Start + Match.Length);
                     }
                 }
-                if (overlay)
+                if (Overlay)
                 {
-                    drawing.DrawText(formatted, new Point(position.X, position.Y));
+                    DrawingValue.DrawText(Formatted, new Point(Position.X, Position.Y));
                 }
 
-                void ApplyTokens(SqlToken[] tokens, int unchangedStart, int unchangedEnd, int offset)
+                void ApplyTokens(SqlToken[] Tokens, int UnchangedStart, int UnchangedEnd, int Offset)
                 {
-                    int from = Math.Max(start - offset, unchangedStart);
-                    int to = Math.Min(end - offset, unchangedEnd);
-                    if (from >= to)
+                    int From = Math.Max(Start - Offset, UnchangedStart);
+                    int To = Math.Min(End - Offset, UnchangedEnd);
+                    if (From >= To)
                     {
                         return;
                     }
-                    for (int index = FirstOverlapping(tokens, from); index < tokens.Length && tokens[index].Start < to; index++)
+                    for (int Index = FirstOverlapping(Tokens, From); Index < Tokens.Length && Tokens[Index].Start < To; Index++)
                     {
-                        var token = tokens[index];
-                        if (token.Start >= unchangedStart && token.End <= unchangedEnd && palette[(int)token.Kind] is { } color)
+                        var Token = Tokens[Index];
+                        if (Token.Start >= UnchangedStart && Token.End <= UnchangedEnd && Palette[(int)Token.Kind] is { } Color)
                         {
-                            ApplyBrush(color, token.Start + offset, token.End + offset);
+                            ApplyBrush(Color, Token.Start + Offset, Token.End + Offset);
                         }
                     }
                 }
 
-                void ApplyBrush(Brush brush, int rangeStart, int rangeEnd)
+                void ApplyBrush(Brush BrushArgument, int RangeStart, int RangeEnd)
                 {
-                    int from = Math.Max(start, rangeStart);
-                    int to = Math.Min(end, rangeEnd);
-                    if (to > from)
+                    int From = Math.Max(Start, RangeStart);
+                    int To = Math.Min(End, RangeEnd);
+                    if (To > From)
                     {
-                        formatted.SetForegroundBrush(brush, from - start, to - from);
+                        Formatted.SetForegroundBrush(BrushArgument, From - Start, To - From);
                     }
                 }
 
-                void DrawRange(int rangeStart, int rangeEnd, Brush? fill)
+                void DrawRange(int RangeStart, int RangeEnd, Brush? Fill)
                 {
-                    int from = Math.Max(start, rangeStart);
-                    int to = Math.Min(end, rangeEnd);
-                    if (to > from && formatted.BuildHighlightGeometry(new Point(position.X, position.Y), from - start, to - from)
-                        is { } geometry)
+                    int From = Math.Max(Start, RangeStart);
+                    int To = Math.Min(End, RangeEnd);
+                    if (To > From && Formatted.BuildHighlightGeometry(new Point(Position.X, Position.Y), From - Start, To - From)
+                        is { } Geometry)
                     {
-                        drawing.DrawGeometry(fill, rangeOutline, geometry);
+                        DrawingValue.DrawGeometry(Fill, RangeOutline, Geometry);
                     }
                 }
             }
-            drawing.Pop();
-            if (overlay)
+            DrawingValue.Pop();
+            if (Overlay)
             {
-                editor.UseOverlayInk();
+                EditorValue.UseOverlayInk();
             }
         }
 
-        private Brush BrushFor(string key) => _editor.TryFindResource(key) as Brush ?? SystemColors.WindowTextBrush;
+        private Brush BrushFor(string Key) => Editor.TryFindResource(Key) as Brush ?? SystemColors.WindowTextBrush;
 
-        private static int FirstOverlapping(SqlToken[] tokens, int start)
+        private static int FirstOverlapping(SqlToken[] Tokens, int Start)
         {
-            int low = 0;
-            int high = tokens.Length;
-            while (low < high)
+            int Low = 0;
+            int High = Tokens.Length;
+            while (Low < High)
             {
-                int middle = low + (high - low) / 2;
-                if (tokens[middle].End <= start)
+                int Middle = Low + ((High - Low) / 2);
+                if (Tokens[Middle].End <= Start)
                 {
-                    low = middle + 1;
+                    Low = Middle + 1;
                 }
                 else
                 {
-                    high = middle;
+                    High = Middle;
                 }
             }
-            return low;
+            return Low;
         }
     }
 }

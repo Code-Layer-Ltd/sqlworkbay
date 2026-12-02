@@ -4,72 +4,72 @@ namespace SqlWorkbay.Mdb;
 
 public sealed class MdbCatalog
 {
-    private readonly string _filePath;
+    private readonly string FilePath;
 
-    public MdbCatalog(string filePath)
+    public MdbCatalog(string FilePathArgument)
     {
-        _filePath = Path.GetFullPath(filePath);
-        DatabaseName = Path.GetFileName(_filePath);
+        FilePath = Path.GetFullPath(FilePathArgument);
+        DatabaseName = Path.GetFileName(FilePath);
     }
 
     public string DatabaseName { get; }
 
-    public Task<MdbSession> ConnectAsync(string? database, CancellationToken token) => Task.Run(() =>
+    public Task<MdbSession> ConnectAsync(string? Database, CancellationToken Token) => Task.Run(() =>
     {
-        if (!string.IsNullOrEmpty(database))
+        if (!string.IsNullOrEmpty(Database))
         {
-            ValidateDatabase(DatabaseName, database);
+            ValidateDatabase(DatabaseName, Database);
         }
 
-        var file = OpenFile();
+        var File = OpenFile();
         try
         {
-            return new MdbSession(file, new Jet3MdbReader(file, token), DatabaseName);
+            return new MdbSession(File, new Jet3MdbReader(File, Token), DatabaseName);
         }
         catch
         {
-            file.Dispose();
+            File.Dispose();
             throw;
         }
-    }, token);
+    }, Token);
 
-    public Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken token)
+    public Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken Token)
     {
-        token.ThrowIfCancellationRequested();
+        Token.ThrowIfCancellationRequested();
         return Task.FromResult<IReadOnlyList<string>>([DatabaseName]);
     }
 
-    public Task<IReadOnlyList<DatabaseObject>> ListObjectsAsync(string database, CancellationToken token)
+    public Task<IReadOnlyList<DatabaseObject>> ListObjectsAsync(string Database, CancellationToken Token)
     {
-        ValidateDatabase(DatabaseName, database);
-        return ReadAsync<IReadOnlyList<DatabaseObject>>(reader => reader.TableNames
+        ValidateDatabase(DatabaseName, Database);
+        return ReadAsync<IReadOnlyList<DatabaseObject>>(Reader => Reader.TableNames
             .Order(StringComparer.OrdinalIgnoreCase)
-            .Select(name => new DatabaseObject(DatabaseName, name, DatabaseObjectKind.Table)).ToArray(), token);
+            .Select(Name => new DatabaseObject(DatabaseName, Name, DatabaseObjectKind.Table)).ToArray(), Token);
     }
 
-    public Task<IReadOnlyList<CatalogColumn>> ListColumnsAsync(DatabaseObject table, CancellationToken token) =>
-        ListColumnsAsync(table.DatabaseName, table.Name, token);
+    public Task<IReadOnlyList<CatalogColumn>> ListColumnsAsync(DatabaseObject Table, CancellationToken Token) =>
+        ListColumnsAsync(Table.DatabaseName, Table.Name, Token);
 
-    public Task<IReadOnlyList<CatalogColumn>> ListColumnsAsync(string database, string table, CancellationToken token)
+    public Task<IReadOnlyList<CatalogColumn>> ListColumnsAsync(string Database, string Table, CancellationToken Token)
     {
-        ValidateDatabase(DatabaseName, database);
-        return ReadAsync<IReadOnlyList<CatalogColumn>>(reader => reader.ReadColumns(table)
-            .Select(column => new CatalogColumn(column.Name, column.TypeName)).ToArray(), token);
+        ValidateDatabase(DatabaseName, Database);
+        return ReadAsync<IReadOnlyList<CatalogColumn>>(Reader => Reader.ReadColumns(Table)
+            .Select(Column => new CatalogColumn(Column.Name, Column.TypeName)).ToArray(), Token);
     }
 
-    internal static void ValidateDatabase(string expected, string database)
+    internal static void ValidateDatabase(string Expected, string Database)
     {
-        if (!string.Equals(expected, database, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(Expected, Database, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException("This connection can only open its selected Access file.");
         }
     }
 
-    private Task<T> ReadAsync<T>(Func<Jet3MdbReader, T> read, CancellationToken token) => Task.Run(() =>
+    private Task<T> ReadAsync<T>(Func<Jet3MdbReader, T> Read, CancellationToken Token) => Task.Run(() =>
     {
-        using var file = OpenFile();
-        return read(new Jet3MdbReader(file, token));
-    }, token);
+        using var File = OpenFile();
+        return Read(new Jet3MdbReader(File, Token));
+    }, Token);
 
-    private FileStream OpenFile() => new(_filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+    private FileStream OpenFile() => new(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
 }

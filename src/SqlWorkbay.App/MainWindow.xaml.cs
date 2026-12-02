@@ -1,6 +1,6 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Data.Common;
-using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
@@ -9,12 +9,12 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Microsoft.Data.SqlClient;
 using Microsoft.Win32;
 using MySqlConnector;
 using SqlWorkbay.Core;
 using SqlWorkbay.MySql;
 using SqlWorkbay.SqlServer;
-using Microsoft.Data.SqlClient;
 
 namespace SqlWorkbay.App;
 
@@ -29,122 +29,122 @@ public partial class MainWindow : Window
     public static RoutedUICommand ExplainQueryCommand { get; } = new("Explain query", nameof(ExplainQueryCommand), typeof(MainWindow));
     public static RoutedUICommand CancelOperationCommand { get; } = new("Cancel operation", nameof(CancelOperationCommand), typeof(MainWindow));
 
-    private readonly ConnectionPreferencesFile _preferencesFile;
-    private readonly LocalJsonFile<WorkbaySettings> _settingsFile;
-    private readonly QueryHistory _history;
-    private readonly Func<bool> _confirmUnsafeSql;
-    private readonly Func<bool> _confirmDiscardResultEdits;
-    private readonly DispatcherTimer _executionClock = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
-    private readonly ObservableCollection<TabItem> _workspaceTabs = [];
-    private WorkbaySettings _settings = new();
-    private WorkbaySettings? _pendingSettings;
-    private Task _settingsWrites = Task.CompletedTask;
-    private string? _settingsSaveError;
-    private readonly List<WorkbayServer> _servers = [];
-    private readonly LocalJsonFile<ConnectionPreferences[]> _profilesFile;
-    private ConnectionPreferences[] _profiles = [];
-    private WorkbayServer? _selectedServer;
-    private ExplorerNode? _activeDatabaseNode;
-    private ConnectionPreferences? _lastConnection;
-    private TabItem? _settingsTab;
-    private TabItem? _historyTab;
-    private RunningOperation? _workspaceOperation;
-    private string _workspaceActivity = "Ready";
-    private int _queryNumber;
-    private bool _updatingDatabaseSelector;
-    private bool _connectionPromptOpen;
-    private bool _closing;
-    private bool _allowClose;
+    private readonly ConnectionPreferencesFile PreferencesFile;
+    private readonly LocalJsonFile<WorkbaySettings> SettingsFile;
+    private readonly QueryHistory History;
+    private readonly Func<bool> RequestUnsafeSqlConfirmation;
+    private readonly Func<bool> RequestDiscardResultEditsConfirmation;
+    private readonly DispatcherTimer ExecutionClock = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
+    private readonly ObservableCollection<TabItem> WorkspaceTabs = [];
+    private WorkbaySettings Settings = new();
+    private WorkbaySettings? PendingSettings;
+    private Task SettingsWrites = Task.CompletedTask;
+    private string? SettingsSaveError;
+    private readonly List<WorkbayServer> Servers = [];
+    private readonly LocalJsonFile<ConnectionPreferences[]> ProfilesFile;
+    private ConnectionPreferences[] Profiles = [];
+    private WorkbayServer? SelectedServer;
+    private ExplorerNode? ActiveDatabaseNode;
+    private ConnectionPreferences? LastConnection;
+    private TabItem? SettingsTab;
+    private TabItem? HistoryTab;
+    private RunningOperation? WorkspaceOperation;
+    private string WorkspaceActivity = "Ready";
+    private int QueryNumber;
+    private bool UpdatingDatabaseSelector;
+    private bool ConnectionPromptOpen;
+    private bool IsClosing;
+    private bool AllowClose;
 
     public MainWindow() : this(UserDataDirectory.Open())
     {
     }
 
-    internal MainWindow(UserDataDirectory data) : this(Path.Combine(data.DirectoryPath, UserDataDirectory.ConnectionFile),
-        openConnectionOnLoad: true, draftDirectory: Path.Combine(data.DirectoryPath, UserDataDirectory.QueryDraftsFolder))
+    internal MainWindow(UserDataDirectory Data) : this(Path.Combine(Data.DirectoryPath, UserDataDirectory.ConnectionFile),
+        OpenConnectionOnLoad: true, DraftDirectory: Path.Combine(Data.DirectoryPath, UserDataDirectory.QueryDraftsFolder))
     {
-        if (data.MigrationError is { } error)
+        if (Data.MigrationError is { } Error)
         {
-            ReportStartupIssue("User data import incomplete", error);
+            ReportStartupIssue("User data import incomplete", Error);
         }
     }
 
-    internal MainWindow(string connectionPath, Func<bool>? confirmUnsafeSql = null, bool openConnectionOnLoad = false,
-        Func<bool>? confirmDiscardResultEdits = null, Func<string, MessageBoxResult>? confirmCloseQueryDocument = null,
-        string? draftDirectory = null, Func<bool, bool>? confirmEndTransaction = null)
+    internal MainWindow(string ConnectionPath, Func<bool>? ConfirmUnsafeSqlArgument = null, bool OpenConnectionOnLoad = false,
+        Func<bool>? ConfirmDiscardResultEditsArgument = null, Func<string, MessageBoxResult>? ConfirmCloseQueryDocumentArgument = null,
+        string? DraftDirectory = null, Func<bool, bool>? ConfirmEndTransactionArgument = null)
     {
-        _preferencesFile = new ConnectionPreferencesFile(connectionPath);
-        string settingsDirectory = Path.GetDirectoryName(Path.GetFullPath(connectionPath))!;
-        _profilesFile = new LocalJsonFile<ConnectionPreferences[]>(Path.Combine(settingsDirectory, UserDataDirectory.ProfilesFile),
+        PreferencesFile = new ConnectionPreferencesFile(ConnectionPath);
+        string SettingsDirectory = Path.GetDirectoryName(Path.GetFullPath(ConnectionPath))!;
+        ProfilesFile = new LocalJsonFile<ConnectionPreferences[]>(Path.Combine(SettingsDirectory, UserDataDirectory.ProfilesFile),
             ConnectionPreferencesFile.JsonOptions);
-        _settingsFile = new LocalJsonFile<WorkbaySettings>(Path.Combine(settingsDirectory, UserDataDirectory.SettingsFile));
-        _history = new QueryHistory(Path.Combine(settingsDirectory, UserDataDirectory.HistoryFile));
-        _confirmUnsafeSql = confirmUnsafeSql ?? ConfirmUnsafeSql;
-        _confirmDiscardResultEdits = confirmDiscardResultEdits ?? ConfirmDiscardResultEdits;
-        _confirmCloseQueryDocument = confirmCloseQueryDocument ?? ConfirmCloseQueryDocument;
-        _confirmEndTransaction = confirmEndTransaction ?? ConfirmEndTransaction;
-        _draftStore = new QueryDraftStore(draftDirectory ?? Path.Combine(settingsDirectory, "query-drafts"));
+        SettingsFile = new LocalJsonFile<WorkbaySettings>(Path.Combine(SettingsDirectory, UserDataDirectory.SettingsFile));
+        History = new QueryHistory(Path.Combine(SettingsDirectory, UserDataDirectory.HistoryFile));
+        RequestUnsafeSqlConfirmation = ConfirmUnsafeSqlArgument ?? ConfirmUnsafeSql;
+        RequestDiscardResultEditsConfirmation = ConfirmDiscardResultEditsArgument ?? ConfirmDiscardResultEdits;
+        RequestCloseDocumentConfirmation = ConfirmCloseQueryDocumentArgument ?? ConfirmCloseQueryDocument;
+        RequestEndTransactionConfirmation = ConfirmEndTransactionArgument ?? ConfirmEndTransaction;
+        DraftStore = new QueryDraftStore(DraftDirectory ?? Path.Combine(SettingsDirectory, "query-drafts"));
         InitializeComponent();
         InitializeToolbar();
-        QueryTabs.ItemsSource = _workspaceTabs;
-        _executionClock.Tick += (_, _) => UpdateExecutionElapsed();
-        ObjectTree.AddHandler(TreeViewItem.ExpandedEvent, new RoutedEventHandler(ExpandExplorerNode));
-        string? connectionSettingsError = null;
+        QueryTabs.ItemsSource = WorkspaceTabs;
+        ExecutionClock.Tick += (_, _) => UpdateExecutionElapsed();
+        ObjectTree.AddHandler(TreeViewItem.ExpandedEvent, new RoutedEventHandler(ExpandExplorerNodeAsync));
+        string? ConnectionSettingsError = null;
         try
         {
-            _lastConnection = _preferencesFile.Load();
+            LastConnection = PreferencesFile.Load();
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception Error) when (Error is IOException or UnauthorizedAccessException or JsonException)
         {
-            connectionSettingsError = $"Could not load the last connection. {exception.Message}";
+            ConnectionSettingsError = $"Could not load the last connection. {Error.Message}";
         }
         try
         {
-            _profiles = (_profilesFile.Load() ?? []).Where(profile => profile is { ProfileId: not null, Name.Length: > 0 } &&
-                ConnectionPreferencesFile.IsValid(profile)).ToArray();
+            Profiles = (ProfilesFile.Load() ?? []).Where(Profile => Profile is { ProfileId: not null, Name.Length: > 0 } &&
+                ConnectionPreferencesFile.IsValid(Profile)).ToArray();
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ExceptionValue) when (ExceptionValue is IOException or UnauthorizedAccessException or JsonException)
         {
-            connectionSettingsError ??= $"Could not load connection profiles. {exception.Message}";
+            ConnectionSettingsError ??= $"Could not load connection profiles. {ExceptionValue.Message}";
         }
         RestoreQueryDocuments();
-        if (connectionSettingsError is not null)
+        if (ConnectionSettingsError is not null)
         {
-            ReportStartupIssue("Connection settings unavailable", connectionSettingsError);
+            ReportStartupIssue("Connection settings unavailable", ConnectionSettingsError);
         }
 
         try
         {
-            var settings = _settingsFile.Load();
-            if (settings is not null && (settings.DefaultSelectLimit <= 0 || !Enum.IsDefined(settings.Theme)))
+            var SettingsValue = SettingsFile.Load();
+            if (SettingsValue is not null && (SettingsValue.DefaultSelectLimit <= 0 || !Enum.IsDefined(SettingsValue.Theme)))
             {
                 throw new JsonException("Check the theme and default SELECT row limit in settings.json.");
             }
 
-            _settings = settings ?? _settings;
+            Settings = SettingsValue ?? Settings;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ExceptionValue) when (ExceptionValue is IOException or UnauthorizedAccessException or JsonException)
         {
-            ReportStartupIssue("Query settings unavailable", $"Using default settings. {exception.Message}");
+            ReportStartupIssue("Query settings unavailable", $"Using default settings. {ExceptionValue.Message}");
         }
 
-        WorkbayThemes.Apply(_settings.Theme);
+        WorkbayThemes.Apply(Settings.Theme);
         ApplyToolbarLayout();
         ApplyWordWrap();
-        WrapWorkspaceTabs = _settings.WrapWorkspaceTabs;
+        WrapWorkspaceTabs = Settings.WrapWorkspaceTabs;
         UpdateWorkspace();
-        if (openConnectionOnLoad)
+        if (OpenConnectionOnLoad)
         {
-            Loaded += OpenStartupConnection;
+            Loaded += OpenStartupConnectionAsync;
         }
     }
 
     private QueryPane? ActiveQuery => (QueryTabs?.SelectedItem as TabItem)?.Content as QueryPane;
-    private WorkbayServer? CurrentServer => ActiveQuery is { } query ? query.Server :
-        (QueryTabs?.SelectedItem as WorkspaceTabItem)?.Server ?? _selectedServer;
-    private IEnumerable<QueryPane> Queries => _workspaceTabs.Select(tab => tab.Content).OfType<QueryPane>();
-    private bool WorkspaceIdle => _workspaceOperation is null && !_closing;
-    private RunningOperation? ActiveOperation => ActiveQuery?.Operation ?? _workspaceOperation;
+    private WorkbayServer? CurrentServer => ActiveQuery is { } Query ? Query.Server :
+        (QueryTabs?.SelectedItem as WorkspaceTabItem)?.Server ?? SelectedServer;
+    private IEnumerable<QueryPane> Queries => WorkspaceTabs.Select(Tab => Tab.Content).OfType<QueryPane>();
+    private bool WorkspaceIdle => WorkspaceOperation is null && !IsClosing;
+    private RunningOperation? ActiveOperation => ActiveQuery?.Operation ?? WorkspaceOperation;
 
     private bool CanEditDatabase =>
         WorkspaceIdle && ActiveQuery is { Operation: null, Server: not null };
@@ -153,213 +153,213 @@ public partial class MainWindow : Window
         WorkspaceIdle && ActiveQuery is { Operation: null, SessionLost: false, Server: not null };
 
     private bool CanConnectNow =>
-        WorkspaceIdle && !_connectionPromptOpen && ActiveQuery?.Operation is null;
+        WorkspaceIdle && !ConnectionPromptOpen && ActiveQuery?.Operation is null;
 
     private bool CanDisconnectNow =>
-        WorkspaceIdle && CurrentServer is { } server && Queries.All(query => query.Server != server || query.Operation is null);
+        WorkspaceIdle && CurrentServer is { } Server && Queries.All(Query => Query.Server != Server || Query.Operation is null);
 
-    private void CanConnect(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = CanConnectNow;
+    private void CanConnect(object Sender, CanExecuteRoutedEventArgs E) => E.CanExecute = CanConnectNow;
 
-    private async void ConnectToServer(object sender, ExecutedRoutedEventArgs e) =>
+    private async void ConnectToServerAsync(object Sender, ExecutedRoutedEventArgs E) =>
         await ConnectAsync(ActiveQuery);
 
-    private async Task ConnectAsync(QueryPane? active, bool changeActiveServer = false,
-        (ConnectionPreferences Preferences, string Message)? startupFailure = null)
+    private async Task ConnectAsync(QueryPane? Active, bool ChangeActiveServer = false,
+        (ConnectionPreferences Preferences, string Message)? StartupFailure = null)
     {
         if (!CanConnectNow)
         {
             return;
         }
 
-        if (!changeActiveServer && active is { SessionLost: true, Server: { } reconnectServer })
+        if (!ChangeActiveServer && Active is { SessionLost: true, Server: { } ReconnectServer })
         {
-            await ReconnectQueryAsync(active, reconnectServer);
+            await ReconnectQueryAsync(Active, ReconnectServer);
             return;
         }
 
-        var previous = startupFailure?.Preferences ?? GetPreviousConnection(active);
-        if (previous is not null && active is { Server: null, Target: not null, Database: { } draftDatabase } &&
-            (previous.Database.Length == 0 || DatabaseProviders.Get(previous.Engine).ReconnectToChangeDatabase))
+        var Previous = StartupFailure?.Preferences ?? GetPreviousConnection(Active);
+        if (Previous is not null && Active is { Server: null, Target: not null, Database: { } DraftDatabase } &&
+            (Previous.Database.Length == 0 || DatabaseProviders.Get(Previous.Engine).ReconnectToChangeDatabase))
         {
-            previous = previous with { Database = draftDatabase };
+            Previous = Previous with { Database = DraftDatabase };
         }
-        string? reconnectTarget = !changeActiveServer && active is { Server: null } ? active.Target : null;
-        var dialog = new ConnectionDialog(previous, _profiles, active?.Engine, reconnectTarget, startupFailure?.Message) { Owner = this };
-        bool? accepted;
-        _connectionPromptOpen = true;
+        string? ReconnectTarget = !ChangeActiveServer && Active is { Server: null } ? Active.Target : null;
+        var Dialog = new ConnectionDialog(Previous, Profiles, Active?.Engine, ReconnectTarget, StartupFailure?.Message) { Owner = this };
+        bool? Accepted;
+        ConnectionPromptOpen = true;
         try
         {
-            accepted = dialog.ShowDialog();
+            Accepted = Dialog.ShowDialog();
         }
         finally
         {
-            _connectionPromptOpen = false;
+            ConnectionPromptOpen = false;
         }
-        if (accepted != true || dialog.Connection is not { } connection)
+        if (Accepted != true || Dialog.Connection is not { } Connection)
         {
             return;
         }
 
-        var (request, catalog, session) = connection;
-        bool sessionAttached = false;
+        var (Request, Catalog, Session) = Connection;
+        bool SessionAttached = false;
         try
         {
             await RunOperationAsync(null, "Loading connection…", FinishConnectionAsync);
         }
         finally
         {
-            if (!sessionAttached)
+            if (!SessionAttached)
             {
-                await session.DisposeAsync();
+                await Session.DisposeAsync();
             }
         }
 
-        async Task FinishConnectionAsync(CancellationToken token)
+        async Task FinishConnectionAsync(CancellationToken Token)
         {
-            bool matches = active is { Server: null } && MatchesTarget(active, catalog);
-            var (databases, explorerError) = await LoadConnectionDatabasesAsync(catalog, token);
+            bool Matches = Active is { Server: null } && MatchesTarget(Active, Catalog);
+            var (Databases, ExplorerError) = await LoadConnectionDatabasesAsync(Catalog, Token);
 
-            token.ThrowIfCancellationRequested();
-            string? settingsError = await SaveConnectionAsync(request, token);
-            token.ThrowIfCancellationRequested();
-            catalog.Version = session.ServerVersion;
-            string? database = NormalizeDatabase(session.CurrentDatabase);
-            catalog.Database = database;
-            _servers.Add(catalog);
-            _selectedServer = catalog;
-            var query = active is not null && (changeActiveServer || active.Server is null && (matches || active.Target is null))
-                ? active : AddQuery("", database, server: catalog);
-            await SetQueryServerAsync(query, catalog, session);
-            sessionAttached = true;
-            if (!changeActiveServer)
+            Token.ThrowIfCancellationRequested();
+            string? SettingsError = await SaveConnectionAsync(Request, Token);
+            Token.ThrowIfCancellationRequested();
+            Catalog.Version = Session.ServerVersion;
+            string? TargetDatabase = NormalizeDatabase(Session.CurrentDatabase);
+            Catalog.Database = TargetDatabase;
+            Servers.Add(Catalog);
+            SelectedServer = Catalog;
+            var Query = Active is not null && (ChangeActiveServer || (Active.Server is null && (Matches || Active.Target is null)))
+                ? Active : AddQuery("", TargetDatabase, Server: Catalog);
+            await SetQueryServerAsync(Query, Catalog, Session);
+            SessionAttached = true;
+            if (!ChangeActiveServer)
             {
-                foreach (var pane in Queries.Where(pane => pane.Server is null && MatchesTarget(pane, catalog)).ToArray())
+                foreach (var Pane in Queries.Where(Pane => Pane.Server is null && MatchesTarget(Pane, Catalog)).ToArray())
                 {
-                    pane.Database ??= database;
-                    pane.AttachServer(catalog);
-                    pane.Activity = "Ready";
-                    pane.ClearOutput();
+                    Pane.Database ??= TargetDatabase;
+                    Pane.AttachServer(Catalog);
+                    Pane.Activity = "Ready";
+                    Pane.ClearOutput();
                 }
             }
 
-            query.Activity = "Ready";
-            ShowDatabases(catalog, databases ?? [], databases is null ? "Use Refresh to load databases." : null);
+            Query.Activity = "Ready";
+            ShowDatabases(Catalog, Databases ?? [], Databases is null ? "Use Refresh to load databases." : null);
 
-            string message = $"Connected to {catalog.Name} {catalog.Version}.";
-            if (settingsError is not null)
+            string Message = $"Connected to {Catalog.Name} {Catalog.Version}.";
+            if (SettingsError is not null)
             {
-                message += Environment.NewLine + settingsError;
+                Message += Environment.NewLine + SettingsError;
             }
 
-            if (explorerError is not null)
+            if (ExplorerError is not null)
             {
-                message += Environment.NewLine + explorerError;
+                Message += Environment.NewLine + ExplorerError;
             }
 
-            _workspaceActivity = explorerError is not null ? "Connected · Object Explorer unavailable" :
-                settingsError is not null ? "Connected · settings unavailable" : "Connected";
-            query.ShowMessage(message, selectMessages: settingsError is not null || explorerError is not null);
+            WorkspaceActivity = ExplorerError is not null ? "Connected · Object Explorer unavailable" :
+                SettingsError is not null ? "Connected · settings unavailable" : "Connected";
+            Query.ShowMessage(Message, SelectMessages: SettingsError is not null || ExplorerError is not null);
         }
     }
 
-    private ConnectionPreferences? GetPreviousConnection(QueryPane? active)
+    private ConnectionPreferences? GetPreviousConnection(QueryPane? Active)
     {
-        var previous = active is { ProfileId: { } profileId }
-            ? _profiles.FirstOrDefault(profile => profile.ProfileId == profileId &&
-                profile.Engine == active.Engine && profile.Endpoint == active.Target) : null;
-        previous = active?.DisconnectedConnection ?? previous;
-        if (previous is null && _lastConnection is { } last &&
-            (active?.Target is null || active.Engine == last.Engine && active.Target == last.Endpoint))
+        var Previous = Active is { ProfileId: { } ProfileId }
+            ? Profiles.FirstOrDefault(Profile => Profile.ProfileId == ProfileId &&
+                Profile.Engine == Active.Engine && Profile.Endpoint == Active.Target) : null;
+        Previous = Active?.DisconnectedConnection ?? Previous;
+        if (Previous is null && LastConnection is { } Last &&
+            (Active?.Target is null || (Active.Engine == Last.Engine && Active.Target == Last.Endpoint)))
         {
-            previous = last;
+            Previous = Last;
         }
-        return previous;
+        return Previous;
     }
 
     private static async Task<(IReadOnlyList<string>? Databases, string? Error)> LoadConnectionDatabasesAsync(
-        WorkbayServer server, CancellationToken token)
+        WorkbayServer Server, CancellationToken Token)
     {
         try
         {
-            return (await server.ListDatabasesAsync(token), null);
+            return (await Server.ListDatabasesAsync(Token), null);
         }
-        catch (DbException exception) when (!token.IsCancellationRequested)
+        catch (DbException Exception) when (!Token.IsCancellationRequested)
         {
-            return (null, $"Object Explorer could not load databases. {exception.Message}");
+            return (null, $"Object Explorer could not load databases. {Exception.Message}");
         }
     }
 
-    private Task ReconnectQueryAsync(QueryPane query, WorkbayServer server) =>
-        RunOperationAsync(query, "Reconnecting query tab…", async token =>
+    private Task ReconnectQueryAsync(QueryPane Query, WorkbayServer Server) =>
+        RunOperationAsync(Query, "Reconnecting query tab…", async Token =>
         {
-            await OpenSessionAsync(query, server, query.Database, token);
-            Report(query, "Query tab reconnected", $"Opened a new {server.Name} session for this tab.");
+            await OpenSessionAsync(Query, Server, Query.Database, Token);
+            Report(Query, "Query tab reconnected", $"Opened a new {Server.Name} session for this tab.");
         });
 
-    private static bool MatchesTarget(QueryPane pane, WorkbayServer server) => pane.Engine == server.Engine &&
-        (pane.ProfileId is null || pane.ProfileId == server.Preferences.ProfileId) &&
-        (pane.Target is null || pane.Target == server.Preferences.Endpoint);
+    private static bool MatchesTarget(QueryPane Pane, WorkbayServer Server) => Pane.Engine == Server.Engine &&
+        (Pane.ProfileId is null || Pane.ProfileId == Server.Preferences.ProfileId) &&
+        (Pane.Target is null || Pane.Target == Server.Preferences.Endpoint);
 
-    private async Task<string?> SaveConnectionAsync(ConnectionRequest request, CancellationToken token)
+    private async Task<string?> SaveConnectionAsync(ConnectionRequest Request, CancellationToken Token)
     {
-        var preferences = request.Preferences;
-        _lastConnection = preferences;
+        var Preferences = Request.Preferences;
+        LastConnection = Preferences;
         try
         {
-            if (preferences.ProfileId is { } id)
+            if (Preferences.ProfileId is { } Id)
             {
-                var profiles = _profiles.Where(profile => profile.ProfileId != id).Append(preferences)
-                    .OrderBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
-                await _profilesFile.SaveAsync(profiles, token);
-                _profiles = profiles;
-                if (preferences.RememberPassword || WindowsCredentials.Read(id) is not null)
+                var ProfilesValue = Profiles.Where(Profile => Profile.ProfileId != Id).Append(Preferences)
+                    .OrderBy(Profile => Profile.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+                await ProfilesFile.SaveAsync(ProfilesValue, Token);
+                Profiles = ProfilesValue;
+                if (Preferences.RememberPassword || WindowsCredentials.Read(Id) is not null)
                 {
-                    WindowsCredentials.Save(id, preferences.User, preferences.RememberPassword ? request.Secret : null);
+                    WindowsCredentials.Save(Id, Preferences.User, Preferences.RememberPassword ? Request.Secret : null);
                 }
             }
-            await _preferencesFile.SaveAsync(preferences, token);
+            await PreferencesFile.SaveAsync(Preferences, Token);
             return null;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or Win32Exception)
+        catch (Exception Error) when (Error is IOException or UnauthorizedAccessException or Win32Exception)
         {
-            return $"Could not save connection preferences. {exception.Message}";
+            return $"Could not save connection preferences. {Error.Message}";
         }
     }
 
-    private void CanDisconnect(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = CanDisconnectNow;
+    private void CanDisconnect(object Sender, CanExecuteRoutedEventArgs E) => E.CanExecute = CanDisconnectNow;
 
-    private async void DisconnectFromServer(object sender, ExecutedRoutedEventArgs e)
+    private async void DisconnectFromServerAsync(object Sender, ExecutedRoutedEventArgs E)
     {
-        if (CanDisconnectNow && CurrentServer is { } server)
+        if (CanDisconnectNow && CurrentServer is { } Server)
         {
-            await DisconnectFromExplorerAsync(server);
+            await DisconnectFromExplorerAsync(Server);
         }
     }
 
-    private async void DisconnectExplorerServer(object sender, RoutedEventArgs e)
+    private async void DisconnectExplorerServerAsync(object Sender, RoutedEventArgs E)
     {
-        if (GetContextNode(sender)?.Server is { } server)
+        if (GetContextNode(Sender)?.Server is { } Server)
         {
-            await DisconnectFromExplorerAsync(server);
+            await DisconnectFromExplorerAsync(Server);
         }
     }
 
-    private async Task DisconnectFromExplorerAsync(WorkbayServer server)
+    private async Task DisconnectFromExplorerAsync(WorkbayServer Server)
     {
-        if (!WorkspaceIdle || Queries.Any(query => query.Server == server && query.Operation is not null))
+        if (!WorkspaceIdle || Queries.Any(Query => Query.Server == Server && Query.Operation is not null))
         {
             return;
         }
         await RunOperationAsync(null, "Disconnecting…", async _ =>
         {
-            await DisconnectServerAsync(server);
-            _workspaceActivity = "Disconnected";
-        }, canCancel: false);
+            await DisconnectServerAsync(Server);
+            WorkspaceActivity = "Disconnected";
+        }, CanCancel: false);
     }
 
-    private void CanNewQuery(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = WorkspaceIdle;
+    private void CanNewQuery(object Sender, CanExecuteRoutedEventArgs E) => E.CanExecute = WorkspaceIdle;
 
-    private void NewQuery(object sender, ExecutedRoutedEventArgs e)
+    private void NewQuery(object Sender, ExecutedRoutedEventArgs E)
     {
         if (WorkspaceIdle)
         {
@@ -367,243 +367,243 @@ public partial class MainWindow : Window
         }
     }
 
-    private QueryPane AddQuery(string sql, string? database = null, SqlFileReference? file = null, WorkbayServer? server = null) =>
-        AddQuery(new QueryDraft(Guid.NewGuid(), ++_queryNumber, sql, file, Engine: server?.Engine ?? ActiveQuery?.Engine ?? DatabaseEngine.MySql),
-            database, server: server ?? CurrentServer);
+    private QueryPane AddQuery(string Sql, string? Database = null, SqlFileReference? File = null, WorkbayServer? Server = null) =>
+        AddQuery(new QueryDraft(Guid.NewGuid(), ++QueryNumber, Sql, File, Engine: Server?.Engine ?? ActiveQuery?.Engine ?? DatabaseEngine.MySql),
+            Database, Server: Server ?? CurrentServer);
 
-    private QueryPane AddQuery(QueryDraft draft, string? database = null, bool activate = true, WorkbayServer? server = null)
+    private QueryPane AddQuery(QueryDraft Draft, string? Database = null, bool Activate = true, WorkbayServer? Server = null)
     {
-        var query = new QueryPane(draft, database ?? draft.Database ?? (ActiveQuery?.Server == server ? ActiveQuery?.Database : null) ?? server?.Database);
-        query.RestoreContext(draft);
-        if (server is not null)
+        var Query = new QueryPane(Draft, Database ?? Draft.Database ?? (ActiveQuery?.Server == Server ? ActiveQuery?.Database : null) ?? Server?.Database);
+        Query.RestoreContext(Draft);
+        if (Server is not null)
         {
-            query.AttachServer(server);
+            Query.AttachServer(Server);
         }
-        query.Editor.SetWordWrap(_settings.QueryWordWrap);
-        query.ExportRequested += ExportResult;
-        query.OutputVisibilityChanged += UpdateResultsToggle;
-        query.PrepareEditAsync = PrepareResultEditAsync;
-        query.ApplyEditsAsync = ApplyResultEditsAsync;
-        query.Editor.CompleteMetadataAsync = (context, token) => query.Server?.Completion is { } catalog
-            ? catalog.FindAsync(context, query.Database, token)
+        Query.Editor.SetWordWrap(Settings.QueryWordWrap);
+        Query.ExportRequested += ExportResultAsync;
+        Query.OutputVisibilityChanged += UpdateResultsToggle;
+        Query.PrepareEditAsync = PrepareResultEditAsync;
+        Query.ApplyEditsAsync = ApplyResultEditsAsync;
+        Query.Editor.CompleteMetadataAsync = (Context, Token) => Query.Server?.Completion is { } Catalog
+            ? Catalog.FindAsync(Context, Query.Database, Token)
             : Task.FromResult<IReadOnlyList<SqlCompletionOption>>([]);
-        var tab = AddWorkspaceTab(query.DocumentName, query, activate);
-        UpdateQueryDocumentCaption(tab, query);
-        query.DocumentChanged += () =>
+        var Tab = AddWorkspaceTab(Query.DocumentName, Query, Activate);
+        UpdateQueryDocumentCaption(Tab, Query);
+        Query.DocumentChanged += () =>
         {
-            UpdateQueryDocumentCaption(tab, query);
+            UpdateQueryDocumentCaption(Tab, Query);
             QueueDraftCheckpoint();
         };
         QueueDraftCheckpoint();
-        return query;
+        return Query;
     }
 
-    private WorkspaceTabItem AddWorkspaceTab(string title, FrameworkElement pane, bool activate = true, WorkbayServer? server = null)
+    private WorkspaceTabItem AddWorkspaceTab(string Title, FrameworkElement Pane, bool Activate = true, WorkbayServer? TargetServer = null)
     {
-        var item = new WorkspaceTabItem
+        var Item = new WorkspaceTabItem
         {
-            Server = server,
-            Header = title,
+            Server = TargetServer,
+            Header = Title,
             HeaderTemplate = (DataTemplate)Resources["QueryTabHeader"],
             Style = (Style)Resources["WorkspaceTabStyle"],
-            IsPinned = pane is QueryPane { IsPinned: true },
-            Content = pane,
+            IsPinned = Pane is QueryPane { IsPinned: true },
+            Content = Pane,
         };
-        if (item.IsPinned)
+        if (Item.IsPinned)
         {
-            _workspaceTabs.Insert(PinnedTabCount, item);
+            WorkspaceTabs.Insert(PinnedTabCount, Item);
         }
         else
         {
-            _workspaceTabs.Add(item);
+            WorkspaceTabs.Add(Item);
         }
-        if (activate)
+        if (Activate)
         {
-            QueryTabs.SelectedItem = item;
+            QueryTabs.SelectedItem = Item;
         }
-        return item;
+        return Item;
     }
 
-    private static T? FindAncestor<T>(DependencyObject? element) where T : DependencyObject
+    private static T? FindAncestor<T>(DependencyObject? Element) where T : DependencyObject
     {
-        while (element is not null)
+        while (Element is not null)
         {
-            if (element is T candidate)
+            if (Element is T Candidate)
             {
-                return candidate;
+                return Candidate;
             }
-            element = element is Visual ? VisualTreeHelper.GetParent(element) : (element as FrameworkContentElement)?.Parent;
+            Element = Element is Visual ? VisualTreeHelper.GetParent(Element) : (Element as FrameworkContentElement)?.Parent;
         }
         return null;
     }
 
-    private void CanCloseQuery(object sender, CanExecuteRoutedEventArgs e)
+    private void CanCloseQuery(object Sender, CanExecuteRoutedEventArgs E)
     {
-        var item = e.Parameter as TabItem ?? QueryTabs?.SelectedItem as TabItem;
-        e.CanExecute = WorkspaceIdle && IsClosableTab(item);
+        var Item = E.Parameter as TabItem ?? QueryTabs?.SelectedItem as TabItem;
+        E.CanExecute = WorkspaceIdle && IsClosableTab(Item);
     }
 
-    private async void CloseQuery(object sender, ExecutedRoutedEventArgs e)
+    private async void CloseQueryAsync(object Sender, ExecutedRoutedEventArgs E)
     {
-        if ((e.Parameter as TabItem ?? QueryTabs.SelectedItem as TabItem) is { } item)
+        if ((E.Parameter as TabItem ?? QueryTabs.SelectedItem as TabItem) is { } Item)
         {
-            await CloseTabsAsync([item]);
+            await CloseTabsAsync([Item]);
         }
     }
 
-    private async void CloseTabFromMenu(object sender, RoutedEventArgs e)
+    private async void CloseTabFromMenuAsync(object Sender, RoutedEventArgs E)
     {
-        if (ContextTab(sender) is { } tab)
+        if (ContextTab(Sender) is { } Tab)
         {
-            await CloseTabsAsync([tab]);
+            await CloseTabsAsync([Tab]);
         }
     }
 
-    private async void CloseTabsToRightFromMenu(object sender, RoutedEventArgs e)
+    private async void CloseTabsToRightFromMenuAsync(object Sender, RoutedEventArgs E)
     {
-        if (ContextTab(sender) is { } tab)
+        if (ContextTab(Sender) is { } Tab)
         {
-            await CloseTabsAsync(TabsToRight(tab));
+            await CloseTabsAsync(TabsToRight(Tab));
         }
     }
 
-    private async void CloseAllTabsFromMenu(object sender, RoutedEventArgs e) =>
-        await CloseTabsAsync(_workspaceTabs.Where(tab => !IsPinned(tab)).ToArray());
+    private async void CloseAllTabsFromMenuAsync(object Sender, RoutedEventArgs E) =>
+        await CloseTabsAsync(WorkspaceTabs.Where(Tab => !IsPinned(Tab)).ToArray());
 
-    private static TabItem? ContextTab(object sender) =>
-        sender is MenuItem { Parent: ContextMenu { PlacementTarget: FrameworkElement { Tag: TabItem tab } } } ? tab : null;
+    private static TabItem? ContextTab(object Sender) =>
+        Sender is MenuItem { Parent: ContextMenu { PlacementTarget: FrameworkElement { Tag: TabItem Tab } } } ? Tab : null;
 
-    private TabItem[] TabsToRight(TabItem tab)
+    private TabItem[] TabsToRight(TabItem Tab)
     {
-        int index = QueryTabs.Items.IndexOf(tab);
-        return index < 0 ? [] : _workspaceTabs.Skip(index + 1).Where(item => !IsPinned(item)).ToArray();
+        int Index = QueryTabs.Items.IndexOf(Tab);
+        return Index < 0 ? [] : WorkspaceTabs.Skip(Index + 1).Where(Item => !IsPinned(Item)).ToArray();
     }
 
-    private bool CanCloseTabs(TabItem[] items) =>
-        WorkspaceIdle && items.Length > 0 && items.All(item => QueryTabs.Items.Contains(item) && IsClosableTab(item));
+    private bool CanCloseTabs(TabItem[] Items) =>
+        WorkspaceIdle && Items.Length > 0 && Items.All(Item => QueryTabs.Items.Contains(Item) && IsClosableTab(Item));
 
-    private static bool IsClosableTab(TabItem? item) =>
-        item is not null && item.Content is not QueryPane { Operation: not null };
+    private static bool IsClosableTab(TabItem? Item) =>
+        Item?.Content is not QueryPane { Operation: not null };
 
-    private async Task CloseTabsAsync(TabItem[] items)
+    private async Task CloseTabsAsync(TabItem[] Items)
     {
-        var queries = items.Select(item => item.Content).OfType<QueryPane>().ToArray();
-        if (!CanCloseTabs(items) || !ConfirmDiscardEdits(queries))
+        var Queries = Items.Select(Item => Item.Content).OfType<QueryPane>().ToArray();
+        if (!CanCloseTabs(Items) || !ConfirmDiscardEdits(Queries))
         {
             return;
         }
 
-        await RunOperationAsync(null, items.Length == 1 ? "Closing tab…" : "Closing tabs…", async token =>
+        await RunOperationAsync(null, Items.Length == 1 ? "Closing tab…" : "Closing tabs…", async Token =>
         {
-            foreach (var query in queries)
+            foreach (var Query in Queries)
             {
-                query.Editor.IsReadOnly = true;
+                Query.Editor.IsReadOnly = true;
             }
             try
             {
-                _workspaceActivity = "Ready";
-                if (!await ConfirmCloseQueryDocumentsAsync(queries, token))
+                WorkspaceActivity = "Ready";
+                if (!await ConfirmCloseQueryDocumentsAsync(Queries, Token))
                 {
                     return;
                 }
 
-                await Task.WhenAll(items.Select(ReleaseTabAsync));
-                foreach (var item in items)
+                await Task.WhenAll(Items.Select(ReleaseTabAsync));
+                foreach (var Item in Items)
                 {
-                    RemoveWorkspaceTab(item);
+                    RemoveWorkspaceTab(Item);
                 }
             }
             finally
             {
-                foreach (var query in queries)
+                foreach (var Query in Queries)
                 {
-                    query.Editor.IsReadOnly = false;
+                    Query.Editor.IsReadOnly = false;
                 }
             }
-        }, canCancel: false);
+        }, CanCancel: false);
     }
 
-    private static async Task ReleaseTabAsync(TabItem item)
+    private static async Task ReleaseTabAsync(TabItem Item)
     {
-        if (item.Content is QueryPane query)
+        if (Item.Content is QueryPane Query)
         {
-            await ReleaseSessionAsync(query);
-            query.ReleaseResultStorage();
+            await ReleaseSessionAsync(Query);
+            Query.ReleaseResultStorage();
         }
-        else if (item.Content is ProcessListPane processes)
+        else if (Item.Content is ProcessListPane Processes)
         {
-            await processes.CloseAsync();
+            await Processes.CloseAsync();
         }
-        else if (item.Content is QueryProfilerPane profiler)
+        else if (Item.Content is QueryProfilerPane Profiler)
         {
-            await profiler.CloseAsync();
+            await Profiler.CloseAsync();
         }
-        else if (item.Content is SecurityPane security)
+        else if (Item.Content is SecurityPane Security)
         {
-            await security.CloseAsync();
+            await Security.CloseAsync();
         }
-        else if (item.Content is ServerDiagnosticsPane diagnostics)
+        else if (Item.Content is ServerDiagnosticsPane Diagnostics)
         {
-            await diagnostics.CloseAsync();
+            await Diagnostics.CloseAsync();
         }
-        else if (item.Content is ObjectPropertiesPane properties)
+        else if (Item.Content is ObjectPropertiesPane Properties)
         {
-            await properties.CloseAsync();
+            await Properties.CloseAsync();
         }
     }
 
-    private void RemoveWorkspaceTab(TabItem item)
+    private void RemoveWorkspaceTab(TabItem Item)
     {
-        foreach (var server in _servers)
+        foreach (var Server in Servers)
         {
-            if (ReferenceEquals(server.ProcessTab, item))
+            if (ReferenceEquals(Server.ProcessTab, Item))
             {
-                server.ProcessTab = null;
+                Server.ProcessTab = null;
             }
-            if (ReferenceEquals(server.ProfilerTab, item))
+            if (ReferenceEquals(Server.ProfilerTab, Item))
             {
-                server.ProfilerTab = null;
+                Server.ProfilerTab = null;
             }
-            if (item.Content is TableDesignerPane designer && server.DesignerTabs.GetValueOrDefault(designer.Table) == item)
+            if (Item.Content is TableDesignerPane Designer && Server.DesignerTabs.GetValueOrDefault(Designer.Table) == Item)
             {
-                server.DesignerTabs.Remove(designer.Table);
+                Server.DesignerTabs.Remove(Designer.Table);
             }
         }
-        if (ReferenceEquals(_settingsTab, item))
+        if (ReferenceEquals(SettingsTab, Item))
         {
-            _settingsTab = null;
+            SettingsTab = null;
         }
-        if (ReferenceEquals(_historyTab, item))
+        if (ReferenceEquals(HistoryTab, Item))
         {
-            _historyTab = null;
+            HistoryTab = null;
         }
-        _workspaceTabs.Remove(item);
-        if (item.Content is QueryPane)
+        WorkspaceTabs.Remove(Item);
+        if (Item.Content is QueryPane)
         {
             QueueDraftCheckpoint();
         }
     }
 
-    private void CanToggleResults(object sender, CanExecuteRoutedEventArgs e) =>
-        e.CanExecute = !_closing && ActiveQuery is not null;
+    private void CanToggleResults(object Sender, CanExecuteRoutedEventArgs E) =>
+        E.CanExecute = !IsClosing && ActiveQuery is not null;
 
-    private void ToggleResults(object sender, ExecutedRoutedEventArgs e) => ActiveQuery?.ToggleOutput();
+    private void ToggleResults(object Sender, ExecutedRoutedEventArgs E) => ActiveQuery?.ToggleOutput();
 
-    private void ChangeResultsPaneVisibility(object sender, RoutedEventArgs e)
+    private void ChangeResultsPaneVisibility(object Sender, RoutedEventArgs E)
     {
-        if (!_closing && ActiveQuery is { } query &&
-            ToggleResultsButton.IsChecked is { } visible && query.IsOutputVisible != visible)
+        if (!IsClosing && ActiveQuery is { } Query &&
+            ToggleResultsButton.IsChecked is { } Visible && Query.IsOutputVisible != Visible)
         {
-            query.ToggleOutput();
+            Query.ToggleOutput();
         }
     }
 
     private void UpdateResultsToggle()
     {
-        bool? outputVisible = ActiveQuery?.IsOutputVisible;
-        ToggleResultsButton.IsEnabled = !_closing && outputVisible is not null;
-        ToggleResultsButton.IsChecked = outputVisible == true;
-        ToggleResultsButton.ToolTip = outputVisible switch
+        bool? OutputVisible = ActiveQuery?.IsOutputVisible;
+        ToggleResultsButton.IsEnabled = !IsClosing && OutputVisible is not null;
+        ToggleResultsButton.IsChecked = OutputVisible == true;
+        ToggleResultsButton.ToolTip = OutputVisible switch
         {
             true => "Hide Results Pane (Ctrl+R)",
             false => "Show Results Pane (Ctrl+R)",
@@ -611,7 +611,7 @@ public partial class MainWindow : Window
         };
     }
 
-    private void OpenSettings(object sender, RoutedEventArgs e) => ShowSettings();
+    private void OpenSettings(object Sender, RoutedEventArgs E) => ShowSettings();
 
     private SettingsPane? ShowSettings()
     {
@@ -620,401 +620,402 @@ public partial class MainWindow : Window
             return null;
         }
 
-        if (_settingsTab is { Content: SettingsPane current } existing)
+        if (SettingsTab is { Content: SettingsPane Current } Existing)
         {
-            QueryTabs.SelectedItem = existing;
-            return current;
+            QueryTabs.SelectedItem = Existing;
+            return Current;
         }
 
-        var pane = new SettingsPane(_settings);
-        pane.SettingsChanged += ApplySettings;
-        pane.ShowSaveStatus(_settingsSaveError);
-        _settingsTab = AddWorkspaceTab("Settings", pane);
-        pane.Categories.Focus();
-        return pane;
+        var Pane = new SettingsPane(Settings);
+        Pane.SettingsChanged += ApplySettings;
+        Pane.ShowSaveStatus(SettingsSaveError);
+        SettingsTab = AddWorkspaceTab("Settings", Pane);
+        Pane.Categories.Focus();
+        return Pane;
     }
 
-    private void ApplySettings(WorkbaySettings settings)
+    private void ApplySettings(WorkbaySettings SettingsArgument)
     {
-        var previous = _settings;
-        if (settings == previous)
+        var Previous = Settings;
+        if (SettingsArgument == Previous)
         {
             return;
         }
 
-        _settings = settings;
-        if (previous.Theme != settings.Theme)
+        Settings = SettingsArgument;
+        if (Previous.Theme != SettingsArgument.Theme)
         {
-            WorkbayThemes.Apply(settings.Theme);
+            WorkbayThemes.Apply(SettingsArgument.Theme);
         }
-        if (previous.QueryWordWrap != settings.QueryWordWrap)
+        if (Previous.QueryWordWrap != SettingsArgument.QueryWordWrap)
         {
             ApplyWordWrap();
         }
-        if (previous.WrapWorkspaceTabs != settings.WrapWorkspaceTabs)
+        if (Previous.WrapWorkspaceTabs != SettingsArgument.WrapWorkspaceTabs)
         {
-            WrapWorkspaceTabs = settings.WrapWorkspaceTabs;
+            WrapWorkspaceTabs = SettingsArgument.WrapWorkspaceTabs;
             RevealSelectedWorkspaceTab();
         }
-        if (previous.ToolbarButtons != settings.ToolbarButtons || previous.ToolbarIconsOnly != settings.ToolbarIconsOnly)
+        if (Previous.ToolbarButtons != SettingsArgument.ToolbarButtons || Previous.ToolbarIconsOnly != SettingsArgument.ToolbarIconsOnly)
         {
             ApplyToolbarLayout();
         }
-        if (_settingsTab?.Content is SettingsPane pane)
+        if (SettingsTab?.Content is SettingsPane Pane)
         {
-            pane.RefreshToolbarAndEditorOptions(settings);
+            Pane.RefreshToolbarAndEditorOptions(SettingsArgument);
         }
-        _pendingSettings = settings;
-        if (_settingsWrites.IsCompleted)
+        PendingSettings = SettingsArgument;
+        if (SettingsWrites.IsCompleted)
         {
-            _settingsWrites = SavePendingSettingsAsync();
+            SettingsWrites = SavePendingSettingsAsync();
         }
     }
 
     private async Task SavePendingSettingsAsync()
     {
-        while (_pendingSettings is { } settings)
+        while (PendingSettings is { } Settings)
         {
-            _pendingSettings = null;
+            PendingSettings = null;
             try
             {
-                await _settingsFile.SaveAsync(settings, CancellationToken.None);
-                _settingsSaveError = null;
+                await SettingsFile.SaveAsync(Settings, CancellationToken.None);
+                SettingsSaveError = null;
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception Error) when (Error is IOException or UnauthorizedAccessException)
             {
-                _settingsSaveError = $"Could not save settings. {exception.Message}";
+                SettingsSaveError = $"Could not save settings. {Error.Message}";
             }
-            (_settingsTab?.Content as SettingsPane)?.ShowSaveStatus(_settingsSaveError);
+            (SettingsTab?.Content as SettingsPane)?.ShowSaveStatus(SettingsSaveError);
         }
     }
 
-    private void OpenQueryHistory(object sender, RoutedEventArgs e)
+    private void OpenQueryHistory(object Sender, RoutedEventArgs E)
     {
         if (!WorkspaceIdle)
         {
             return;
         }
 
-        if (_historyTab is null)
+        if (HistoryTab is null)
         {
-            var pane = new QueryHistoryPane(_history);
-            pane.OpenRequested += OpenHistoryEntry;
-            _historyTab = AddWorkspaceTab("Query History", pane);
-            pane.SearchInput.Focus();
+            var Pane = new QueryHistoryPane(History);
+            Pane.OpenRequested += OpenHistoryEntry;
+            HistoryTab = AddWorkspaceTab("Query History", Pane);
+            Pane.SearchInput.Focus();
         }
         else
         {
-            QueryTabs.SelectedItem = _historyTab;
+            QueryTabs.SelectedItem = HistoryTab;
         }
     }
 
-    private void OpenHistoryEntry(QueryHistoryEntry entry)
+    private void OpenHistoryEntry(QueryHistoryEntry Entry)
     {
         if (WorkspaceIdle)
         {
-            var server = _servers.FirstOrDefault(server => server.Engine == entry.Engine && entry.Server == server.Preferences.Endpoint &&
-                (entry.ProfileId is null || entry.ProfileId == server.Preferences.ProfileId));
-            AddQuery(new QueryDraft(Guid.NewGuid(), ++_queryNumber, entry.Sql, Engine: entry.Engine, ProfileId: entry.ProfileId,
-                Target: entry.Server, Database: entry.Database), server: server).Editor.Focus();
+            var Server = Servers.FirstOrDefault(Server => Server.Engine == Entry.Engine && Entry.Server == Server.Preferences.Endpoint &&
+                (Entry.ProfileId is null || Entry.ProfileId == Server.Preferences.ProfileId));
+            AddQuery(new QueryDraft(Guid.NewGuid(), ++QueryNumber, Entry.Sql, Engine: Entry.Engine, ProfileId: Entry.ProfileId,
+                Target: Entry.Server, Database: Entry.Database), Server: Server).Editor.Focus();
         }
     }
 
-    private void RecordHistory(QueryPane query, string sql)
+    private void RecordHistory(QueryPane Query, string Sql)
     {
-        if (_settings.RecordQueryHistory && query.Server is { } server)
+        if (Settings.RecordQueryHistory && Query.Server is { } Server)
         {
-            _history.Record(server.Preferences.Endpoint, query.Session?.CurrentDatabase ?? query.Database, sql,
-                server.Engine, server.Preferences.ProfileId, server.Provider.UsesConnectionString ? server.TargetName : null);
+            History.Record(Server.Preferences.Endpoint, Query.Session?.CurrentDatabase ?? Query.Database, Sql,
+                Server.Engine, Server.Preferences.ProfileId, Server.Provider.UsesConnectionString ? Server.TargetName : null);
         }
     }
 
-    private void QueryTabChanged(object sender, SelectionChangedEventArgs e)
+    private void QueryTabChanged(object Sender, SelectionChangedEventArgs E)
     {
-        if (ReferenceEquals(e.Source, QueryTabs))
+        if (ReferenceEquals(E.Source, QueryTabs))
         {
-            if (e.AddedItems.OfType<TabItem>().Concat(e.RemovedItems.OfType<TabItem>()).Any(tab => tab.Content is QueryPane))
+            if (E.AddedItems.OfType<TabItem>().Concat(E.RemovedItems.OfType<TabItem>()).Any(Tab => Tab.Content is QueryPane))
             {
                 QueueDraftCheckpoint();
             }
-            if (ActiveQuery?.Server is { } server)
+            if (ActiveQuery?.Server is { } Server)
             {
-                _selectedServer = server;
+                SelectedServer = Server;
             }
             UpdateWorkspace();
             RevealSelectedWorkspaceTab();
         }
     }
 
-    private async void RefreshExplorer(object sender, RoutedEventArgs e)
+    private async void RefreshExplorerAsync(object Sender, RoutedEventArgs E)
     {
-        if (((ObjectTree.SelectedItem as ExplorerNode)?.Server ?? CurrentServer ?? _selectedServer) is { } catalog && WorkspaceIdle)
+        if (((ObjectTree.SelectedItem as ExplorerNode)?.Server ?? CurrentServer ?? SelectedServer) is { } Catalog && WorkspaceIdle)
         {
-            await RunOperationAsync(null, "Loading databases…", async token =>
+            await RunOperationAsync(null, "Loading databases…", async Token =>
             {
-                ShowDatabases(catalog, await catalog.ListDatabasesAsync(token));
-                _workspaceActivity = "Object Explorer refreshed";
+                ShowDatabases(Catalog, await Catalog.ListDatabasesAsync(Token));
+                WorkspaceActivity = "Object Explorer refreshed";
             });
         }
     }
 
-    private void ShowDatabases(WorkbayServer catalog, IReadOnlyList<string> databases, string? emptyText = null)
+    private void ShowDatabases(WorkbayServer Catalog, IReadOnlyList<string> Databases, string? EmptyText = null)
     {
-        CancelExplorerLoads(catalog);
-        catalog.ExplorerLifetime = new CancellationTokenSource();
-        var server = new ExplorerNode($"{catalog.Name} · {catalog.TargetName}", ExplorerNodeKind.Server)
+        CancelExplorerLoads(Catalog);
+        Catalog.ExplorerLifetime = new CancellationTokenSource();
+        var TargetServer = new ExplorerNode($"{Catalog.Name} · {Catalog.TargetName}", ExplorerNodeKind.Server)
         {
-            IsExpanded = true, Server = catalog
+            IsExpanded = true,
+            Server = Catalog
         };
-        catalog.Root = server;
-        var folder = new ExplorerNode("Databases", ExplorerNodeKind.DatabasesFolder) { IsExpanded = true, Server = catalog };
-        server.Children.Add(folder);
-        var serverFeatures = new ExplorerNode("Server Features", ExplorerNodeKind.Folder) { Server = catalog };
+        Catalog.Root = TargetServer;
+        var Folder = new ExplorerNode("Databases", ExplorerNodeKind.DatabasesFolder) { IsExpanded = true, Server = Catalog };
+        TargetServer.Children.Add(Folder);
+        var ServerFeatures = new ExplorerNode("Server Features", ExplorerNodeKind.Folder) { Server = Catalog };
         AddFeature(DatabaseFeatures.ProcessList, "Process List", ExplorerNodeKind.ProcessList);
         AddFeature(DatabaseFeatures.Profiler, "Query Profiler", ExplorerNodeKind.QueryProfiler);
         AddFeature(DatabaseFeatures.Security, "Users and Permissions", ExplorerNodeKind.Security);
         AddFeature(DatabaseFeatures.Diagnostics, "Server Diagnostics", ExplorerNodeKind.ServerDiagnostics);
-        if (serverFeatures.Children.Count > 0)
+        if (ServerFeatures.Children.Count > 0)
         {
-            server.Children.Add(serverFeatures);
+            TargetServer.Children.Add(ServerFeatures);
         }
-        catalog.DatabaseNodes.Clear();
-        SetExplorerDatabases(catalog, folder, databases, emptyText);
+        Catalog.DatabaseNodes.Clear();
+        SetExplorerDatabases(Catalog, Folder, Databases, EmptyText);
 
         ShowExplorerServers();
-        InvalidateCompletionMetadata(catalog);
+        InvalidateCompletionMetadata(Catalog);
 
         UpdateActiveDatabase();
 
-        void AddFeature(DatabaseFeatures feature, string name, ExplorerNodeKind kind)
+        void AddFeature(DatabaseFeatures Feature, string Name, ExplorerNodeKind Kind)
         {
-            if (catalog.Supports(feature))
+            if (Catalog.Supports(Feature))
             {
-                serverFeatures.Children.Add(new ExplorerNode(name, kind) { Server = catalog });
+                ServerFeatures.Children.Add(new ExplorerNode(Name, Kind) { Server = Catalog });
             }
         }
     }
 
-    private async void ExpandExplorerNode(object sender, RoutedEventArgs e)
+    private async void ExpandExplorerNodeAsync(object Sender, RoutedEventArgs E)
     {
-        if (e.OriginalSource is not TreeViewItem { DataContext: ExplorerNode { NeedsLoad: true, IsLoading: false } node })
+        if (E.OriginalSource is not TreeViewItem { DataContext: ExplorerNode { NeedsLoad: true, IsLoading: false } Node })
         {
             return;
         }
 
-        if (node.Kind is ExplorerNodeKind.Table or ExplorerNodeKind.View)
+        if (Node.Kind is ExplorerNodeKind.Table or ExplorerNodeKind.View)
         {
-            node.SetTableFolders();
+            Node.SetTableFolders();
             return;
         }
 
-        if (_closing || node.Server is not { ExplorerLifetime: { } lifetime } catalog)
+        if (IsClosing || Node.Server is not { ExplorerLifetime: { } Lifetime } Catalog)
         {
             return;
         }
 
-        await LoadExplorerNodeAsync(catalog, node, lifetime.Token);
+        await LoadExplorerNodeAsync(Catalog, Node, Lifetime.Token);
     }
 
-    private static async Task LoadExplorerNodeAsync(WorkbayServer catalog, ExplorerNode node, CancellationToken token, bool refresh = false)
+    private static async Task LoadExplorerNodeAsync(WorkbayServer Catalog, ExplorerNode Node, CancellationToken Token, bool Refresh = false)
     {
-        var table = node.Item;
-        int version = node.BeginLoad(showPlaceholder: !refresh);
+        var Table = Node.Item;
+        int Version = Node.BeginLoad(ShowPlaceholder: !Refresh);
         try
         {
-            if (node.Kind == ExplorerNodeKind.Database)
+            if (Node.Kind == ExplorerNodeKind.Database)
             {
-                await LoadDatabaseObjectsAsync(catalog, node, token, version);
+                await LoadDatabaseObjectsAsync(Catalog, Node, Token, Version);
             }
-            else if (node is
-                { Kind: ExplorerNodeKind.Schema or ExplorerNodeKind.TablesFolder or ExplorerNodeKind.ViewsFolder, DatabaseName: { } catalogDatabase })
+            else if (Node is
+            { Kind: ExplorerNodeKind.Schema or ExplorerNodeKind.TablesFolder or ExplorerNodeKind.ViewsFolder, DatabaseName: { } CatalogDatabase })
             {
-                var objects = await catalog.ListObjectsAsync(catalogDatabase, token);
-                token.ThrowIfCancellationRequested();
-                if (node.IsCurrentLoad(version))
+                var Objects = await Catalog.ListObjectsAsync(CatalogDatabase, Token);
+                Token.ThrowIfCancellationRequested();
+                if (Node.IsCurrentLoad(Version))
                 {
-                    node.UpdateCatalogObjects(objects);
+                    Node.UpdateCatalogObjects(Objects);
                 }
             }
-            else if (node is
+            else if (Node is
             {
                 Kind: ExplorerNodeKind.RoutineFolder,
-                DatabaseName: { } database,
-                Schema: { } schema,
-                RoutineKind: { } kind
+                DatabaseName: { } Database,
+                Schema: { } Schema,
+                RoutineKind: { } Kind
             })
             {
-                var routines = await catalog.ListRoutinesAsync(database, schema, kind, token);
-                token.ThrowIfCancellationRequested();
-                if (node.IsCurrentLoad(version))
+                var Routines = await Catalog.ListRoutinesAsync(Database, Schema, Kind, Token);
+                Token.ThrowIfCancellationRequested();
+                if (Node.IsCurrentLoad(Version))
                 {
-                    node.SetRoutines(routines);
+                    Node.SetRoutines(Routines);
                 }
             }
-            else if (table is not null && node.TablePart is { } part)
+            else if (Table is not null && Node.TablePart is { } Part)
             {
-                var members = await catalog.ListTableMembersAsync(table, part, token);
-                token.ThrowIfCancellationRequested();
-                if (node.IsCurrentLoad(version) && node.Item == table)
+                var Members = await Catalog.ListTableMembersAsync(Table, Part, Token);
+                Token.ThrowIfCancellationRequested();
+                if (Node.IsCurrentLoad(Version) && Node.Item == Table)
                 {
-                    node.SetTableMembers(members);
+                    Node.SetTableMembers(Members);
                 }
             }
         }
-        catch (Exception exception) when (!refresh)
+        catch (Exception Error) when (!Refresh)
         {
-            if (!token.IsCancellationRequested && node.IsCurrentLoad(version) && node.Item == table)
+            if (!Token.IsCancellationRequested && Node.IsCurrentLoad(Version) && Node.Item == Table)
             {
-                node.ShowLoadError(exception.Message);
+                Node.ShowLoadError(Error.Message);
             }
         }
         finally
         {
-            node.FinishLoad(version);
+            Node.FinishLoad(Version);
         }
     }
 
-    private static async Task LoadDatabaseObjectsAsync(WorkbayServer catalog, ExplorerNode node, CancellationToken token,
-        int? version = null)
+    private static async Task LoadDatabaseObjectsAsync(WorkbayServer Catalog, ExplorerNode Node, CancellationToken Token,
+        int? Version = null)
     {
-        var contents = await ReadExplorerDatabaseAsync(catalog, node.Name, token);
-        if (version is null || node.IsCurrentLoad(version.Value))
+        var Contents = await ReadExplorerDatabaseAsync(Catalog, Node.Name, Token);
+        if (Version is null || Node.IsCurrentLoad(Version.Value))
         {
-            node.SetObjects(contents.Objects, contents.Schemas);
+            Node.SetObjects(Contents.Objects, Contents.Schemas);
         }
     }
 
     private static async Task<ExplorerDatabaseContents> ReadExplorerDatabaseAsync(
-        WorkbayServer catalog, string database, CancellationToken token)
+        WorkbayServer Catalog, string Database, CancellationToken Token)
     {
-        var objects = await catalog.ListObjectsAsync(database, token);
-        IReadOnlyList<string>? schemas = null;
-        if (catalog.Supports(DatabaseFeatures.Schemas))
+        var Objects = await Catalog.ListObjectsAsync(Database, Token);
+        IReadOnlyList<string>? Schemas = null;
+        if (Catalog.Supports(DatabaseFeatures.Schemas))
         {
-            schemas = catalog.Provider.UsesConnectionString
-                ? objects.Select(item => item.Schema).Where(schema => schema.Length > 0).Distinct(StringComparer.Ordinal).ToArray()
-                : await catalog.Connection.ListSchemasAsync(database, token);
+            Schemas = Catalog.Provider.UsesConnectionString
+                ? Objects.Select(Item => Item.Schema).Where(Schema => Schema.Length > 0).Distinct(StringComparer.Ordinal).ToArray()
+                : await Catalog.Connection.ListSchemasAsync(Database, Token);
         }
-        token.ThrowIfCancellationRequested();
-        return new ExplorerDatabaseContents(objects, schemas);
+        Token.ThrowIfCancellationRequested();
+        return new ExplorerDatabaseContents(Objects, Schemas);
     }
 
     private sealed record ExplorerDatabaseContents(IReadOnlyList<DatabaseObject> Objects, IReadOnlyList<string>? Schemas);
 
-    private static void CancelExplorerLoads(WorkbayServer server)
+    private static void CancelExplorerLoads(WorkbayServer Server)
     {
-        var lifetime = server.ExplorerLifetime;
-        server.ExplorerLifetime = null;
-        lifetime?.Cancel();
-        lifetime?.Dispose();
+        var Lifetime = Server.ExplorerLifetime;
+        Server.ExplorerLifetime = null;
+        Lifetime?.Cancel();
+        Lifetime?.Dispose();
     }
 
-    private async void OnExplorerHeaderDoubleClick(object sender, MouseButtonEventArgs e)
+    private async void OnExplorerHeaderDoubleClickAsync(object Sender, MouseButtonEventArgs E)
     {
-        if (e.ChangedButton != MouseButton.Left || sender is not FrameworkElement { DataContext: ExplorerNode node } header)
+        if (E.ChangedButton != MouseButton.Left || Sender is not FrameworkElement { DataContext: ExplorerNode Node } Header)
         {
             return;
         }
 
-        if (node.Kind == ExplorerNodeKind.Database)
+        if (Node.Kind == ExplorerNodeKind.Database)
         {
-            e.Handled = true;
-            if (node.IsActive)
+            E.Handled = true;
+            if (Node.IsActive)
             {
-                if (FindAncestor<TreeViewItem>(header) is { } item)
+                if (FindAncestor<TreeViewItem>(Header) is { } Item)
                 {
-                    item.SetCurrentValue(TreeViewItem.IsExpandedProperty, !item.IsExpanded);
+                    Item.SetCurrentValue(TreeViewItem.IsExpandedProperty, !Item.IsExpanded);
                 }
             }
             else
             {
-                await ActivateExplorerDatabaseAsync(node);
+                await ActivateExplorerDatabaseAsync(Node);
             }
         }
-        else if (node.Kind == ExplorerNodeKind.ProcessList)
+        else if (Node.Kind == ExplorerNodeKind.ProcessList)
         {
-            e.Handled = true;
-            OpenProcessList(node.Server);
+            E.Handled = true;
+            OpenProcessList(Node.Server);
         }
-        else if (node.Kind == ExplorerNodeKind.QueryProfiler)
+        else if (Node.Kind == ExplorerNodeKind.QueryProfiler)
         {
-            e.Handled = true;
-            OpenQueryProfiler(node.Server);
+            E.Handled = true;
+            OpenQueryProfiler(Node.Server);
         }
-        else if (node.Kind == ExplorerNodeKind.Routine)
+        else if (Node.Kind == ExplorerNodeKind.Routine)
         {
-            e.Handled = true;
-            await OpenRoutineDefinitionAsync(node, scriptChanges: false);
+            E.Handled = true;
+            await OpenRoutineDefinitionAsync(Node, ScriptChanges: false);
         }
-        else if (node.Kind == ExplorerNodeKind.Security)
+        else if (Node.Kind == ExplorerNodeKind.Security)
         {
-            e.Handled = true;
-            OpenSecurity(node.Server);
+            E.Handled = true;
+            OpenSecurity(Node.Server);
         }
-        else if (node.Kind == ExplorerNodeKind.ServerDiagnostics)
+        else if (Node.Kind == ExplorerNodeKind.ServerDiagnostics)
         {
-            e.Handled = true;
-            OpenServerDiagnostics(node.Server);
+            E.Handled = true;
+            OpenServerDiagnostics(Node.Server);
         }
     }
 
-    private void OpenProcessListFromMenu(object sender, RoutedEventArgs e) => OpenProcessList(GetContextNode(sender)?.Server);
+    private void OpenProcessListFromMenu(object Sender, RoutedEventArgs E) => OpenProcessList(GetContextNode(Sender)?.Server);
 
-    private void OpenProcessList(WorkbayServer? server = null)
+    private void OpenProcessList(WorkbayServer? Server = null)
     {
-        if (!WorkspaceIdle || (server ?? CurrentServer ?? _selectedServer) is not { } catalog || !catalog.Supports(DatabaseFeatures.ProcessList))
+        if (!WorkspaceIdle || (Server ?? CurrentServer ?? SelectedServer) is not { } Catalog || !Catalog.Supports(DatabaseFeatures.ProcessList))
         {
             return;
         }
 
-        _selectedServer = catalog;
-        if (catalog.ProcessTab is { } existing)
+        SelectedServer = Catalog;
+        if (Catalog.ProcessTab is { } Existing)
         {
-            QueryTabs.SelectedItem = existing;
+            QueryTabs.SelectedItem = Existing;
             return;
         }
 
-        catalog.ProcessTab = AddWorkspaceTab("Process List", new ProcessListPane(catalog), server: catalog);
-        catalog.ProcessTab.ToolTip = catalog.Preferences.TargetName;
+        Catalog.ProcessTab = AddWorkspaceTab("Process List", new ProcessListPane(Catalog), TargetServer: Catalog);
+        Catalog.ProcessTab.ToolTip = Catalog.Preferences.TargetName;
     }
 
-    private void OpenQueryProfilerFromMenu(object sender, RoutedEventArgs e) => OpenQueryProfiler(GetContextNode(sender)?.Server);
+    private void OpenQueryProfilerFromMenu(object Sender, RoutedEventArgs E) => OpenQueryProfiler(GetContextNode(Sender)?.Server);
 
-    private void OpenQueryProfiler(WorkbayServer? server = null)
+    private void OpenQueryProfiler(WorkbayServer? Server = null)
     {
-        if (!WorkspaceIdle || (server ?? CurrentServer ?? _selectedServer) is not { } catalog || !catalog.Supports(DatabaseFeatures.Profiler))
+        if (!WorkspaceIdle || (Server ?? CurrentServer ?? SelectedServer) is not { } Catalog || !Catalog.Supports(DatabaseFeatures.Profiler))
         {
             return;
         }
 
-        _selectedServer = catalog;
-        if (catalog.ProfilerTab is { } existing)
+        SelectedServer = Catalog;
+        if (Catalog.ProfilerTab is { } Existing)
         {
-            QueryTabs.SelectedItem = existing;
+            QueryTabs.SelectedItem = Existing;
         }
         else
         {
-            var pane = new QueryProfilerPane(catalog);
-            pane.OpenRequested += row =>
+            var Pane = new QueryProfilerPane(Catalog);
+            Pane.OpenRequested += Row =>
             {
                 if (WorkspaceIdle)
                 {
-                    AddQuery(row.Statement, row.Database, server: catalog).Editor.Focus();
+                    AddQuery(Row.Statement, Row.Database, Server: Catalog).Editor.Focus();
                 }
             };
-            catalog.ProfilerTab = AddWorkspaceTab("Query Profiler", pane, server: catalog);
-            catalog.ProfilerTab.ToolTip = catalog.Preferences.TargetName;
+            Catalog.ProfilerTab = AddWorkspaceTab("Query Profiler", Pane, TargetServer: Catalog);
+            Catalog.ProfilerTab.ToolTip = Catalog.Preferences.TargetName;
         }
     }
 
-    private void OnExplorerMenuOpened(object sender, RoutedEventArgs e)
+    private void OnExplorerMenuOpened(object Sender, RoutedEventArgs E)
     {
-        if (sender is ContextMenu { PlacementTarget: FrameworkElement { DataContext: ExplorerNode node } } menu)
+        if (Sender is ContextMenu { PlacementTarget: FrameworkElement { DataContext: ExplorerNode Node } } Menu)
         {
-            bool enabled = WorkspaceIdle && node.Server is not null;
-            foreach (var item in menu.Items.OfType<MenuItem>())
+            bool Enabled = WorkspaceIdle && Node.Server is not null;
+            foreach (var Item in Menu.Items.OfType<MenuItem>())
             {
-                DatabaseFeatures feature = item.Tag switch
+                DatabaseFeatures Feature = Item.Tag switch
                 {
                     "CreateDatabase" => DatabaseFeatures.ObjectChanges,
                     "TableDesigner" => DatabaseFeatures.TableDesigner,
@@ -1025,534 +1026,534 @@ public partial class MainWindow : Window
                     "Diagnostics" => DatabaseFeatures.Diagnostics,
                     _ => DatabaseFeatures.None
                 };
-                if (feature != DatabaseFeatures.None)
+                if (Feature != DatabaseFeatures.None)
                 {
-                    item.Visibility = node.Server?.Supports(feature) == true ? Visibility.Visible : Visibility.Collapsed;
+                    Item.Visibility = Node.Server?.Supports(Feature) == true ? Visibility.Visible : Visibility.Collapsed;
                 }
-                if (Equals(item.Tag, "Properties"))
+                if (Equals(Item.Tag, "Properties"))
                 {
-                    item.Visibility = node.Server?.Supports(DatabaseFeatures.Properties) == true && ExplorerPropertiesTarget(node) is not null
+                    Item.Visibility = Node.Server?.Supports(DatabaseFeatures.Properties) == true && ExplorerPropertiesTarget(Node) is not null
                         ? Visibility.Visible : Visibility.Collapsed;
                 }
-                if (Equals(item.Tag, "TablePreview"))
+                if (Equals(Item.Tag, "TablePreview"))
                 {
-                    item.Header = node.Server?.Provider.Dialect.Preview is not null ? "Select Top _100 Rows" : "Open _SELECT";
+                    Item.Header = Node.Server?.Provider.Dialect.Preview is not null ? "Select Top _100 Rows" : "Open _SELECT";
                 }
-                if (Equals(item.Tag, "TableStatistics"))
+                if (Equals(Item.Tag, "TableStatistics"))
                 {
-                    item.Visibility = CanPreviewTableStatistics(node) ? Visibility.Visible : Visibility.Collapsed;
-                    if (node.Server is { } server)
+                    Item.Visibility = CanPreviewTableStatistics(Node) ? Visibility.Visible : Visibility.Collapsed;
+                    if (Node.Server is { } Server)
                     {
-                        item.Header = ObjectPropertiesPane.TableStatisticsMenuHeader(server.Engine);
+                        Item.Header = ObjectPropertiesPane.TableStatisticsMenuHeader(Server.Engine);
                     }
                 }
-                item.IsEnabled = enabled && (item.Tag switch
+                Item.IsEnabled = Enabled && (Item.Tag switch
                 {
-                    "Activate" => !node.IsActive,
-                    "Refresh" => node.Server?.ExplorerLifetime is not null && ExplorerRefreshTarget(node) is { IsLoading: false },
+                    "Activate" => !Node.IsActive,
+                    "Refresh" => Node.Server?.ExplorerLifetime is not null && ExplorerRefreshTarget(Node) is { IsLoading: false },
                     _ => true
                 });
             }
-            UpdateExplorerDdlMenu(sender, e);
-            foreach (var separator in menu.Items.OfType<System.Windows.Controls.Separator>())
+            UpdateExplorerDdlMenu(Sender, E);
+            foreach (var Separator in Menu.Items.OfType<System.Windows.Controls.Separator>())
             {
-                var before = menu.Items.Cast<object>().TakeWhile(item => !ReferenceEquals(item, separator));
-                var after = menu.Items.Cast<object>().SkipWhile(item => !ReferenceEquals(item, separator)).Skip(1);
-                separator.Visibility = before.OfType<MenuItem>().Any(item => item.Visibility == Visibility.Visible) &&
-                    after.OfType<MenuItem>().Any(item => item.Visibility == Visibility.Visible)
+                var Before = Menu.Items.Cast<object>().TakeWhile(Item => !ReferenceEquals(Item, Separator));
+                var After = Menu.Items.Cast<object>().SkipWhile(Item => !ReferenceEquals(Item, Separator)).Skip(1);
+                Separator.Visibility = Before.OfType<MenuItem>().Any(Item => Item.Visibility == Visibility.Visible) &&
+                    After.OfType<MenuItem>().Any(Item => Item.Visibility == Visibility.Visible)
                     ? Visibility.Visible : Visibility.Collapsed;
             }
         }
     }
 
-    private void NewExplorerQuery(object sender, RoutedEventArgs e)
+    private void NewExplorerQuery(object Sender, RoutedEventArgs E)
     {
-        if (WorkspaceIdle && GetContextNode(sender) is
-            { Kind: ExplorerNodeKind.Server or ExplorerNodeKind.DatabasesFolder or ExplorerNodeKind.Database, Server: { } server } node)
+        if (WorkspaceIdle && GetContextNode(Sender) is
+            { Kind: ExplorerNodeKind.Server or ExplorerNodeKind.DatabasesFolder or ExplorerNodeKind.Database, Server: { } Server } Node)
         {
-            AddQuery("", node.Kind == ExplorerNodeKind.Database ? node.Name : null, server: server).Editor.Focus();
+            AddQuery("", Node.Kind == ExplorerNodeKind.Database ? Node.Name : null, Server: Server).Editor.Focus();
         }
     }
 
-    private async void ActivateDatabaseFromMenu(object sender, RoutedEventArgs e)
+    private async void ActivateDatabaseFromMenuAsync(object Sender, RoutedEventArgs E)
     {
-        if (GetContextNode(sender) is { Kind: ExplorerNodeKind.Database } node)
+        if (GetContextNode(Sender) is { Kind: ExplorerNodeKind.Database } Node)
         {
-            await ActivateExplorerDatabaseAsync(node);
+            await ActivateExplorerDatabaseAsync(Node);
         }
     }
 
-    private Task ActivateExplorerDatabaseAsync(ExplorerNode node)
+    private Task ActivateExplorerDatabaseAsync(ExplorerNode Node)
     {
-        if (!WorkspaceIdle || node.Server is not { } server)
+        if (!WorkspaceIdle || Node.Server is not { } Server)
         {
             return Task.CompletedTask;
         }
-        if (ActiveQuery?.Server != server)
+        if (ActiveQuery?.Server != Server)
         {
-            AddQuery("", node.Name, server: server);
+            AddQuery("", Node.Name, Server: Server);
         }
-        return ActivateDatabaseAsync(node.Name);
+        return ActivateDatabaseAsync(Node.Name);
     }
 
-    private async void ChooseDatabase(object sender, SelectionChangedEventArgs e)
+    private async void ChooseDatabaseAsync(object Sender, SelectionChangedEventArgs E)
     {
-        if (!_updatingDatabaseSelector && sender is ComboBox { SelectedItem: string database })
+        if (!UpdatingDatabaseSelector && Sender is ComboBox { SelectedItem: string Database })
         {
-            await ActivateDatabaseAsync(database);
+            await ActivateDatabaseAsync(Database);
         }
     }
 
-    private async Task ActivateDatabaseAsync(string database)
+    private async Task ActivateDatabaseAsync(string Database)
     {
-        if (!CanEditDatabase || ActiveQuery is not { Server: { } options } query)
+        if (!CanEditDatabase || ActiveQuery is not { Server: { } Options } Query)
         {
             return;
         }
 
-        if (query.Session is { IsConnected: true } && string.Equals(query.Database, database, StringComparison.Ordinal))
+        if (Query.Session is { IsConnected: true } && string.Equals(Query.Database, Database, StringComparison.Ordinal))
         {
             return;
         }
 
-        await RunOperationAsync(query, "Changing active database…", async token =>
+        await RunOperationAsync(Query, "Changing active database…", async Token =>
         {
-            if (query.Session is { } session && !options.Provider.ReconnectToChangeDatabase)
+            if (Query.Session is { } Session && !Options.Provider.ReconnectToChangeDatabase)
             {
-                await session.ChangeDatabaseAsync(database, token);
+                await Session.ChangeDatabaseAsync(Database, Token);
             }
-            else if (query.Session is not null)
+            else if (Query.Session is not null)
             {
-                await ReplaceQuerySessionAsync(query, options, database, token);
+                await ReplaceQuerySessionAsync(Query, Options, Database, Token);
             }
             else
             {
-                await OpenSessionAsync(query, options, database, token);
+                await OpenSessionAsync(Query, Options, Database, Token);
             }
 
-            query.Activity = "Active database changed";
+            Query.Activity = "Active database changed";
             QueueDraftCheckpoint();
-        }, refreshTransaction: true);
+        }, RefreshTransaction: true);
     }
 
-    private void SelectExplorerRow(object sender, MouseButtonEventArgs e)
+    private void SelectExplorerRow(object Sender, MouseButtonEventArgs E)
     {
-        if (sender is FrameworkElement { TemplatedParent: TreeViewItem { Focusable: true } item })
+        if (Sender is FrameworkElement { TemplatedParent: TreeViewItem { Focusable: true } Item })
         {
-            item.Focus();
-            item.SetCurrentValue(TreeViewItem.IsSelectedProperty, true);
+            Item.Focus();
+            Item.SetCurrentValue(TreeViewItem.IsSelectedProperty, true);
         }
     }
 
-    private void OnExplorerSelectionChanged(object sender, RoutedPropertyChangedEventArgs<object> e) =>
+    private void OnExplorerSelectionChanged(object Sender, RoutedPropertyChangedEventArgs<object> E) =>
         UpdateExplorerActions();
 
-    private void InsertSelect(object sender, RoutedEventArgs e) =>
+    private void InsertSelect(object Sender, RoutedEventArgs E) =>
         InsertSelectFor(ObjectTree.SelectedItem as ExplorerNode);
 
-    private static ExplorerNode? GetContextNode(object sender) =>
-        sender is MenuItem { Parent: ContextMenu { PlacementTarget: FrameworkElement { DataContext: ExplorerNode node } } }
-            ? node : null;
+    private static ExplorerNode? GetContextNode(object Sender) =>
+        Sender is MenuItem { Parent: ContextMenu { PlacementTarget: FrameworkElement { DataContext: ExplorerNode Node } } }
+            ? Node : null;
 
-    private void InsertSelectFor(ExplorerNode? node)
+    private void InsertSelectFor(ExplorerNode? Node)
     {
-        if (node is { Kind: ExplorerNodeKind.Table or ExplorerNodeKind.View, Item: { } item, Server: { } server } &&
-            ActiveQuery is { } query)
+        if (Node is { Kind: ExplorerNodeKind.Table or ExplorerNodeKind.View, Item: { } Item, Server: { } Server } &&
+            ActiveQuery is { } Query)
         {
-            var target = query.Server == server && (!server.Provider.ReconnectToChangeDatabase || query.Database == item.DatabaseName)
-                ? query : AddQuery("", item.DatabaseName, server: server);
-            target.InsertSql(server.Preview(item));
+            var Target = Query.Server == Server && (!Server.Provider.ReconnectToChangeDatabase || Query.Database == Item.DatabaseName)
+                ? Query : AddQuery("", Item.DatabaseName, Server: Server);
+            Target.InsertSql(Server.Preview(Item));
         }
     }
 
-    private void SelectTopRowsFromMenu(object sender, RoutedEventArgs e)
+    private void SelectTopRowsFromMenu(object Sender, RoutedEventArgs E)
     {
-        if (WorkspaceIdle && GetContextNode(sender) is { Server: { } server, Item: { } table })
+        if (WorkspaceIdle && GetContextNode(Sender) is { Server: { } Server, Item: { } Table })
         {
-            AddQuery(server.Preview(table), table.DatabaseName, server: server).Editor.Focus();
-            if (server.Provider.Dialect.Preview is not null)
+            AddQuery(Server.Preview(Table), Table.DatabaseName, Server: Server).Editor.Focus();
+            if (Server.Provider.Dialect.Preview is not null)
             {
                 ExecuteQueryCommand.Execute(null, this);
             }
         }
     }
 
-    private async void DesignTableFromMenu(object sender, RoutedEventArgs e)
+    private async void DesignTableFromMenuAsync(object Sender, RoutedEventArgs E)
     {
-        if (!WorkspaceIdle || GetContextNode(sender) is not { Server: { } catalog, Item: { } table } ||
-            !catalog.Supports(DatabaseFeatures.TableDesigner))
+        if (!WorkspaceIdle || GetContextNode(Sender) is not { Server: { } Catalog, Item: { } Table } ||
+            !Catalog.Supports(DatabaseFeatures.TableDesigner))
         {
             return;
         }
 
-        if (catalog.DesignerTabs.TryGetValue(table, out var existing))
+        if (Catalog.DesignerTabs.TryGetValue(Table, out var Existing))
         {
-            QueryTabs.SelectedItem = existing;
+            QueryTabs.SelectedItem = Existing;
             return;
         }
 
-        ITableDesign? design = null;
-        await RunOperationAsync(null, "Loading table design…", async token =>
+        ITableDesign? Design = null;
+        await RunOperationAsync(null, "Loading table design…", async Token =>
         {
-            design = catalog.MySql is { } mysql
-                ? new MySqlTableDesignAdapter(await mysql.ReadTableDesignAsync(table, token))
-                : await catalog.SqlServer!.ReadTableDesignAsync(table, token);
-            _workspaceActivity = "Ready";
+            Design = Catalog.MySql is { } Mysql
+                ? new MySqlTableDesignAdapter(await Mysql.ReadTableDesignAsync(Table, Token))
+                : await Catalog.SqlServer!.ReadTableDesignAsync(Table, Token);
+            WorkspaceActivity = "Ready";
         });
-        if (design is null || !WorkspaceIdle)
+        if (Design is null || !WorkspaceIdle)
         {
             return;
         }
 
-        var tab = AddTableDesignerTab(catalog, design);
-        catalog.DesignerTabs.Add(table, tab);
+        var Tab = AddTableDesignerTab(Catalog, Design);
+        Catalog.DesignerTabs.Add(Table, Tab);
     }
 
-    private async void CreateTableFromMenu(object sender, RoutedEventArgs e)
+    private async void CreateTableFromMenuAsync(object Sender, RoutedEventArgs E)
     {
-        if (!WorkspaceIdle || GetContextNode(sender) is not { Server: { } catalog, DatabaseName: { } database } node ||
-            !catalog.Supports(DatabaseFeatures.TableDesigner))
+        if (!WorkspaceIdle || GetContextNode(Sender) is not { Server: { } Catalog, DatabaseName: { } Database } Node ||
+            !Catalog.Supports(DatabaseFeatures.TableDesigner))
         {
             return;
         }
 
-        ITableDesign? design = null;
-        await RunOperationAsync(null, "Opening table designer…", async token =>
+        ITableDesign? Design = null;
+        await RunOperationAsync(null, "Opening table designer…", async Token =>
         {
-            design = catalog.MySql is { } mysql
-                ? new MySqlTableDesignAdapter(await mysql.ReadNewTableDesignAsync(database, token))
-                : await catalog.SqlServer!.ReadNewTableDesignAsync(database, node.Schema, token);
-            _workspaceActivity = "Ready";
+            Design = Catalog.MySql is { } Mysql
+                ? new MySqlTableDesignAdapter(await Mysql.ReadNewTableDesignAsync(Database, Token))
+                : await Catalog.SqlServer!.ReadNewTableDesignAsync(Database, Node.Schema, Token);
+            WorkspaceActivity = "Ready";
         });
-        if (design is not null && WorkspaceIdle)
+        if (Design is not null && WorkspaceIdle)
         {
-            var tab = AddTableDesignerTab(catalog, design);
-            ((TableDesignerPane)tab.Content).TableNameInput.Focus();
+            var Tab = AddTableDesignerTab(Catalog, Design);
+            ((TableDesignerPane)Tab.Content).TableNameInput.Focus();
         }
     }
 
-    private TabItem AddTableDesignerTab(WorkbayServer server, ITableDesign design)
+    private WorkspaceTabItem AddTableDesignerTab(WorkbayServer Server, ITableDesign Design)
     {
-        var table = design.Table;
-        var designer = new TableDesignerPane(design);
-        designer.OpenQueryRequested += sql =>
+        var Table = Design.Table;
+        var Designer = new TableDesignerPane(Design);
+        Designer.OpenQueryRequested += Sql =>
         {
             if (WorkspaceIdle)
             {
-                AddQuery(sql, table.DatabaseName, server: server).Editor.Focus();
+                AddQuery(Sql, Table.DatabaseName, Server: Server).Editor.Focus();
             }
         };
-        string title = design.IsNewTable ? $"Create Table · {table.Schema}" : $"Design · {table.Name}";
-        var tab = AddWorkspaceTab(title, designer, server: server);
-        tab.ToolTip = $"{server.Preferences.TargetName} · {table.DatabaseName} · {title}";
-        return tab;
+        string Title = Design.IsNewTable ? $"Create Table · {Table.Schema}" : $"Design · {Table.Name}";
+        var Tab = AddWorkspaceTab(Title, Designer, TargetServer: Server);
+        Tab.ToolTip = $"{Server.Preferences.TargetName} · {Table.DatabaseName} · {Title}";
+        return Tab;
     }
 
-    private async void ExportResult(QueryPane query, ResultView result)
+    private async void ExportResultAsync(QueryPane Query, ResultView Result)
     {
-        if (!WorkspaceIdle || query.Operation is not null)
+        if (!WorkspaceIdle || Query.Operation is not null)
         {
             return;
         }
 
-        var dialog = new SaveFileDialog { Filter = "CSV files (*.csv)|*.csv", FileName = "query-results.csv", DefaultExt = ".csv" };
-        if (dialog.ShowDialog(this) != true)
+        var Dialog = new SaveFileDialog { Filter = "CSV files (*.csv)|*.csv", FileName = "query-results.csv", DefaultExt = ".csv" };
+        if (Dialog.ShowDialog(this) != true)
         {
             return;
         }
 
-        var firstPage = result.FirstPage.Select(row => row.Original).ToArray();
-        await RunOperationAsync(query, "Exporting CSV…", async token =>
+        var FirstPage = Result.FirstPage.Select(Row => Row.Original).ToArray();
+        await RunOperationAsync(Query, "Exporting CSV…", async Token =>
         {
-            await Task.Run(() => ResultCsv.ExportAsync(dialog.FileName, result, firstPage, token), token);
-            SetActivity(query, "CSV exported");
+            await Task.Run(() => ResultCsv.ExportAsync(Dialog.FileName, Result, FirstPage, Token), Token);
+            SetActivity(Query, "CSV exported");
         });
     }
 
-    private async Task<IResultEdit?> PrepareResultEditAsync(QueryPane query, ResultView result, ResultRow row, int ordinal)
+    private async Task<IResultEdit?> PrepareResultEditAsync(QueryPane Query, ResultView Result, ResultRow Row, int Ordinal)
     {
-        if (!WorkspaceIdle || query.Server?.Supports(DatabaseFeatures.ResultEditing) != true ||
-            query.Operation is not null || query.Session is not { IsConnected: true } session ||
-            session != result.Session || result.Origins is not { } origins)
+        if (!WorkspaceIdle || Query.Server?.Supports(DatabaseFeatures.ResultEditing) != true ||
+            Query.Operation is not null || Query.Session is not { IsConnected: true } Session ||
+            Session != Result.Session || Result.Origins is not { } Origins)
         {
             return null;
         }
 
-        IResultEdit? edit = null;
-        await RunOperationAsync(query, "Checking result column…", async token =>
+        IResultEdit? Edit = null;
+        await RunOperationAsync(Query, "Checking result column…", async Token =>
         {
-            edit = session is SqlServerSession sqlServer
-                ? await sqlServer.PrepareResultEditAsync(origins, row, ordinal, token)
-                : await ((MySqlSession)session).PrepareResultEditAsync(origins, row, ordinal, token);
-            SetActivity(query, "Ready");
-        }, selectMessagesOnError: false, refreshTransaction: true);
-        if (edit is null)
+            Edit = Session is SqlServerSession SqlServer
+                ? await SqlServer.PrepareResultEditAsync(Origins, Row, Ordinal, Token)
+                : await ((MySqlSession)Session).PrepareResultEditAsync(Origins, Row, Ordinal, Token);
+            SetActivity(Query, "Ready");
+        }, SelectMessagesOnError: false, RefreshTransaction: true);
+        if (Edit is null)
         {
-            query.ShowResultHint(result, query.Messages.Text);
+            Query.ShowResultHint(Result, Query.Messages.Text);
         }
-        return edit;
+        return Edit;
     }
 
     private async Task<IReadOnlyDictionary<IResultUpdate, ResultRow?>> ApplyResultEditsAsync(
-        QueryPane query, ResultView result, IReadOnlyList<IResultUpdate> updates)
+        QueryPane Query, ResultView Result, IReadOnlyList<IResultUpdate> Updates)
     {
-        if (!WorkspaceIdle || query.Server?.Supports(DatabaseFeatures.ResultEditing) != true ||
-            query.Operation is not null || query.Session is not { IsConnected: true } session ||
-            session != result.Session || result.EditsRequireRefresh)
+        if (!WorkspaceIdle || Query.Server?.Supports(DatabaseFeatures.ResultEditing) != true ||
+            Query.Operation is not null || Query.Session is not { IsConnected: true } Session ||
+            Session != Result.Session || Result.EditsRequireRefresh)
         {
-            Report(query, "Updates unavailable", "The original query session is unavailable for editing.");
+            Report(Query, "Updates unavailable", "The original query session is unavailable for editing.");
             return new Dictionary<IResultUpdate, ResultRow?>();
         }
 
-        var applied = new Dictionary<IResultUpdate, ResultRow?>(updates.Count);
-        await RunOperationAsync(query, "Applying updates…", async token =>
+        var Applied = new Dictionary<IResultUpdate, ResultRow?>(Updates.Count);
+        await RunOperationAsync(Query, "Applying updates…", async Token =>
         {
-            RecordHistory(query, ResultUpdates.Script(updates, query.Engine));
-            bool pendingInTransaction = false;
-            if (session is SqlServerSession sqlServer)
+            RecordHistory(Query, ResultUpdates.Script(Updates, Query.Engine));
+            bool PendingInTransaction = false;
+            if (Session is SqlServerSession SqlServer)
             {
                 try
                 {
-                    pendingInTransaction = await sqlServer.ApplyResultUpdatesAsync(updates.Cast<SqlServerResultUpdate>().ToArray(),
-                        update => applied.Add(update, null), token, (update, row) => applied[update] = row);
+                    PendingInTransaction = await SqlServer.ApplyResultUpdatesAsync(Updates.Cast<SqlServerResultUpdate>().ToArray(),
+                        Update => Applied.Add(Update, null), Token, (Update, Row) => Applied[Update] = Row);
                 }
                 catch (SqlServerEditOutcomeException)
                 {
-                    result.EditsRequireRefresh = true;
+                    Result.EditsRequireRefresh = true;
                     throw;
                 }
             }
             else
             {
-                var byProviderUpdate = updates.Cast<ResultUpdates.MySqlUpdate>().ToDictionary(update => update.Update);
-                await ((MySqlSession)session).ApplyResultUpdatesAsync(byProviderUpdate.Keys.ToArray(),
-                    update => applied.Add(byProviderUpdate[update], null), token, (update, row) => applied[byProviderUpdate[update]] = row);
+                var ByProviderUpdate = Updates.Cast<ResultUpdates.MySqlUpdate>().ToDictionary(Update => Update.Update);
+                await ((MySqlSession)Session).ApplyResultUpdatesAsync(ByProviderUpdate.Keys.ToArray(),
+                    Update => Applied.Add(ByProviderUpdate[Update], null), Token, (Update, Row) => Applied[ByProviderUpdate[Update]] = Row);
             }
-            string count = $"{applied.Count:N0} {(applied.Count == 1 ? "row" : "rows")}";
-            string transactionNote = pendingInTransaction ? " Changes are pending in the current transaction." : "";
-            Report(query, $"{count} updated", $"{count} updated.{transactionNote}");
-        }, isQuery: true, selectMessagesOnError: false);
-        if (applied.Count > 0 && applied.Count < updates.Count)
+            string Count = $"{Applied.Count:N0} {(Applied.Count == 1 ? "row" : "rows")}";
+            string TransactionNote = PendingInTransaction ? " Changes are pending in the current transaction." : "";
+            Report(Query, $"{Count} updated", $"{Count} updated.{TransactionNote}");
+        }, IsQuery: true, SelectMessagesOnError: false);
+        if (Applied.Count > 0 && Applied.Count < Updates.Count)
         {
-            string message = $"{applied.Count:N0} of {updates.Count:N0} row updates completed before processing stopped.";
-            Report(query, "Updates partially applied", $"{message}{Environment.NewLine}{query.Messages.Text}", query.SessionLost);
+            string Message = $"{Applied.Count:N0} of {Updates.Count:N0} row updates completed before processing stopped.";
+            Report(Query, "Updates partially applied", $"{Message}{Environment.NewLine}{Query.Messages.Text}", Query.SessionLost);
         }
-        else if (applied.Values.Any(row => row is null))
+        else if (Applied.Values.Any(Row => Row is null))
         {
-            string count = $"{applied.Count:N0} {(applied.Count == 1 ? "row" : "rows")} updated";
-            Report(query, count, $"{count}.{Environment.NewLine}{query.Messages.Text}", query.SessionLost);
+            string Count = $"{Applied.Count:N0} {(Applied.Count == 1 ? "row" : "rows")} updated";
+            Report(Query, Count, $"{Count}.{Environment.NewLine}{Query.Messages.Text}", Query.SessionLost);
         }
-        return applied;
+        return Applied;
     }
 
-    private bool ConfirmDiscardEdits(IEnumerable<QueryPane> queries) =>
-        !queries.Any(query => query.HasPendingEdits) || _confirmDiscardResultEdits();
+    private bool ConfirmDiscardEdits(IEnumerable<QueryPane> Queries) =>
+        !Queries.Any(Query => Query.HasPendingEdits) || RequestDiscardResultEditsConfirmation();
 
     private bool ConfirmDiscardResultEdits() =>
         MessageBox.Show(this, "Discard the pending result edits and continue?", "Pending Result Edits",
             MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
 
-    private void CanExecuteQuery(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = CanExecuteInActiveTab;
+    private void CanExecuteQuery(object Sender, CanExecuteRoutedEventArgs E) => E.CanExecute = CanExecuteInActiveTab;
 
-    private void CanExplainQuery(object sender, CanExecuteRoutedEventArgs e) =>
-        e.CanExecute = CanExecuteInActiveTab && ActiveQuery?.Server?.Supports(DatabaseFeatures.ExecutionPlans) == true;
+    private void CanExplainQuery(object Sender, CanExecuteRoutedEventArgs E) =>
+        E.CanExecute = CanExecuteInActiveTab && ActiveQuery?.Server?.Supports(DatabaseFeatures.ExecutionPlans) == true;
 
-    private async void ExecuteQuery(object sender, ExecutedRoutedEventArgs e) => await ExecuteQueryAsync();
+    private async void OnExecuteQueryAsync(object Sender, ExecutedRoutedEventArgs E) => await ExecuteQueryAsync();
 
-    private async Task ExecuteQueryAsync(bool withActualPlan = false, CurrentStatement? currentStatement = null)
+    private async Task ExecuteQueryAsync(bool WithActualPlan = false, CurrentStatement? CurrentStatementArgument = null)
     {
-        if (!CanExecuteInActiveTab || ActiveQuery is not { Server: { } options } query ||
-            withActualPlan && !options.Supports(DatabaseFeatures.ExecutionPlans))
+        if (!CanExecuteInActiveTab || ActiveQuery is not { Server: { } Options } Query ||
+            (WithActualPlan && !Options.Supports(DatabaseFeatures.ExecutionPlans)))
         {
             return;
         }
 
-        string sql = currentStatement is { } statement
-            ? statement.Document[statement.Range.Start..statement.Range.End] : query.SelectedSql;
-        if (string.IsNullOrWhiteSpace(sql))
+        string Sql = CurrentStatementArgument is { } Statement
+            ? Statement.Document[Statement.Range.Start..Statement.Range.End] : Query.SelectedSql;
+        if (string.IsNullOrWhiteSpace(Sql))
         {
-            Report(query, "Editor is empty", "Enter SQL or select the SQL you want to execute.", showMessages: true);
-            query.Editor.Focus();
+            Report(Query, "Editor is empty", "Enter SQL or select the SQL you want to execute.", ShowMessages: true);
+            Query.Editor.Focus();
             return;
         }
 
-        var settings = _settings;
-        int firstLine = currentStatement is { } location
-            ? QueryPane.GetSourceLine(location.Document.AsSpan(0, location.Range.Start)) : query.SelectedSqlFirstLine;
-        bool requiresConfirmation;
+        var SettingsValue = Settings;
+        int FirstLine = CurrentStatementArgument is { } Location
+            ? QueryPane.GetSourceLine(Location.Document.AsSpan(0, Location.Range.Start)) : Query.SelectedSqlFirstLine;
+        bool RequiresConfirmation;
         try
         {
-            if (withActualPlan && options.Engine == DatabaseEngine.MySql)
+            if (WithActualPlan && Options.Engine == DatabaseEngine.MySql)
             {
-                _ = MySqlStatements.Analyze(sql, query.Session?.ServerVersion ?? options.Version);
+                _ = MySqlStatements.Analyze(Sql, Query.Session?.ServerVersion ?? Options.Version);
             }
-            requiresConfirmation = settings.ConfirmUnsafeUpdates &&
-                await options.Connection.RequiresConfirmationAsync(sql, options.Version, firstLine);
+            RequiresConfirmation = SettingsValue.ConfirmUnsafeUpdates &&
+                await Options.Connection.RequiresConfirmationAsync(Sql, Options.Version, FirstLine);
         }
-        catch (InvalidOperationException exception)
+        catch (InvalidOperationException Exception)
         {
-            Report(query, "Script could not be submitted", exception.Message, showMessages: true);
+            Report(Query, "Script could not be submitted", Exception.Message, ShowMessages: true);
             return;
         }
-        if (!CanExecuteInActiveTab || ActiveQuery != query || query.Server != options || !IsSqlCurrent())
+        if (!CanExecuteInActiveTab || ActiveQuery != Query || Query.Server != Options || !IsSqlCurrent())
         {
             return;
         }
-        if (requiresConfirmation && !_confirmUnsafeSql())
+        if (RequiresConfirmation && !RequestUnsafeSqlConfirmation())
         {
-            SetActivity(query, "Execution cancelled");
+            SetActivity(Query, "Execution cancelled");
             return;
         }
-        if (!ConfirmDiscardEdits([query]))
+        if (!ConfirmDiscardEdits([Query]))
         {
             return;
         }
 
-        query.ClearOutput(withActualPlan ? "Waiting for the actual plan…" : "Waiting for result sets…");
-        query.Editor.ResetCompletion();
-        query.RevealOutput();
-        if (currentStatement is { } run)
+        Query.ClearOutput(WithActualPlan ? "Waiting for the actual plan…" : "Waiting for result sets…");
+        Query.Editor.ResetCompletion();
+        Query.RevealOutput();
+        if (CurrentStatementArgument is { } Run)
         {
-            query.Editor.ShowExecutedStatement(run.Range);
+            Query.Editor.ShowExecutedStatement(Run.Range);
         }
-        string running = currentStatement is not null ? $"Executing statement at line {firstLine:N0}…" :
-            withActualPlan ? "Executing with actual plan…" : "Executing…";
-        await RunOperationAsync(query, running, async token =>
+        string Running = CurrentStatementArgument is not null ? $"Executing statement at line {FirstLine:N0}…" :
+            WithActualPlan ? "Executing with actual plan…" : "Executing…";
+        await RunOperationAsync(Query, Running, async Token =>
         {
-            if (query.Session is null)
+            if (Query.Session is null)
             {
-                await OpenSessionAsync(query, options, query.Database, token);
+                await OpenSessionAsync(Query, Options, Query.Database, Token);
             }
 
-            var session = query.Session!;
-            var timer = Stopwatch.StartNew();
-            token.ThrowIfCancellationRequested();
-            if (withActualPlan && session is MySqlSession mysql)
+            var Session = Query.Session!;
+            var Timer = Stopwatch.StartNew();
+            Token.ThrowIfCancellationRequested();
+            if (WithActualPlan && Session is MySqlSession Mysql)
             {
-                RecordHistory(query, MySqlStatements.Analyze(sql, mysql.ServerVersion));
-                var actual = await Task.Run(() => mysql.CaptureActualPlanAsync(sql, token, settings.DefaultSelectLimit), token);
-                ShowCapturedPlan(query, actual);
-                Report(query, "Actual execution plan ready", $"MySQL returned its measured plan in {timer.Elapsed.TotalSeconds:F2} s.");
+                RecordHistory(Query, MySqlStatements.Analyze(Sql, Mysql.ServerVersion));
+                var Actual = await Task.Run(() => Mysql.CaptureActualPlanAsync(Sql, Token, SettingsValue.DefaultSelectLimit), Token);
+                ShowCapturedPlan(Query, Actual);
+                Report(Query, "Actual execution plan ready", $"MySQL returned its measured plan in {Timer.Elapsed.TotalSeconds:F2} s.");
                 return;
             }
 
-            RecordHistory(query, sql);
+            RecordHistory(Query, Sql);
             // Buffered reads and value conversion can complete synchronously in the connector.
-            var publish = query.CreateResultPublisher();
-            QuerySummary summary;
-            ExecutionPlan? plan = null;
-            string? planNotice = null;
-            bool changesSchema = false;
+            var Publish = Query.CreateResultPublisher();
+            QuerySummary Summary;
+            ExecutionPlan? Plan = null;
+            string? PlanNotice = null;
+            bool ChangesSchema = false;
             try
             {
-                summary = await Task.Run(async () =>
+                Summary = await Task.Run(async () =>
                 {
-                    changesSchema = options.Provider.Dialect.MayChangeSchema(sql);
-                    if (withActualPlan && session is SqlServerSession sqlServer)
+                    ChangesSchema = Options.Provider.Dialect.MayChangeSchema(Sql);
+                    if (WithActualPlan && Session is SqlServerSession SqlServer)
                     {
-                        var captured = await sqlServer.ExecuteWithActualPlanAsync(sql, publish, token, settings.DefaultSelectLimit, firstLine);
-                        (var result, plan, planNotice) = captured;
-                        return result;
+                        var Captured = await SqlServer.ExecuteWithActualPlanAsync(Sql, Publish, Token, SettingsValue.DefaultSelectLimit, FirstLine);
+                        (var Result, Plan, PlanNotice) = Captured;
+                        return Result;
                     }
-                    return await options.Connection.ExecuteAsync(session, sql, publish, token, settings.DefaultSelectLimit, firstLine);
-                }, token);
+                    return await Options.Connection.ExecuteAsync(Session, Sql, Publish, Token, SettingsValue.DefaultSelectLimit, FirstLine);
+                }, Token);
             }
             finally
             {
-                if (changesSchema)
+                if (ChangesSchema)
                 {
-                    InvalidateCompletionMetadata(options);
+                    InvalidateCompletionMetadata(Options);
                 }
             }
 
-            string message = $"Completed in {timer.Elapsed.TotalSeconds:F2} s. " +
-                $"Read {summary.RowsRead:N0} rows across {summary.ResultSetCount:N0} result sets.";
-            if (currentStatement is not null)
+            string Message = $"Completed in {Timer.Elapsed.TotalSeconds:F2} s. " +
+                $"Read {Summary.RowsRead:N0} rows across {Summary.ResultSetCount:N0} result sets.";
+            if (CurrentStatementArgument is not null)
             {
-                message = $"Statement at line {firstLine:N0}. {message}";
+                Message = $"Statement at line {FirstLine:N0}. {Message}";
             }
-            if (summary.RowsAffected is long affected)
+            if (Summary.RowsAffected is long Affected)
             {
-                message += $" Rows affected: {affected:N0}.";
-            }
-
-            if (summary.PreviewLimited)
-            {
-                message += " The grid shortened some columns or large cell values.";
-            }
-            if (summary.RowsRetained is { } retained)
-            {
-                message += $" Preview and CSV retained {retained:N0} of {summary.RowsRead:N0} rows.";
+                Message += $" Rows affected: {Affected:N0}.";
             }
 
-            if (token.IsCancellationRequested)
+            if (Summary.PreviewLimited)
             {
-                message += " The server reported completion after cancellation was requested.";
+                Message += " The grid shortened some columns or large cell values.";
+            }
+            if (Summary.RowsRetained is { } Retained)
+            {
+                Message += $" Preview and CSV retained {Retained:N0} of {Summary.RowsRead:N0} rows.";
             }
 
-            if (planNotice is not null)
+            if (Token.IsCancellationRequested)
             {
-                message += $" {planNotice}";
-            }
-            if (plan is not null)
-            {
-                ShowCapturedPlan(query, plan);
+                Message += " The server reported completion after cancellation was requested.";
             }
 
-            string activity = summary.PreviewLimited || summary.RowsRetained is not null ? "Completed · preview limited" :
-                plan is not null ? "Actual execution plan ready" : withActualPlan ? "Completed · no actual plan" : "Completed";
-            Report(query, activity, AppendQueryMessages(query, message), !query.HasResults && plan is null);
-        }, isQuery: true);
+            if (PlanNotice is not null)
+            {
+                Message += $" {PlanNotice}";
+            }
+            if (Plan is not null)
+            {
+                ShowCapturedPlan(Query, Plan);
+            }
 
-        bool IsSqlCurrent() => currentStatement is { } captured ? captured.IsCurrent(query.Editor) :
-            query.SelectedSql == sql && query.SelectedSqlFirstLine == firstLine;
+            string Activity = Summary.PreviewLimited || Summary.RowsRetained is not null ? "Completed · preview limited" :
+                Plan is not null ? "Actual execution plan ready" : WithActualPlan ? "Completed · no actual plan" : "Completed";
+            Report(Query, Activity, AppendQueryMessages(Query, Message), !Query.HasResults && Plan is null);
+        }, IsQuery: true);
+
+        bool IsSqlCurrent() => CurrentStatementArgument is { } Captured ? Captured.IsCurrent(Query.Editor) :
+            Query.SelectedSql == Sql && Query.SelectedSqlFirstLine == FirstLine;
     }
 
-    private async void ExplainQuery(object sender, ExecutedRoutedEventArgs e)
+    private async void ExplainQueryAsync(object Sender, ExecutedRoutedEventArgs E)
     {
-        if (!CanExecuteInActiveTab || ActiveQuery is not { Server: { } options } query ||
-            !options.Supports(DatabaseFeatures.ExecutionPlans))
+        if (!CanExecuteInActiveTab || ActiveQuery is not { Server: { } Options } Query ||
+            !Options.Supports(DatabaseFeatures.ExecutionPlans))
         {
             return;
         }
 
-        string sql = query.SelectedSql;
-        if (string.IsNullOrWhiteSpace(sql))
+        string Sql = Query.SelectedSql;
+        if (string.IsNullOrWhiteSpace(Sql))
         {
-            SetActivity(query, "Enter SQL to explain");
-            query.Editor.Focus();
+            SetActivity(Query, "Enter SQL to explain");
+            Query.Editor.Focus();
             return;
         }
-        if (!ConfirmDiscardEdits([query]))
+        if (!ConfirmDiscardEdits([Query]))
         {
             return;
         }
 
-        int rowLimit = _settings.DefaultSelectLimit;
-        query.ClearOutput($"Waiting for {options.Name}'s estimated plan…");
-        query.Editor.ResetCompletion();
-        query.RevealOutput();
-        await RunOperationAsync(query, "Explaining…", async token =>
+        int RowLimit = Settings.DefaultSelectLimit;
+        Query.ClearOutput($"Waiting for {Options.Name}'s estimated plan…");
+        Query.Editor.ResetCompletion();
+        Query.RevealOutput();
+        await RunOperationAsync(Query, "Explaining…", async Token =>
         {
-            if (query.Session is null)
+            if (Query.Session is null)
             {
-                await OpenSessionAsync(query, options, query.Database, token);
+                await OpenSessionAsync(Query, Options, Query.Database, Token);
             }
 
-            var plan = await Task.Run(async () =>
+            var Plan = await Task.Run(async () =>
             {
-                if (query.Session is SqlServerSession sqlServer)
+                if (Query.Session is SqlServerSession SqlServer)
                 {
-                    return await sqlServer.ExplainAsync(sql, token);
+                    return await SqlServer.ExplainAsync(Sql, Token);
                 }
 
-                var mysql = await ((MySqlSession)query.Session!).ExplainAsync(sql, token, rowLimit);
-                return mysql.ToExecutionPlan();
-            }, token);
-            RecordHistory(query, options.Engine == DatabaseEngine.MySql ? MySqlStatements.Explain(sql) : sql);
-            ShowCapturedPlan(query, plan);
-            Report(query, "Execution plan ready", $"{options.Name} returned its estimated execution plan.");
-        }, isQuery: true);
+                var Mysql = await ((MySqlSession)Query.Session!).ExplainAsync(Sql, Token, RowLimit);
+                return Mysql.ToExecutionPlan();
+            }, Token);
+            RecordHistory(Query, Options.Engine == DatabaseEngine.MySql ? MySqlStatements.Explain(Sql) : Sql);
+            ShowCapturedPlan(Query, Plan);
+            Report(Query, "Execution plan ready", $"{Options.Name} returned its estimated execution plan.");
+        }, IsQuery: true);
     }
 
     private bool ConfirmUnsafeSql() =>
@@ -1560,162 +1561,162 @@ public partial class MainWindow : Window
             "SAFE UPDATES", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
 
     private static async Task OpenSessionAsync(
-        QueryPane query, WorkbayServer options, string? database, CancellationToken token)
+        QueryPane Query, WorkbayServer Options, string? Database, CancellationToken Token)
     {
-        var session = await options.ConnectAsync(database, token);
-        SetQuerySession(query, session);
+        var Session = await Options.ConnectAsync(Database, Token);
+        SetQuerySession(Query, Session);
     }
 
-    private static void SetQuerySession(QueryPane query, IDatabaseSession session)
+    private static void SetQuerySession(QueryPane Query, IDatabaseSession Session)
     {
-        query.Database = NormalizeDatabase(session.CurrentDatabase);
-        query.SessionLost = false;
-        query.Session = session;
+        Query.Database = NormalizeDatabase(Session.CurrentDatabase);
+        Query.SessionLost = false;
+        Query.Session = Session;
     }
 
-    private static string? NormalizeDatabase(string? database) => string.IsNullOrEmpty(database) ? null : database;
+    private static string? NormalizeDatabase(string? Database) => string.IsNullOrEmpty(Database) ? null : Database;
 
-    private void CanCancelOperation(object sender, CanExecuteRoutedEventArgs e) =>
-        e.CanExecute = !_closing && ActiveOperation?.CanCancel == true;
+    private void CanCancelOperation(object Sender, CanExecuteRoutedEventArgs E) =>
+        E.CanExecute = !IsClosing && ActiveOperation?.CanCancel == true;
 
-    private void CancelOperation(object sender, ExecutedRoutedEventArgs e)
+    private void CancelOperation(object Sender, ExecutedRoutedEventArgs E)
     {
-        if (!_closing && ActiveOperation is { CanCancel: true } operation)
+        if (!IsClosing && ActiveOperation is { CanCancel: true } Operation)
         {
-            operation.Cancel();
-            SetActivity(ActiveQuery?.Operation == operation ? ActiveQuery : null, "Cancellation requested…");
+            Operation.Cancel();
+            SetActivity(ActiveQuery?.Operation == Operation ? ActiveQuery : null, "Cancellation requested…");
         }
     }
 
     private async Task RunOperationAsync(
-        QueryPane? query, string activity, Func<CancellationToken, Task> work, bool isQuery = false, bool canCancel = true,
-        bool selectMessagesOnError = true, bool refreshTransaction = false)
+        QueryPane? Query, string Activity, Func<CancellationToken, Task> Work, bool IsQuery = false, bool CanCancel = true,
+        bool SelectMessagesOnError = true, bool RefreshTransaction = false)
     {
-        if (!WorkspaceIdle || query?.Operation is not null)
+        if (!WorkspaceIdle || Query?.Operation is not null)
         {
             return;
         }
 
-        QueryPane? messageTarget = query ?? ActiveQuery;
-        var operation = new RunningOperation(canCancel, isQuery);
-        if (query is null)
+        QueryPane? MessageTarget = Query ?? ActiveQuery;
+        var Operation = new RunningOperation(CanCancel, IsQuery);
+        if (Query is null)
         {
-            _workspaceOperation = operation;
+            WorkspaceOperation = Operation;
         }
         else
         {
-            query.Operation = operation;
+            Query.Operation = Operation;
         }
 
-        SetActivity(query, activity);
+        SetActivity(Query, Activity);
         UpdateWorkspace();
         try
         {
-            await work(operation.Token);
+            await Work(Operation.Token);
         }
-        catch (OperationCanceledException) when (operation.Token.IsCancellationRequested)
+        catch (OperationCanceledException) when (Operation.Token.IsCancellationRequested)
         {
-            ReportOperationError(query, messageTarget, "Cancelled",
-                isQuery ? "Query cancelled. Results from the batch may be partial." : "Operation cancelled.", isQuery, selectMessagesOnError);
+            ReportOperationError(Query, MessageTarget, "Cancelled",
+                IsQuery ? "Query cancelled. Results from the batch may be partial." : "Operation cancelled.", IsQuery, SelectMessagesOnError);
         }
-        catch (Exception exception)
+        catch (Exception ExceptionValue)
         {
-            string error = exception is MySqlException { SqlState: not null } mysql
-                ? $"MySQL {mysql.Number} ({mysql.SqlState}): {mysql.Message}"
-                : exception.Message;
-            string label = exception is MySqlException { ErrorCode: MySqlErrorCode.CommandTimeoutExpired } or
+            string Error = ExceptionValue is MySqlException { SqlState: not null } Mysql
+                ? $"MySQL {Mysql.Number} ({Mysql.SqlState}): {Mysql.Message}"
+                : ExceptionValue.Message;
+            string Label = ExceptionValue is MySqlException { ErrorCode: MySqlErrorCode.CommandTimeoutExpired } or
                 SqlServerQueryException { IsTimeout: true } or SqlException { Number: -2 }
                 ? "Operation timed out" : "Operation failed";
-            ReportOperationError(query, messageTarget, label, error, isQuery, selectMessagesOnError);
+            ReportOperationError(Query, MessageTarget, Label, Error, IsQuery, SelectMessagesOnError);
         }
         finally
         {
             try
             {
-                await operation.FinishCancellationAsync();
+                await Operation.FinishCancellationAsync();
             }
             catch (AggregateException)
             {
-                messageTarget?.Messages.AppendText(Environment.NewLine + "A cancellation callback failed.");
+                MessageTarget?.Messages.AppendText(Environment.NewLine + "A cancellation callback failed.");
             }
 
-            if (query is null)
+            if (Query is null)
             {
-                _workspaceOperation = null;
-                if (messageTarget is { Operation: null })
+                WorkspaceOperation = null;
+                if (MessageTarget is { Operation: null })
                 {
-                    messageTarget.Activity = _workspaceActivity;
+                    MessageTarget.Activity = WorkspaceActivity;
                 }
             }
             else
             {
-                if (!_closing && (isQuery || refreshTransaction))
+                if (!IsClosing && (IsQuery || RefreshTransaction))
                 {
-                    await RefreshTransactionAsync(query);
+                    await RefreshTransactionAsync(Query);
                 }
-                if (query.Session is { IsConnected: false })
+                if (Query.Session is { IsConnected: false })
                 {
-                    query.SessionLost = true;
-                    await ReleaseSessionAsync(query);
+                    Query.SessionLost = true;
+                    await ReleaseSessionAsync(Query);
                 }
-                else if (query.Session is { } session)
+                else if (Query.Session is { } Session)
                 {
-                    string? database = NormalizeDatabase(session.CurrentDatabase);
-                    if (database != query.Database)
+                    string? Database = NormalizeDatabase(Session.CurrentDatabase);
+                    if (Database != Query.Database)
                     {
-                        query.Database = database;
+                        Query.Database = Database;
                         QueueDraftCheckpoint();
                     }
                 }
 
-                query.Operation = null;
-                if (isQuery)
+                Query.Operation = null;
+                if (IsQuery)
                 {
-                    query.FinishQuery();
+                    Query.FinishQuery();
                 }
             }
 
-            operation.Complete();
+            Operation.Complete();
             UpdateWorkspace();
         }
     }
 
     private void ReportOperationError(
-        QueryPane? query, QueryPane? messageTarget, string label, string error, bool isQuery, bool selectMessages)
+        QueryPane? Query, QueryPane? MessageTarget, string Label, string Error, bool IsQuery, bool SelectMessages)
     {
-        if (query?.Session is { IsConnected: false })
+        if (Query?.Session is { IsConnected: false })
         {
-            selectMessages = true;
-            label = "Query tab disconnected";
-            string outcome = isQuery ? $" The server outcome is unknown.{Environment.NewLine}" : Environment.NewLine;
-            error = $"The {query.Server?.Name ?? "database"} session was lost. Use Connect to open a new session for this tab.{outcome}{error}";
+            SelectMessages = true;
+            Label = "Query tab disconnected";
+            string Outcome = IsQuery ? $" The server outcome is unknown.{Environment.NewLine}" : Environment.NewLine;
+            Error = $"The {Query.Server?.Name ?? "database"} session was lost. Use Connect to open a new session for this tab.{Outcome}{Error}";
         }
 
-        SetActivity(query, label);
-        if (messageTarget is not null && (query is not null || messageTarget.Operation is null))
+        SetActivity(Query, Label);
+        if (MessageTarget is not null && (Query is not null || MessageTarget.Operation is null))
         {
-            messageTarget.ShowMessage(isQuery ? AppendQueryMessages(messageTarget, error) : error, selectMessages);
+            MessageTarget.ShowMessage(IsQuery ? AppendQueryMessages(MessageTarget, Error) : Error, SelectMessages);
         }
     }
 
-    private static string AppendQueryMessages(QueryPane query, string outcome) =>
-        string.IsNullOrWhiteSpace(query.Messages.Text) ? outcome : query.Messages.Text.TrimEnd() + Environment.NewLine + outcome;
+    private static string AppendQueryMessages(QueryPane Query, string Outcome) =>
+        string.IsNullOrWhiteSpace(Query.Messages.Text) ? Outcome : Query.Messages.Text.TrimEnd() + Environment.NewLine + Outcome;
 
-    private void Report(QueryPane query, string activity, string message, bool showMessages = false)
+    private void Report(QueryPane Query, string Activity, string Message, bool ShowMessages = false)
     {
-        SetActivity(query, activity);
-        query.ShowMessage(message, showMessages);
+        SetActivity(Query, Activity);
+        Query.ShowMessage(Message, ShowMessages);
     }
 
-    private void SetActivity(QueryPane? query, string text)
+    private void SetActivity(QueryPane? Query, string Text)
     {
-        if (query is null)
+        if (Query is null)
         {
-            _workspaceActivity = text;
+            WorkspaceActivity = Text;
         }
         else
         {
-            query.Activity = text;
+            Query.Activity = Text;
         }
 
         UpdateActivity();
@@ -1723,71 +1724,71 @@ public partial class MainWindow : Window
 
     private void UpdateActivity()
     {
-        var query = ActiveQuery;
-        ActivityStatus.Text = _closing ? "Closing…" :
-            query?.Operation is null && _workspaceOperation is not null ? _workspaceActivity :
-            query?.Operation is not null ? query.Activity : _draftSaveError ?? query?.Activity ?? _workspaceActivity;
+        var Query = ActiveQuery;
+        ActivityStatus.Text = IsClosing ? "Closing…" :
+            Query?.Operation is null && WorkspaceOperation is not null ? WorkspaceActivity :
+            Query?.Operation is not null ? Query.Activity : DraftSaveError ?? Query?.Activity ?? WorkspaceActivity;
         ActivityProgress.Visibility = ActiveOperation is null ? Visibility.Collapsed : Visibility.Visible;
         SettingsMenuItem.IsEnabled = WorkspaceIdle;
-        QueryProfilerMenuItem.IsEnabled = WorkspaceIdle && (CurrentServer ?? _selectedServer)?.Supports(DatabaseFeatures.Profiler) == true;
-        WordWrapButton.IsEnabled = WordWrapMenuItem.IsEnabled = !_closing;
+        QueryProfilerMenuItem.IsEnabled = WorkspaceIdle && (CurrentServer ?? SelectedServer)?.Supports(DatabaseFeatures.Profiler) == true;
+        WordWrapButton.IsEnabled = WordWrapMenuItem.IsEnabled = !IsClosing;
         UpdateExecutionElapsed();
         CommandManager.InvalidateRequerySuggested();
     }
 
     private void UpdateExecutionElapsed()
     {
-        if (ActiveQuery?.Operation is { IsQuery: true } operation)
+        if (ActiveQuery?.Operation is { IsQuery: true } Operation)
         {
-            var elapsed = operation.Elapsed;
-            ExecutionElapsed.Text = $"{(long)elapsed.TotalHours:D2}:{elapsed.Minutes:D2}:{elapsed.Seconds:D2}";
+            var Elapsed = Operation.Elapsed;
+            ExecutionElapsed.Text = $"{(long)Elapsed.TotalHours:D2}:{Elapsed.Minutes:D2}:{Elapsed.Seconds:D2}";
             ExecutionElapsed.Visibility = Visibility.Visible;
-            if (!_executionClock.IsEnabled)
+            if (!ExecutionClock.IsEnabled)
             {
-                _executionClock.Start();
+                ExecutionClock.Start();
             }
         }
         else
         {
             ExecutionElapsed.Visibility = Visibility.Collapsed;
-            _executionClock.Stop();
+            ExecutionClock.Stop();
         }
     }
 
     private void UpdateWorkspace()
     {
-        var query = ActiveQuery;
-        foreach (TabItem item in QueryTabs.Items)
+        var Query = ActiveQuery;
+        foreach (TabItem Item in QueryTabs.Items)
         {
-            item.Tag = item.Content is QueryPane { Operation: not null };
+            Item.Tag = Item.Content is QueryPane { Operation: not null };
         }
 
-        var currentServer = CurrentServer;
-        DatabaseEngine? engine = currentServer?.Engine ?? (query?.Target is not null ? query.Engine : null);
-        ConnectionEngineIcon.Tag = engine;
-        ConnectionEngineIcon.Visibility = engine is not null ? Visibility.Visible : Visibility.Collapsed;
-        if (currentServer is { } server)
+        var CurrentServerValue = CurrentServer;
+        DatabaseEngine? Engine = CurrentServerValue?.Engine ?? (Query?.Target is not null ? Query.Engine : null);
+        ConnectionEngineIcon.Tag = Engine;
+        ConnectionEngineIcon.Visibility = Engine is not null ? Visibility.Visible : Visibility.Collapsed;
+        if (CurrentServerValue is { } Server)
         {
-            string context = (QueryTabs.SelectedItem as TabItem)?.Content switch
+            string Context = (QueryTabs.SelectedItem as TabItem)?.Content switch
             {
                 ProcessListPane => "Process List",
                 QueryProfilerPane => "Query Profiler",
                 QueryPane { SessionLost: true } => "Query tab disconnected",
-                _ => query?.Database ?? "No active database"
+                _ => Query?.Database ?? "No active database"
             };
-            ConnectionStatus.Text = $"{server.ConnectionLabel}   ·   {server.Name} {server.Version}   ·   {context}";
+            ConnectionStatus.Text = $"{Server.ConnectionLabel}   ·   {Server.Name} {Server.Version}   ·   {Context}";
         }
         else
         {
-            ConnectionStatus.Text = query?.TargetLabel is { } target ? $"Disconnected · {query.EngineName} · {target}" : "Disconnected";
+            ConnectionStatus.Text = Query?.TargetLabel is { } Target ? $"Disconnected · {Query.EngineName} · {Target}" : "Disconnected";
         }
 
         UpdateExplorerActions();
         UpdateActiveServer();
         UpdateActiveDatabase();
-        if (query is not null)
+        if (Query is not null)
         {
-            UpdateTransactionPanel(query);
+            UpdateTransactionPanel(Query);
         }
         UpdateResultsToggle();
         UpdateActivity();
@@ -1795,177 +1796,177 @@ public partial class MainWindow : Window
 
     private void UpdateExplorerActions()
     {
-        RefreshButton.IsEnabled = WorkspaceIdle && _servers.Count > 0;
-        ObjectTree.IsEnabled = _servers.Count > 0 && !_closing;
+        RefreshButton.IsEnabled = WorkspaceIdle && Servers.Count > 0;
+        ObjectTree.IsEnabled = Servers.Count > 0 && !IsClosing;
         UpdateExplorerSearch();
-        InsertSelectButton.IsEnabled = !_closing && ExplorerSearchPanel.Visibility != Visibility.Visible && ActiveQuery is not null &&
+        InsertSelectButton.IsEnabled = !IsClosing && ExplorerSearchPanel.Visibility != Visibility.Visible && ActiveQuery is not null &&
             ObjectTree.SelectedItem is ExplorerNode { Kind: ExplorerNodeKind.Table or ExplorerNodeKind.View };
     }
 
     private void UpdateActiveDatabase()
     {
-        string? database = ActiveQuery?.Database;
-        var node = database is null ? null : ActiveQuery?.Server?.DatabaseNodes.GetValueOrDefault(database);
-        if (!ReferenceEquals(node, _activeDatabaseNode))
+        string? Database = ActiveQuery?.Database;
+        var Node = Database is null ? null : ActiveQuery?.Server?.DatabaseNodes.GetValueOrDefault(Database);
+        if (!ReferenceEquals(Node, ActiveDatabaseNode))
         {
-            _activeDatabaseNode?.IsActive = false;
-            _activeDatabaseNode = node;
-            node?.IsActive = true;
+            ActiveDatabaseNode?.IsActive = false;
+            ActiveDatabaseNode = Node;
+            Node?.IsActive = true;
         }
 
         ActiveDatabaseBox.IsEnabled = CanEditDatabase;
-        var choices = CurrentServer?.DatabaseNodes.Keys.ToArray() ?? [];
-        bool sameChoices = ActiveDatabaseBox.ItemsSource is IEnumerable<string> current && current.SequenceEqual(choices, StringComparer.Ordinal);
-        if (sameChoices && Equals(ActiveDatabaseBox.SelectedItem, database))
+        var Choices = CurrentServer?.DatabaseNodes.Keys.ToArray() ?? [];
+        bool SameChoices = ActiveDatabaseBox.ItemsSource is IEnumerable<string> Current && Current.SequenceEqual(Choices, StringComparer.Ordinal);
+        if (SameChoices && Equals(ActiveDatabaseBox.SelectedItem, Database))
         {
             return;
         }
-        _updatingDatabaseSelector = true;
+        UpdatingDatabaseSelector = true;
         try
         {
-            if (!sameChoices)
+            if (!SameChoices)
             {
-                ActiveDatabaseBox.ItemsSource = choices;
+                ActiveDatabaseBox.ItemsSource = Choices;
             }
-            ActiveDatabaseBox.SelectedItem = database;
+            ActiveDatabaseBox.SelectedItem = Database;
         }
         finally
         {
-            _updatingDatabaseSelector = false;
+            UpdatingDatabaseSelector = false;
         }
     }
 
-    private static async Task ReleaseSessionAsync(QueryPane query)
+    private static async Task ReleaseSessionAsync(QueryPane Query)
     {
-        query.CommitActiveEdit();
-        var session = query.Session;
-        query.Session = null;
-        if (session is not null)
+        Query.CommitActiveEdit();
+        var Session = Query.Session;
+        Query.Session = null;
+        if (Session is not null)
         {
             try
             {
-                await session.DisposeAsync();
+                await Session.DisposeAsync();
             }
-            catch (Exception exception)
+            catch (Exception Error)
             {
-                query.Messages.AppendText(Environment.NewLine + $"Error while releasing the connection: {exception.Message}");
+                Query.Messages.AppendText(Environment.NewLine + $"Error while releasing the connection: {Error.Message}");
             }
         }
     }
 
-    private async Task DisconnectServerAsync(WorkbayServer server)
+    private async Task DisconnectServerAsync(WorkbayServer Server)
     {
-        CancelExplorerLoads(server);
-        var toolTabs = _workspaceTabs.OfType<WorkspaceTabItem>().Where(tab => tab.Server == server).ToArray();
-        foreach (var tab in toolTabs)
+        CancelExplorerLoads(Server);
+        var ToolTabs = WorkspaceTabs.OfType<WorkspaceTabItem>().Where(Tab => Tab.Server == Server).ToArray();
+        foreach (var Tab in ToolTabs)
         {
-            await ReleaseTabAsync(tab);
-            RemoveWorkspaceTab(tab);
+            await ReleaseTabAsync(Tab);
+            RemoveWorkspaceTab(Tab);
         }
-        foreach (var query in Queries.Where(query => query.Server == server).ToArray())
+        foreach (var Query in Queries.Where(Query => Query.Server == Server).ToArray())
         {
-            await ReleaseSessionAsync(query);
-            query.SessionLost = false;
-            query.Activity = "Disconnected";
-            query.DetachServer();
+            await ReleaseSessionAsync(Query);
+            Query.SessionLost = false;
+            Query.Activity = "Disconnected";
+            Query.DetachServer();
         }
-        _servers.Remove(server);
+        Servers.Remove(Server);
         QueueDraftCheckpoint();
-        if (_selectedServer == server)
+        if (SelectedServer == Server)
         {
-            _selectedServer = _servers.LastOrDefault();
+            SelectedServer = Servers.LastOrDefault();
         }
         ShowExplorerServers();
     }
 
     private async Task DisconnectWorkspaceAsync()
     {
-        foreach (var server in _servers.ToArray())
+        foreach (var Server in Servers.ToArray())
         {
-            await DisconnectServerAsync(server);
+            await DisconnectServerAsync(Server);
         }
     }
 
     private void ShowExplorerServers()
     {
-        ObjectTree.ItemsSource = _servers.Select(server => server.Root).OfType<ExplorerNode>().ToArray();
-        ExplorerHint.Visibility = _servers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ObjectTree.ItemsSource = Servers.Select(Server => Server.Root).OfType<ExplorerNode>().ToArray();
+        ExplorerHint.Visibility = Servers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void InvalidateCompletionMetadata(WorkbayServer server)
+    private void InvalidateCompletionMetadata(WorkbayServer Server)
     {
-        server.Completion = new SqlCompletionCatalog(server, server.DatabaseNodes.Keys.ToArray());
-        foreach (var query in Queries.Where(query => query.Server == server))
+        Server.Completion = new SqlCompletionCatalog(Server, Server.DatabaseNodes.Keys.ToArray());
+        foreach (var Query in Queries.Where(Query => Query.Server == Server))
         {
-            query.Editor.ResetCompletion();
+            Query.Editor.ResetCompletion();
         }
         UpdateExplorerSearch();
     }
 
-    private async void OnClosing(object? sender, CancelEventArgs e)
+    private async void OnClosingAsync(object? Sender, CancelEventArgs E)
     {
-        if (_allowClose)
+        if (AllowClose)
         {
             return;
         }
 
-        e.Cancel = true;
-        if (_closing || !ConfirmDiscardEdits(Queries))
+        E.Cancel = true;
+        if (IsClosing || !ConfirmDiscardEdits(Queries))
         {
             return;
         }
 
-        if (_draftRevision == _savedDraftRevision && _draftWrites.IsCompleted && _servers.Count == 0 &&
-            _workspaceOperation is null && _history.PendingWrites.IsCompleted && _settingsWrites.IsCompleted &&
-            Queries.All(query => query.Session is null && query.Operation is null))
+        if (DraftRevision == SavedDraftRevision && DraftWrites.IsCompleted && Servers.Count == 0 &&
+            WorkspaceOperation is null && History.PendingWrites.IsCompleted && SettingsWrites.IsCompleted &&
+            Queries.All(Query => Query.Session is null && Query.Operation is null))
         {
-            e.Cancel = false;
+            E.Cancel = false;
             return;
         }
 
-        _closing = true;
+        IsClosing = true;
         QueryTabs.IsEnabled = false;
-        _draftDebounce.Stop();
-        var operations = Queries.Select(query => query.Operation).Append(_workspaceOperation).OfType<RunningOperation>().ToArray();
-        foreach (var operation in operations)
+        DraftDebounce.Stop();
+        var Operations = Queries.Select(Query => Query.Operation).Append(WorkspaceOperation).OfType<RunningOperation>().ToArray();
+        foreach (var Operation in Operations)
         {
-            operation.Cancel();
+            Operation.Cancel();
         }
 
         UpdateWorkspace();
         await Dispatcher.Yield(DispatcherPriority.Background);
-        await Task.WhenAll(operations.Select(operation => operation.Completion));
+        await Task.WhenAll(Operations.Select(Operation => Operation.Completion));
         await SaveQueryDraftsAsync();
-        if (_draftSaveError is { } error &&
-            MessageBox.Show(this, $"{error}{Environment.NewLine}{Environment.NewLine}Close without saving the latest query drafts?",
+        if (DraftSaveError is { } Error &&
+            MessageBox.Show(this, $"{Error}{Environment.NewLine}{Environment.NewLine}Close without saving the latest query drafts?",
                 "Query drafts", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
         {
-            _closing = false;
+            IsClosing = false;
             QueryTabs.IsEnabled = true;
             UpdateWorkspace();
             return;
         }
 
-        _trackDrafts = false;
-        await Task.WhenAll(_history.PendingWrites, _settingsWrites);
+        TrackDrafts = false;
+        await Task.WhenAll(History.PendingWrites, SettingsWrites);
         await DisconnectWorkspaceAsync();
-        _allowClose = true;
+        AllowClose = true;
         Close();
     }
 
-    protected override void OnClosed(EventArgs e)
+    protected override void OnClosed(EventArgs E)
     {
-        foreach (var server in _servers)
+        foreach (var Server in Servers)
         {
-            CancelExplorerLoads(server);
+            CancelExplorerLoads(Server);
         }
-        _executionClock.Stop();
-        _draftDebounce.Stop();
-        _draftStore.Dispose();
-        foreach (var query in Queries)
+        ExecutionClock.Stop();
+        DraftDebounce.Stop();
+        DraftStore.Dispose();
+        foreach (var Query in Queries)
         {
-            query.ReleaseResultStorage();
+            Query.ReleaseResultStorage();
         }
-        base.OnClosed(e);
+        base.OnClosed(E);
     }
 }

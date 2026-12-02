@@ -4,42 +4,42 @@ using SqlWorkbay.Core;
 
 namespace SqlWorkbay.PostgreSql;
 
-public sealed class PostgreSqlCatalog(PostgreSqlConnectionOptions options)
+public sealed class PostgreSqlCatalog(PostgreSqlConnectionOptions Options)
 {
     private const string UserSchema = """
         n.nspname <> 'information_schema' AND pg_catalog.left(n.nspname, 3) <> 'pg_' AND pg_catalog.has_schema_privilege(n.oid, 'USAGE')
         """;
     private const string RelationKinds = "c.relkind IN ('r', 'p', 'f', 'v', 'm')";
 
-    public Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken token) =>
+    public Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken Token) =>
         ReadAsync(null, """
             SELECT d.datname
             FROM pg_catalog.pg_database AS d
             WHERE d.datallowconn AND pg_catalog.has_database_privilege(d.oid, 'CONNECT')
             ORDER BY d.datname
-            """, null, row => row.GetString(0), token);
+            """, null, Row => Row.GetString(0), Token);
 
-    public Task<IReadOnlyList<string>> ListSchemasAsync(string database, CancellationToken token) =>
-        ReadAsync(database, $"""
+    public Task<IReadOnlyList<string>> ListSchemasAsync(string Database, CancellationToken Token) =>
+        ReadAsync(Database, $"""
             SELECT n.nspname
             FROM pg_catalog.pg_namespace AS n
             WHERE {UserSchema}
             ORDER BY n.nspname
-            """, null, row => row.GetString(0), token);
+            """, null, Row => Row.GetString(0), Token);
 
-    public Task<IReadOnlyList<DatabaseObject>> ListObjectsAsync(string database, CancellationToken token) =>
-        ReadAsync(database, $"""
+    public Task<IReadOnlyList<DatabaseObject>> ListObjectsAsync(string Database, CancellationToken Token) =>
+        ReadAsync(Database, $"""
             SELECT n.nspname, c.relname, c.relkind IN ('v', 'm')
             FROM pg_catalog.pg_class AS c
             JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
             WHERE {UserSchema} AND {RelationKinds}
             ORDER BY n.nspname, c.relname
-            """, null, row => new DatabaseObject(row.GetString(0), row.GetString(1),
-                row.GetBoolean(2) ? DatabaseObjectKind.View : DatabaseObjectKind.Table, database), token);
+            """, null, Row => new DatabaseObject(Row.GetString(0), Row.GetString(1),
+                Row.GetBoolean(2) ? DatabaseObjectKind.View : DatabaseObjectKind.Table, Database), Token);
 
-    public Task<IReadOnlyList<CatalogColumn>> ListColumnsAsync(string database, string? schema, string table,
-        CancellationToken token) =>
-        ReadAsync(database, $"""
+    public Task<IReadOnlyList<CatalogColumn>> ListColumnsAsync(string Database, string? Schema, string Table,
+        CancellationToken Token) =>
+        ReadAsync(Database, $"""
             WITH target AS (
                 SELECT c.oid
                 FROM pg_catalog.pg_class AS c
@@ -56,14 +56,14 @@ public sealed class PostgreSqlCatalog(PostgreSqlConnectionOptions options)
             JOIN target ON target.oid = a.attrelid
             WHERE a.attnum > 0 AND NOT a.attisdropped
             ORDER BY a.attnum
-            """, command =>
+            """, Command =>
         {
-            command.Parameters.Add("table", NpgsqlDbType.Text).Value = table;
-            command.Parameters.Add("schema", NpgsqlDbType.Text).Value = (object?)schema ?? DBNull.Value;
-        }, row => new CatalogColumn(row.GetString(0), row.GetString(1)), token);
+            Command.Parameters.Add("table", NpgsqlDbType.Text).Value = Table;
+            Command.Parameters.Add("schema", NpgsqlDbType.Text).Value = (object?)Schema ?? DBNull.Value;
+        }, Row => new CatalogColumn(Row.GetString(0), Row.GetString(1)), Token);
 
-    public Task<IReadOnlyList<CatalogMember>> ListIndexesAsync(DatabaseObject table, CancellationToken token) =>
-        ReadAsync(table.DatabaseName, """
+    public Task<IReadOnlyList<CatalogMember>> ListIndexesAsync(DatabaseObject Table, CancellationToken Token) =>
+        ReadAsync(Table.DatabaseName, """
             SELECT idx.relname, i.indisunique
             FROM pg_catalog.pg_index AS i
             JOIN pg_catalog.pg_class AS t ON t.oid = i.indrelid
@@ -71,26 +71,26 @@ public sealed class PostgreSqlCatalog(PostgreSqlConnectionOptions options)
             JOIN pg_catalog.pg_class AS idx ON idx.oid = i.indexrelid
             WHERE n.nspname = @schema AND t.relname = @table
             ORDER BY idx.relname;
-            """, command =>
+            """, Command =>
         {
-            command.Parameters.AddWithValue("schema", table.Schema);
-            command.Parameters.AddWithValue("table", table.Name);
-        }, row => new CatalogMember(row.GetString(0), CatalogMemberKind.Index,
-            row.GetBoolean(1) ? "UNIQUE INDEX" : "INDEX"), token);
+            Command.Parameters.AddWithValue("schema", Table.Schema);
+            Command.Parameters.AddWithValue("table", Table.Name);
+        }, Row => new CatalogMember(Row.GetString(0), CatalogMemberKind.Index,
+            Row.GetBoolean(1) ? "UNIQUE INDEX" : "INDEX"), Token);
 
-    private async Task<IReadOnlyList<T>> ReadAsync<T>(string? database, string sql, Action<NpgsqlCommand>? bind,
-        Func<NpgsqlDataReader, T> read, CancellationToken token)
+    private async Task<IReadOnlyList<T>> ReadAsync<T>(string? Database, string Sql, Action<NpgsqlCommand>? Bind,
+        Func<NpgsqlDataReader, T> Read, CancellationToken Token)
     {
-        await using var connection = options.CreateConnection(database);
-        await connection.OpenAsync(token).ConfigureAwait(false);
-        await using var command = new NpgsqlCommand(sql, connection);
-        bind?.Invoke(command);
-        await using var reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
-        var rows = new List<T>();
-        while (await reader.ReadAsync(token).ConfigureAwait(false))
+        await using var Connection = Options.CreateConnection(Database);
+        await Connection.OpenAsync(Token).ConfigureAwait(false);
+        await using var Command = new NpgsqlCommand(Sql, Connection);
+        Bind?.Invoke(Command);
+        await using var Reader = await Command.ExecuteReaderAsync(Token).ConfigureAwait(false);
+        var Rows = new List<T>();
+        while (await Reader.ReadAsync(Token).ConfigureAwait(false))
         {
-            rows.Add(read(reader));
+            Rows.Add(Read(Reader));
         }
-        return rows;
+        return Rows;
     }
 }

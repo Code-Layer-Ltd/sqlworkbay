@@ -1,5 +1,5 @@
-using System.IO;
 using System.ComponentModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
@@ -14,145 +14,145 @@ namespace SqlWorkbay.SmokeTests;
 
 internal static partial class WindowChecks
 {
-    private static async Task CheckWorkspaceCustomizationAsync(string temporaryDirectory)
+    private static async Task CheckWorkspaceCustomizationAsync(string TemporaryDirectory)
     {
-        string directory = Directory.CreateDirectory(Path.Combine(temporaryDirectory, "workspace")).FullName;
-        string connectionPath = Path.Combine(directory, "connection.json");
-        string queryPath = Path.Combine(directory, "sales.sql");
-        const string querySql = "SELECT 'Sales';";
-        const string renamed = "Monthly sales";
-        await File.WriteAllTextAsync(queryPath, querySql);
+        string DirectoryPath = Directory.CreateDirectory(Path.Combine(TemporaryDirectory, "workspace")).FullName;
+        string ConnectionPath = Path.Combine(DirectoryPath, "connection.json");
+        string QueryPath = Path.Combine(DirectoryPath, "sales.sql");
+        const string QuerySql = "SELECT 'Sales';";
+        const string Renamed = "Monthly sales";
+        await File.WriteAllTextAsync(QueryPath, QuerySql);
 
-        var window = CreateWindow(connectionPath);
+        var Window = CreateWindow(ConnectionPath);
         try
         {
-            window.Show();
-            var tabs = Find<TabControl>(window, "QueryTabs");
-            var editor = GetActiveQuery(window).Editor;
-            string longSql = string.Concat(Enumerable.Repeat("SELECT 'query text that wraps' AS label ", 90));
-            editor.Text = longSql;
-            editor.Select(0, 6);
-            window.UpdateLayout();
-            Program.Check(editor.TextWrapping == TextWrapping.NoWrap && editor.LineCount == 1, "The editor should start with wrap off.");
+            Window.Show();
+            var Tabs = Find<TabControl>(Window, "QueryTabs");
+            var Editor = GetActiveQuery(Window).Editor;
+            string LongSql = string.Concat(Enumerable.Repeat("SELECT 'query text that wraps' AS label ", 90));
+            Editor.Text = LongSql;
+            Editor.Select(0, 6);
+            Window.UpdateLayout();
+            Program.Check(Editor.TextWrapping == TextWrapping.NoWrap && Editor.LineCount == 1, "The editor should start with wrap off.");
 
-            var wrap = Find<ToggleButton>(window, "WordWrapButton");
-            var toggle = (IToggleProvider)new ToggleButtonAutomationPeer(wrap).GetPattern(PatternInterface.Toggle);
-            toggle.Toggle();
-            await WaitUntilAsync(() => editor.TextWrapping == TextWrapping.Wrap, "The toolbar did not turn on word wrap.");
-            window.UpdateLayout();
-            Program.Check(editor.LineCount > 2 && editor.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled &&
-                editor.Text == longSql && editor.SelectedText == "SELECT", "Wrapping must reflow long lines and preserve the SQL and selection.");
-            await CheckWrappedHighlightAsync(window, editor);
+            var Wrap = Find<ToggleButton>(Window, "WordWrapButton");
+            var Toggle = (IToggleProvider)new ToggleButtonAutomationPeer(Wrap).GetPattern(PatternInterface.Toggle);
+            Toggle.Toggle();
+            await WaitUntilAsync(() => Editor.TextWrapping == TextWrapping.Wrap, "The toolbar did not turn on word wrap.");
+            Window.UpdateLayout();
+            Program.Check(Editor.LineCount > 2 && Editor.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled &&
+                Editor.Text == LongSql && Editor.SelectedText == "SELECT", "Wrapping must reflow long lines and preserve the SQL and selection.");
+            await CheckWrappedHighlightAsync(Window, Editor);
 
-            await window.OpenQueryFilesAsync([queryPath]);
-            var fileTab = (WorkspaceTabItem)tabs.SelectedItem;
-            var query = GetActiveQuery(window);
-            Program.Check(query.Editor.TextWrapping == TextWrapping.Wrap, "Newly opened queries must inherit word wrap.");
-            await RenameWorkspaceTabAsync(window, fileTab, renamed);
-            Program.Check(Equals(fileTab.Header, renamed) && query.DocumentFile?.Path == queryPath &&
-                !query.HasUnsavedSql && await File.ReadAllTextAsync(queryPath) == querySql,
+            await Window.OpenQueryFilesAsync([QueryPath]);
+            var FileTab = (WorkspaceTabItem)Tabs.SelectedItem;
+            var Query = GetActiveQuery(Window);
+            Program.Check(Query.Editor.TextWrapping == TextWrapping.Wrap, "Newly opened queries must inherit word wrap.");
+            await RenameWorkspaceTabAsync(Window, FileTab, Renamed);
+            Program.Check(Equals(FileTab.Header, Renamed) && Query.DocumentFile?.Path == QueryPath &&
+                !Query.HasUnsavedSql && await File.ReadAllTextAsync(QueryPath) == QuerySql,
                 "Renaming a file tab must keep its file and SQL intact.");
 
-            MainWindow.NewQueryCommand.Execute(null, window);
-            var unpinned = (TabItem)tabs.SelectedItem;
-            await ClickQueryTabActionAsync(window, fileTab, 5);
-            Program.Check(fileTab.IsPinned && query.IsPinned && ReferenceEquals(tabs.Items[0], fileTab) &&
-                ReferenceEquals(tabs.SelectedItem, unpinned), "Pinning must move the tab to the front and preserve the selected editor.");
-            window.MoveWorkspaceTab(unpinned, fileTab, insertAfter: false);
-            Program.Check(ReferenceEquals(tabs.Items[0], fileTab), "An unpinned tab must stay outside the pinned group when dragged.");
+            MainWindow.NewQueryCommand.Execute(null, Window);
+            var Unpinned = (TabItem)Tabs.SelectedItem;
+            await ClickQueryTabActionAsync(Window, FileTab, 5);
+            Program.Check(FileTab.IsPinned && Query.IsPinned && ReferenceEquals(Tabs.Items[0], FileTab) &&
+                ReferenceEquals(Tabs.SelectedItem, Unpinned), "Pinning must move the tab to the front and preserve the selected editor.");
+            Window.MoveWorkspaceTab(Unpinned, FileTab, InsertAfter: false);
+            Program.Check(ReferenceEquals(Tabs.Items[0], FileTab), "An unpinned tab must stay outside the pinned group when dragged.");
 
-            var settings = await CustomizeToolbarAsync(window);
-            settings.Categories.SelectedItem = settings.EditorCategory;
-            settings.WordWrapInput.IsChecked = false;
-            Program.Check(wrap.IsChecked == false && editor.TextWrapping == TextWrapping.NoWrap &&
-                query.Editor.TextWrapping == TextWrapping.NoWrap, "Settings must synchronize the toolbar and existing editors.");
-            toggle.Toggle();
-            Program.Check(settings.WordWrapInput.IsChecked == true && query.Editor.TextWrapping == TextWrapping.Wrap,
+            var Settings = await CustomizeToolbarAsync(Window);
+            Settings.Categories.SelectedItem = Settings.EditorCategory;
+            Settings.WordWrapInput.IsChecked = false;
+            Program.Check(Wrap.IsChecked == false && Editor.TextWrapping == TextWrapping.NoWrap &&
+                Query.Editor.TextWrapping == TextWrapping.NoWrap, "Settings must synchronize the toolbar and existing editors.");
+            Toggle.Toggle();
+            Program.Check(Settings.WordWrapInput.IsChecked == true && Query.Editor.TextWrapping == TextWrapping.Wrap,
                 "The toolbar must update the currently open Settings page.");
 
-            await ClickQueryTabActionAsync(window, unpinned, 2);
-            await WaitUntilAsync(() => tabs.Items.Count == 1 && ReferenceEquals(tabs.SelectedItem, fileTab),
+            await ClickQueryTabActionAsync(Window, Unpinned, 2);
+            await WaitUntilAsync(() => Tabs.Items.Count == 1 && ReferenceEquals(Tabs.SelectedItem, FileTab),
                 "Closing all unpinned tabs must keep the pinned file open.");
         }
         finally
         {
-            await CloseAsync(window);
+            await CloseAsync(Window);
         }
 
-        var reopened = CreateWindow(connectionPath);
+        var Reopened = CreateWindow(ConnectionPath);
         try
         {
-            reopened.Show();
-            var tabs = Find<TabControl>(reopened, "QueryTabs");
-            var fileTab = (WorkspaceTabItem)tabs.SelectedItem;
-            var query = GetActiveQuery(reopened);
-            Program.Check(tabs.Items.Count == 1 && fileTab.IsPinned && Equals(fileTab.Header, renamed) &&
-                query.DocumentFile?.Path == queryPath && query.Editor.Text == querySql && query.Editor.TextWrapping == TextWrapping.Wrap,
+            Reopened.Show();
+            var Tabs = Find<TabControl>(Reopened, "QueryTabs");
+            var FileTab = (WorkspaceTabItem)Tabs.SelectedItem;
+            var Query = GetActiveQuery(Reopened);
+            Program.Check(Tabs.Items.Count == 1 && FileTab.IsPinned && Equals(FileTab.Header, Renamed) &&
+                Query.DocumentFile?.Path == QueryPath && Query.Editor.Text == QuerySql && Query.Editor.TextWrapping == TextWrapping.Wrap,
                 "Restart must restore the tab name, pin, SQL file, and word wrap.");
-            reopened.UpdateLayout();
-            var tabSurface = (Border)fileTab.Template.FindName("TabSurface", fileTab);
-            var activeIndicator = (Border)fileTab.Template.FindName("ActiveIndicator", fileTab);
-            Program.Check(tabSurface.BorderThickness == new Thickness(0) && activeIndicator.IsVisible,
+            Reopened.UpdateLayout();
+            var TabSurface = (Border)FileTab.Template.FindName("TabSurface", FileTab);
+            var ActiveIndicator = (Border)FileTab.Template.FindName("ActiveIndicator", FileTab);
+            Program.Check(TabSurface.BorderThickness == new Thickness(0) && ActiveIndicator.IsVisible,
                 "The active tab must use the underline without a focus border around the header.");
 
-            var toolbar = Find<ToolBar>(reopened, "CommandToolbar");
-            Program.Check(Find<Button>(reopened, "NewQueryButton").Visibility == Visibility.Collapsed &&
-                Find<Button>(reopened, "OpenSqlButton").Visibility == Visibility.Visible &&
-                toolbar.Items.IndexOf(Find<Button>(reopened, "OpenSqlButton")) == 0 &&
-                Find<TextBlock>(reopened, "ExecuteToolbarLabel").Visibility == Visibility.Collapsed,
+            var Toolbar = Find<ToolBar>(Reopened, "CommandToolbar");
+            Program.Check(Find<Button>(Reopened, "NewQueryButton").Visibility == Visibility.Collapsed &&
+                Find<Button>(Reopened, "OpenSqlButton").Visibility == Visibility.Visible &&
+                Toolbar.Items.IndexOf(Find<Button>(Reopened, "OpenSqlButton")) == 0 &&
+                Find<TextBlock>(Reopened, "ExecuteToolbarLabel").Visibility == Visibility.Collapsed,
                 "The toolbar must restore visible commands, order, and icon-only display.");
 
-            var settings = OpenSettings(reopened);
-            settings.Categories.SelectedItem = settings.ToolbarCategory;
-            Click(settings.RestoreToolbarButton);
-            Program.Check(Find<Button>(reopened, "NewQueryButton").Visibility == Visibility.Visible &&
-                Find<Button>(reopened, "OpenSqlButton").Visibility == Visibility.Collapsed &&
-                toolbar.Items.IndexOf(Find<Button>(reopened, "ConnectButton")) == 0 &&
-                Find<TextBlock>(reopened, "ExecuteToolbarLabel").Visibility == Visibility.Visible,
+            var Settings = OpenSettings(Reopened);
+            Settings.Categories.SelectedItem = Settings.ToolbarCategory;
+            Click(Settings.RestoreToolbarButton);
+            Program.Check(Find<Button>(Reopened, "NewQueryButton").Visibility == Visibility.Visible &&
+                Find<Button>(Reopened, "OpenSqlButton").Visibility == Visibility.Collapsed &&
+                Toolbar.Items.IndexOf(Find<Button>(Reopened, "ConnectButton")) == 0 &&
+                Find<TextBlock>(Reopened, "ExecuteToolbarLabel").Visibility == Visibility.Visible,
                 "Restore Defaults must reset command visibility, ordering, and labels.");
 
-            MainWindow.NewQueryCommand.Execute(null, reopened);
-            var otherPin = (WorkspaceTabItem)tabs.SelectedItem;
-            await ClickQueryTabActionAsync(reopened, otherPin, 5);
-            reopened.UpdateLayout();
-            var unpin = FindChild<Button>(fileTab, item => item.Name == "UnpinTabButton");
-            Program.Check(unpin is { IsVisible: true, IsEnabled: true }, "The pin icon must be an enabled unpin button.");
-            InvokeButton(unpin!);
-            await WaitUntilAsync(() => !fileTab.IsPinned, "Clicking the pin icon did not unpin the tab.");
-            Program.Check(otherPin.IsPinned && ReferenceEquals(tabs.Items[0], otherPin) &&
-                ReferenceEquals(tabs.Items[1], fileTab) && ReferenceEquals(tabs.SelectedItem, otherPin) &&
-                !unpin!.IsVisible && Equals(fileTab.Header, renamed), "Unpinning must keep the tab open and preserve the active editor.");
-            await RenameWorkspaceTabAsync(reopened, fileTab, "");
-            Program.Check(Equals(fileTab.Header, "sales.sql"), "Clearing a custom name should restore the file title.");
+            MainWindow.NewQueryCommand.Execute(null, Reopened);
+            var OtherPin = (WorkspaceTabItem)Tabs.SelectedItem;
+            await ClickQueryTabActionAsync(Reopened, OtherPin, 5);
+            Reopened.UpdateLayout();
+            var Unpin = FindChild<Button>(FileTab, Item => Item.Name == "UnpinTabButton");
+            Program.Check(Unpin is { IsVisible: true, IsEnabled: true }, "The pin icon must be an enabled unpin button.");
+            InvokeButton(Unpin!);
+            await WaitUntilAsync(() => !FileTab.IsPinned, "Clicking the pin icon did not unpin the tab.");
+            Program.Check(OtherPin.IsPinned && ReferenceEquals(Tabs.Items[0], OtherPin) &&
+                ReferenceEquals(Tabs.Items[1], FileTab) && ReferenceEquals(Tabs.SelectedItem, OtherPin) &&
+                !Unpin!.IsVisible && Equals(FileTab.Header, Renamed), "Unpinning must keep the tab open and preserve the active editor.");
+            await RenameWorkspaceTabAsync(Reopened, FileTab, "");
+            Program.Check(Equals(FileTab.Header, "sales.sql"), "Clearing a custom name should restore the file title.");
         }
         finally
         {
-            await CloseAsync(reopened);
+            await CloseAsync(Reopened);
         }
 
         Console.WriteLine("PASS query tab names and pins, customizable toolbar, and word wrap across restarts");
     }
 
-    private static async Task CheckWrappedHighlightAsync(MainWindow window, SqlQueryEditor editor)
+    private static async Task CheckWrappedHighlightAsync(MainWindow Window, SqlQueryEditor Editor)
     {
-        await WaitUntilAsync(() => editor.HighlightTokens.Count > 10, "Wrapped query text did not receive syntax highlighting.");
+        await WaitUntilAsync(() => Editor.HighlightTokens.Count > 10, "Wrapped query text did not receive syntax highlighting.");
         await Dispatcher.Yield(DispatcherPriority.Input);
-        window.UpdateLayout();
-        int index = editor.GetCharacterIndexFromLineIndex(2);
-        var line = editor.GetRectFromCharacterIndex(index);
-        var origin = editor.TranslatePoint(new Point(0, line.Y), window);
-        var bitmap = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(window);
-        int stride = bitmap.PixelWidth * 4;
-        var pixels = new byte[stride * bitmap.PixelHeight];
-        bitmap.CopyPixels(pixels, stride, 0);
-        var color = ((SolidColorBrush)editor.FindResource("SqlKeyword")).Color;
-        for (int y = (int)origin.Y; y < (int)(origin.Y + line.Height); y++)
+        Window.UpdateLayout();
+        int Index = Editor.GetCharacterIndexFromLineIndex(2);
+        var Line = Editor.GetRectFromCharacterIndex(Index);
+        var Origin = Editor.TranslatePoint(new Point(0, Line.Y), Window);
+        var Bitmap = new RenderTargetBitmap((int)Window.ActualWidth, (int)Window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        Bitmap.Render(Window);
+        int Stride = Bitmap.PixelWidth * 4;
+        var Pixels = new byte[Stride * Bitmap.PixelHeight];
+        Bitmap.CopyPixels(Pixels, Stride, 0);
+        var Color = ((SolidColorBrush)Editor.FindResource("SqlKeyword")).Color;
+        for (int Y = (int)Origin.Y; Y < (int)(Origin.Y + Line.Height); Y++)
         {
-            for (int x = (int)origin.X; x < (int)(origin.X + editor.ActualWidth); x++)
+            for (int X = (int)Origin.X; X < (int)(Origin.X + Editor.ActualWidth); X++)
             {
-                int offset = y * stride + x * 4;
-                if (pixels[offset] == color.B && pixels[offset + 1] == color.G && pixels[offset + 2] == color.R)
+                int Offset = (Y * Stride) + (X * 4);
+                if (Pixels[Offset] == Color.B && Pixels[Offset + 1] == Color.G && Pixels[Offset + 2] == Color.R)
                 {
                     return;
                 }
@@ -162,106 +162,106 @@ internal static partial class WindowChecks
         throw new InvalidOperationException("Syntax colors must render on soft-wrapped lines.");
     }
 
-    private static async Task RenameWorkspaceTabAsync(MainWindow window, TabItem tab, string title)
+    private static async Task RenameWorkspaceTabAsync(MainWindow Window, TabItem Tab, string Title)
     {
-        var header = GetQueryTabHeader(window, tab);
-        var menu = header.ContextMenu!;
-        menu.PlacementTarget = header;
-        menu.IsOpen = true;
+        var Header = GetQueryTabHeader(Window, Tab);
+        var Menu = Header.ContextMenu!;
+        Menu.PlacementTarget = Header;
+        Menu.IsOpen = true;
         try
         {
             await Dispatcher.Yield(DispatcherPriority.Background);
-            var action = (MenuItem)menu.Items[4];
-            Program.Check(action.IsEnabled, "Query tabs must expose Rename Tab in the context menu.");
-            var interaction = window.Dispatcher.InvokeAsync(() =>
+            var Action = (MenuItem)Menu.Items[4];
+            Program.Check(Action.IsEnabled, "Query tabs must expose Rename Tab in the context menu.");
+            var Interaction = Window.Dispatcher.InvokeAsync(() =>
             {
-                var dialog = Application.Current.Windows.OfType<QueryTabRenameDialog>().Single(item => item.IsVisible);
-                dialog.NameInput.Text = title;
-                Click(dialog.ApplyButton);
+                var Dialog = Application.Current.Windows.OfType<QueryTabRenameDialog>().Single(Item => Item.IsVisible);
+                Dialog.NameInput.Text = Title;
+                Click(Dialog.ApplyButton);
             }, DispatcherPriority.Background);
-            action.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-            await interaction;
+            Action.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            await Interaction;
         }
         finally
         {
-            menu.IsOpen = false;
+            Menu.IsOpen = false;
         }
     }
 
-    private static async Task<SettingsPane> CustomizeToolbarAsync(MainWindow window)
+    private static async Task<SettingsPane> CustomizeToolbarAsync(MainWindow Window)
     {
-        window.UpdateLayout();
-        var toolbar = Find<ToolBar>(window, "CommandToolbar");
-        var overflow = (ToggleButton)toolbar.Template.FindName("ToolbarOverflowButton", toolbar);
-        var options = (Button)toolbar.Template.FindName("ToolbarOptionsButton", toolbar);
-        Program.Check(!overflow.IsVisible && options.IsVisible && options.IsEnabled,
+        Window.UpdateLayout();
+        var Toolbar = Find<ToolBar>(Window, "CommandToolbar");
+        var Overflow = (ToggleButton)Toolbar.Template.FindName("ToolbarOverflowButton", Toolbar);
+        var Options = (Button)Toolbar.Template.FindName("ToolbarOptionsButton", Toolbar);
+        Program.Check(!Overflow.IsVisible && Options.IsVisible && Options.IsEnabled,
             "The main toolbar must show its options button and hide the empty overflow control.");
-        var glyph = options.Content as Grid;
-        var marks = glyph?.Children.OfType<System.Windows.Shapes.Path>().ToArray();
-        Program.Check(marks is [var line, var arrow] && line.Stroke is not null && arrow.Fill is not null,
+        var Glyph = Options.Content as Grid;
+        var Marks = Glyph?.Children.OfType<System.Windows.Shapes.Path>().ToArray();
+        Program.Check(Marks is [var Line, var Arrow] && Line.Stroke is not null && Arrow.Fill is not null,
             "The toolbar options button must use the standard bar and filled drop-down arrow.");
 
-        var results = Find<ToggleButton>(window, "ToggleResultsButton");
-        var query = GetActiveQuery(window);
-        bool outputWasVisible = query.IsOutputVisible;
-        ToolBar.SetOverflowMode(results, OverflowMode.Always);
+        var Results = Find<ToggleButton>(Window, "ToggleResultsButton");
+        var Query = GetActiveQuery(Window);
+        bool OutputWasVisible = Query.IsOutputVisible;
+        ToolBar.SetOverflowMode(Results, OverflowMode.Always);
         try
         {
-            window.UpdateLayout();
-            Program.Check(toolbar.HasOverflowItems && overflow.IsVisible && options.IsVisible,
+            Window.UpdateLayout();
+            Program.Check(Toolbar.HasOverflowItems && Overflow.IsVisible && Options.IsVisible,
                 "Commands that overflow must have a separate, working control.");
-            ((IToggleProvider)new ToggleButtonAutomationPeer(overflow).GetPattern(PatternInterface.Toggle)).Toggle();
-            await WaitUntilAsync(() => toolbar.IsOverflowOpen && results.IsVisible, "The toolbar overflow did not open.");
-            ((IToggleProvider)new ToggleButtonAutomationPeer(results).GetPattern(PatternInterface.Toggle)).Toggle();
-            await WaitUntilAsync(() => query.IsOutputVisible != outputWasVisible, "The overflow command did not run.");
-            Program.Check(results.IsChecked == query.IsOutputVisible, "The overflow button must reflect the results pane’s visibility.");
+            ((IToggleProvider)new ToggleButtonAutomationPeer(Overflow).GetPattern(PatternInterface.Toggle)).Toggle();
+            await WaitUntilAsync(() => Toolbar.IsOverflowOpen && Results.IsVisible, "The toolbar overflow did not open.");
+            ((IToggleProvider)new ToggleButtonAutomationPeer(Results).GetPattern(PatternInterface.Toggle)).Toggle();
+            await WaitUntilAsync(() => Query.IsOutputVisible != OutputWasVisible, "The overflow command did not run.");
+            Program.Check(Results.IsChecked == Query.IsOutputVisible, "The overflow button must reflect the results pane’s visibility.");
         }
         finally
         {
-            toolbar.IsOverflowOpen = false;
-            ToolBar.SetOverflowMode(results, OverflowMode.AsNeeded);
-            window.UpdateLayout();
+            Toolbar.IsOverflowOpen = false;
+            ToolBar.SetOverflowMode(Results, OverflowMode.AsNeeded);
+            Window.UpdateLayout();
         }
 
-        var menu = options.ContextMenu!;
-        InvokeButton(options);
+        var Menu = Options.ContextMenu!;
+        InvokeButton(Options);
         try
         {
-            await WaitUntilAsync(() => menu.IsOpen && ((MenuItem)menu.Items[0]).Items.Count > 0,
+            await WaitUntilAsync(() => Menu.IsOpen && ((MenuItem)Menu.Items[0]).Items.Count > 0,
                 "The toolbar end button did not open its customization menu.");
-            var choices = ((MenuItem)menu.Items[0]).Items.OfType<MenuItem>().ToArray();
-            choices.Single(item => Equals(item.Tag, "NewQueryButton")).IsChecked = false;
-            choices.Single(item => Equals(item.Tag, "OpenSqlButton")).IsChecked = true;
-            Program.Check(Find<Button>(window, "NewQueryButton").Visibility == Visibility.Collapsed &&
-                Find<Button>(window, "OpenSqlButton").Visibility == Visibility.Visible, "Toolbar options must add and remove buttons immediately.");
-            ((MenuItem)menu.Items[2]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            var Choices = ((MenuItem)Menu.Items[0]).Items.OfType<MenuItem>().ToArray();
+            Choices.Single(Item => Equals(Item.Tag, "NewQueryButton")).IsChecked = false;
+            Choices.Single(Item => Equals(Item.Tag, "OpenSqlButton")).IsChecked = true;
+            Program.Check(Find<Button>(Window, "NewQueryButton").Visibility == Visibility.Collapsed &&
+                Find<Button>(Window, "OpenSqlButton").Visibility == Visibility.Visible, "Toolbar options must add and remove buttons immediately.");
+            ((MenuItem)Menu.Items[2]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         }
         finally
         {
-            menu.IsOpen = false;
+            Menu.IsOpen = false;
         }
 
-        var tabs = Find<TabControl>(window, "QueryTabs");
-        var settings = (SettingsPane)((TabItem)tabs.SelectedItem).Content;
-        Program.Check(settings.Categories.SelectedItem == settings.ToolbarCategory, "Customize Toolbar must open the Toolbar settings.");
-        var choicesList = settings.ToolbarCommandsList;
-        object openSql = choicesList.Items.Cast<object>().Single(option =>
-            Equals(TypeDescriptor.GetProperties(option)["Id"]?.GetValue(option), "OpenSqlButton"));
-        choicesList.SelectedItem = openSql;
-        while (choicesList.SelectedIndex > 0)
+        var Tabs = Find<TabControl>(Window, "QueryTabs");
+        var Settings = (SettingsPane)((TabItem)Tabs.SelectedItem).Content;
+        Program.Check(Settings.Categories.SelectedItem == Settings.ToolbarCategory, "Customize Toolbar must open the Toolbar settings.");
+        var ChoicesList = Settings.ToolbarCommandsList;
+        object OpenSql = ChoicesList.Items.Cast<object>().Single(Option =>
+            Equals(TypeDescriptor.GetProperties(Option)["Id"]?.GetValue(Option), "OpenSqlButton"));
+        ChoicesList.SelectedItem = OpenSql;
+        while (ChoicesList.SelectedIndex > 0)
         {
-            int previousIndex = choicesList.SelectedIndex;
-            Click(settings.MoveToolbarUpButton);
-            Program.Check(choicesList.SelectedIndex == previousIndex - 1, "Move Up must reorder the selected control.");
+            int PreviousIndex = ChoicesList.SelectedIndex;
+            Click(Settings.MoveToolbarUpButton);
+            Program.Check(ChoicesList.SelectedIndex == PreviousIndex - 1, "Move Up must reorder the selected control.");
         }
-        Program.Check(Find<ToolBar>(window, "CommandToolbar").Items.IndexOf(Find<Button>(window, "OpenSqlButton")) == 0,
+        Program.Check(Find<ToolBar>(Window, "CommandToolbar").Items.IndexOf(Find<Button>(Window, "OpenSqlButton")) == 0,
             "The customized order must be applied to the toolbar.");
-        settings.ToolbarIconsOnlyInput.IsChecked = true;
-        Program.Check(Find<TextBlock>(window, "ExecuteToolbarLabel").Visibility == Visibility.Collapsed,
+        Settings.ToolbarIconsOnlyInput.IsChecked = true;
+        Program.Check(Find<TextBlock>(Window, "ExecuteToolbarLabel").Visibility == Visibility.Collapsed,
             "Icons only must hide command captions.");
-        return settings;
+        return Settings;
     }
 
-    private static void InvokeButton(Button button) =>
-        ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
+    private static void InvokeButton(Button ButtonArgument) =>
+        ((IInvokeProvider)new ButtonAutomationPeer(ButtonArgument).GetPattern(PatternInterface.Invoke)).Invoke();
 }

@@ -12,102 +12,102 @@ namespace SqlWorkbay.SmokeTests;
 
 internal static partial class WindowChecks
 {
-    internal static async Task CheckDriverWindowAsync(DatabaseEngine engine, string connectionString)
+    internal static async Task CheckDriverWindowAsync(DatabaseEngine Engine, string ConnectionString)
     {
-        var directory = Directory.CreateTempSubdirectory("sqlworkbay-driver-window-");
-        var window = CreateWindow(Path.Combine(directory.FullName, "connection.json"));
+        var DirectoryPath = Directory.CreateTempSubdirectory("sqlworkbay-driver-window-");
+        var Window = CreateWindow(Path.Combine(DirectoryPath.FullName, "connection.json"));
         try
         {
-            window.Show();
-            await OpenConnectDialogAsync(window, dialog =>
+            Window.Show();
+            await OpenConnectDialogAsync(Window, Dialog =>
             {
-                dialog.EngineInput.SelectedItem = DatabaseProviders.Get(engine);
-                dialog.ConnectionStringInput.Password = connectionString;
-                Click(dialog.SubmitButton);
+                Dialog.EngineInput.SelectedItem = DatabaseProviders.Get(Engine);
+                Dialog.ConnectionStringInput.Password = ConnectionString;
+                Click(Dialog.SubmitButton);
             });
-            var query = GetActiveQuery(window);
-            await WaitUntilAsync(() => query.Session is DriverSession && MainWindow.ExecuteQueryCommand.CanExecute(null, window),
+            var Query = GetActiveQuery(Window);
+            await WaitUntilAsync(() => Query.Session is DriverSession && MainWindow.ExecuteQueryCommand.CanExecute(null, Window),
                 "The driver connection did not reach the query tab.");
-            var tree = Find<TreeView>(window, "ObjectTree");
-            var root = GetChildContainer(window, tree, 0);
-            var folder = GetChildContainer(window, root, 0);
-            Program.Check(root.Items.Count == 1 && folder.Items.Count == 1 && query.Database is not null &&
-                !MainWindow.ExplainQueryCommand.CanExecute(null, window),
+            var Tree = Find<TreeView>(Window, "ObjectTree");
+            var Root = GetChildContainer(Window, Tree, 0);
+            var Folder = GetChildContainer(Window, Root, 0);
+            Program.Check(Root.Items.Count == 1 && Folder.Items.Count == 1 && Query.Database is not null &&
+                !MainWindow.ExplainQueryCommand.CanExecute(null, Window),
                 "A driver connection should expose its configured database with only basic tools.");
 
-            var database = GetChildContainer(window, folder, 0);
-            database.IsExpanded = true;
-            await WaitUntilAsync(() => database.DataContext is ExplorerNode { NeedsLoad: false },
+            var Database = GetChildContainer(Window, Folder, 0);
+            Database.IsExpanded = true;
+            await WaitUntilAsync(() => Database.DataContext is ExplorerNode { NeedsLoad: false },
                 "The driver metadata did not reach Object Explorer.");
 
-            query.Editor.Text = "SELECT CAST(NULL AS int) AS missing, 42 AS answer;";
-            MainWindow.ExecuteQueryCommand.Execute(null, window);
-            await WaitUntilAsync(() => query.Operation is null && query.HasResults, "The driver query did not reach the results grid.");
-            var result = (ResultView)GetResultTabs(query).Single().Tag;
-            Program.Check(result.FirstPage.Count == 1 && result.FirstPage[0][0] is null && result.FirstPage[0][1] == "42",
+            Query.Editor.Text = "SELECT CAST(NULL AS int) AS missing, 42 AS answer;";
+            MainWindow.ExecuteQueryCommand.Execute(null, Window);
+            await WaitUntilAsync(() => Query.Operation is null && Query.HasResults, "The driver query did not reach the results grid.");
+            var Result = (ResultView)GetResultTabs(Query).Single().Tag;
+            Program.Check(Result.FirstPage.Count == 1 && Result.FirstPage[0][0] is null && Result.FirstPage[0][1] == "42",
                 "The query tab should display the driver result.");
         }
         finally
         {
-            if (window.IsVisible)
+            if (Window.IsVisible)
             {
-                await CloseAsync(window);
+                await CloseAsync(Window);
             }
-            directory.Delete(recursive: true);
+            DirectoryPath.Delete(recursive: true);
         }
-        Console.WriteLine($"PASS {DatabaseProviders.NameFor(engine)} connection, Object Explorer, and result grid");
+        Console.WriteLine($"PASS {DatabaseProviders.NameFor(Engine)} connection, Object Explorer, and result grid");
     }
 
     private static async Task CheckDriverConnectionDialogAsync()
     {
-        const string input = "DSN=Fixture;PWD=private-driver-fixture;";
-        var previous = new ConnectionPreferences("", 0, "", "", MySqlTlsMode.VerifyIdentity, "",
+        const string Input = "DSN=Fixture;PWD=private-driver-fixture;";
+        var Previous = new ConnectionPreferences("", 0, "", "", MySqlTlsMode.VerifyIdentity, "",
             DatabaseEngine.Odbc, DriverConnectionId: Guid.NewGuid());
-        var reopened = await SubmitAsync(DatabaseEngine.Odbc, previous.Endpoint);
-        var separate = await SubmitAsync(DatabaseEngine.Odbc, null);
-        var oleDb = await SubmitAsync(DatabaseEngine.OleDb, null);
-        Program.Check(reopened.Preferences.DriverConnectionId == previous.DriverConnectionId &&
-            separate.Preferences.DriverConnectionId != previous.DriverConnectionId &&
-            oleDb.Preferences.DriverConnectionId != separate.Preferences.DriverConnectionId,
+        var Reopened = await SubmitAsync(DatabaseEngine.Odbc, Previous.Endpoint);
+        var Separate = await SubmitAsync(DatabaseEngine.Odbc, null);
+        var OleDb = await SubmitAsync(DatabaseEngine.OleDb, null);
+        Program.Check(Reopened.Preferences.DriverConnectionId == Previous.DriverConnectionId &&
+            Separate.Preferences.DriverConnectionId != Previous.DriverConnectionId &&
+            OleDb.Preferences.DriverConnectionId != Separate.Preferences.DriverConnectionId,
             "An explicit reconnect should preserve its target and separate driver connections should have distinct targets.");
         Console.WriteLine("PASS ODBC and OLE DB connection form, separate targets, and secret-free preferences");
 
-        async Task<ConnectionRequest> SubmitAsync(DatabaseEngine engine, string? reconnectTarget)
+        async Task<ConnectionRequest> SubmitAsync(DatabaseEngine Engine, string? ReconnectTarget)
         {
-            var dialog = new ConnectionDialog(previous, selectedEngine: engine, reconnectTarget: reconnectTarget)
+            var Dialog = new ConnectionDialog(Previous, SelectedEngine: Engine, ReconnectTargetArgument: ReconnectTarget)
             {
                 WindowStartupLocation = WindowStartupLocation.Manual,
                 Left = -10_000,
                 Top = -10_000
             };
-            var interaction = dialog.Dispatcher.InvokeAsync(() =>
+            var Interaction = Dialog.Dispatcher.InvokeAsync(() =>
             {
                 try
                 {
-                    dialog.EngineInput.SelectedItem = DatabaseProviders.Get(engine);
-                    Program.Check(dialog.ConnectionStringInput.IsVisible && dialog.TestButton.IsVisible &&
-                        !dialog.HostInput.IsVisible && !dialog.PasswordInput.IsVisible && !dialog.FileInput.IsVisible &&
-                        dialog.ConnectionStringInput.Password.Length == 0,
+                    Dialog.EngineInput.SelectedItem = DatabaseProviders.Get(Engine);
+                    Program.Check(Dialog.ConnectionStringInput.IsVisible && Dialog.TestButton.IsVisible &&
+                        !Dialog.HostInput.IsVisible && !Dialog.PasswordInput.IsVisible && !Dialog.FileInput.IsVisible &&
+                        Dialog.ConnectionStringInput.Password.Length == 0,
                         "A driver connection should show only a masked connection string and require it again when it was not saved.");
-                    dialog.ConnectionStringInput.Password = input;
-                    return dialog.ReadRequest();
+                    Dialog.ConnectionStringInput.Password = Input;
+                    return Dialog.ReadRequest();
                 }
                 finally
                 {
-                    if (dialog.IsVisible)
+                    if (Dialog.IsVisible)
                     {
-                        dialog.Close();
+                        Dialog.Close();
                     }
                 }
             }, DispatcherPriority.Background);
-            dialog.ShowDialog();
-            var request = await interaction ?? throw new InvalidOperationException("The driver connection form did not accept the string.");
-            string json = JsonSerializer.Serialize(request.Preferences, ConnectionPreferencesFile.JsonOptions);
-            Program.Check(request.Secret == input && request.Preferences.Engine == engine && !request.Preferences.RememberPassword &&
-                !json.Contains("private-driver-fixture", StringComparison.Ordinal) &&
-                !request.ToString().Contains("private-driver-fixture", StringComparison.Ordinal),
+            Dialog.ShowDialog();
+            var Request = await Interaction ?? throw new InvalidOperationException("The driver connection form did not accept the string.");
+            string Json = JsonSerializer.Serialize(Request.Preferences, ConnectionPreferencesFile.JsonOptions);
+            Program.Check(Request.Secret == Input && Request.Preferences.Engine == Engine && !Request.Preferences.RememberPassword &&
+                !Json.Contains("private-driver-fixture", StringComparison.Ordinal) &&
+                !Request.ToString().Contains("private-driver-fixture", StringComparison.Ordinal),
                 "The driver receives the original input without exposing it through preferences or diagnostics.");
-            return request;
+            return Request;
         }
     }
 }

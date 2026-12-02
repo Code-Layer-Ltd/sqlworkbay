@@ -4,60 +4,60 @@ using SqlWorkbay.Core;
 
 namespace SqlWorkbay.SqlServer;
 
-public sealed partial class SqlServerCatalog(SqlServerConnectionOptions options)
+public sealed partial class SqlServerCatalog(SqlServerConnectionOptions OptionsArgument)
 {
     private const string TableFilter = "o.object_id = OBJECT_ID(QUOTENAME(@schema) + '.' + QUOTENAME(@name), N'U')";
 
-    public Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken token) =>
+    public Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken Token) =>
         ReadAsync("master", "SELECT name FROM sys.databases WHERE state = 0 AND HAS_DBACCESS(name) = 1 ORDER BY name;",
-            null, row => row.GetString(0), token);
+            null, Row => Row.GetString(0), Token);
 
-    public Task<IReadOnlyList<DatabaseObject>> ListObjectsAsync(string database, CancellationToken token) =>
-        ReadAsync(database, """
+    public Task<IReadOnlyList<DatabaseObject>> ListObjectsAsync(string Database, CancellationToken Token) =>
+        ReadAsync(Database, """
             SELECT s.name, o.name, o.type
             FROM sys.objects AS o JOIN sys.schemas AS s ON o.schema_id = s.schema_id
             WHERE o.type IN ('U','V') AND o.is_ms_shipped = 0
             ORDER BY s.name, o.name;
-            """, null, row => new DatabaseObject(row.GetString(0), row.GetString(1),
-                row.GetString(2).TrimEnd() == "V" ? DatabaseObjectKind.View : DatabaseObjectKind.Table, database), token);
+            """, null, Row => new DatabaseObject(Row.GetString(0), Row.GetString(1),
+                Row.GetString(2).TrimEnd() == "V" ? DatabaseObjectKind.View : DatabaseObjectKind.Table, Database), Token);
 
-    public Task<IReadOnlyList<string>> ListSchemasAsync(string database, CancellationToken token) =>
-        ReadAsync(database, """
+    public Task<IReadOnlyList<string>> ListSchemasAsync(string Database, CancellationToken Token) =>
+        ReadAsync(Database, """
             SELECT name FROM sys.schemas
             WHERE name = SCHEMA_NAME() OR name = 'dbo' OR schema_id BETWEEN 5 AND 16383
             ORDER BY name;
-            """, null, row => row.GetString(0), token);
+            """, null, Row => Row.GetString(0), Token);
 
-    public async Task<IReadOnlyList<CatalogColumn>> ListColumnsAsync(DatabaseObject table, CancellationToken token)
+    public async Task<IReadOnlyList<CatalogColumn>> ListColumnsAsync(DatabaseObject Table, CancellationToken Token)
     {
-        var columns = await ReadColumnsAsync(table, tablesOnly: false, token).ConfigureAwait(false);
-        return columns.Select(column => new CatalogColumn(column.Name, column.TypeDeclaration)).ToArray();
+        var Columns = await ReadColumnsAsync(Table, TablesOnly: false, Token).ConfigureAwait(false);
+        return Columns.Select(Column => new CatalogColumn(Column.Name, Column.TypeDeclaration)).ToArray();
     }
 
-    public async Task<IReadOnlyList<CatalogColumn>> ListColumnsAsync(string database, string? schema, string table, CancellationToken token)
+    public async Task<IReadOnlyList<CatalogColumn>> ListColumnsAsync(string Database, string? Schema, string Table, CancellationToken Token)
     {
-        if (schema is not null)
+        if (Schema is not null)
         {
-            return await ListColumnsAsync(new DatabaseObject(schema, table, DatabaseObjectKind.Table, database), token).ConfigureAwait(false);
+            return await ListColumnsAsync(new DatabaseObject(Schema, Table, DatabaseObjectKind.Table, Database), Token).ConfigureAwait(false);
         }
 
-        return await ReadAsync(database, """
+        return await ReadAsync(Database, """
             SELECT c.name, t.name FROM sys.columns AS c
             JOIN sys.types AS t ON t.user_type_id = c.user_type_id
             WHERE c.object_id = OBJECT_ID(QUOTENAME(@name)) ORDER BY c.column_id;
-            """, command => command.Parameters.Add("@name", SqlDbType.NVarChar, 128).Value = table,
-            row => new CatalogColumn(row.GetString(0), row.GetString(1)), token).ConfigureAwait(false);
+            """, Command => Command.Parameters.Add("@name", SqlDbType.NVarChar, 128).Value = Table,
+            Row => new CatalogColumn(Row.GetString(0), Row.GetString(1)), Token).ConfigureAwait(false);
     }
 
-    public async Task<IReadOnlyList<CatalogMember>> ListTableMembersAsync(DatabaseObject table, CatalogPart part, CancellationToken token)
+    public async Task<IReadOnlyList<CatalogMember>> ListTableMembersAsync(DatabaseObject Table, CatalogPart Part, CancellationToken Token)
     {
-        if (part == CatalogPart.Columns)
+        if (Part == CatalogPart.Columns)
         {
-            var columns = await ReadColumnsAsync(table, tablesOnly: true, token).ConfigureAwait(false);
-            return columns.Select(column => new CatalogMember(column.Name, CatalogMemberKind.Column, column.TypeDeclaration)).ToArray();
+            var Columns = await ReadColumnsAsync(Table, TablesOnly: true, Token).ConfigureAwait(false);
+            return Columns.Select(Column => new CatalogMember(Column.Name, CatalogMemberKind.Column, Column.TypeDeclaration)).ToArray();
         }
 
-        string sql = part switch
+        string Sql = Part switch
         {
             CatalogPart.Keys => $"""
                 SELECT child.name, child.type, child.type_desc, s.name
@@ -89,10 +89,10 @@ public sealed partial class SqlServerCatalog(SqlServerConnectionOptions options)
                 WHERE {TableFilter}
                 ORDER BY 1;
                 """,
-            _ => throw new ArgumentOutOfRangeException(nameof(part))
+            _ => throw new ArgumentOutOfRangeException(nameof(Part))
         };
-        return await ReadAsync(table.DatabaseName, sql, command => AddObjectParameters(command, table),
-            row => new CatalogMember(row.GetString(0), row.GetString(1).TrimEnd() switch
+        return await ReadAsync(Table.DatabaseName, Sql, Command => AddObjectParameters(Command, Table),
+            Row => new CatalogMember(Row.GetString(0), Row.GetString(1).TrimEnd() switch
             {
                 "PK" => CatalogMemberKind.PrimaryKey,
                 "UQ" => CatalogMemberKind.UniqueConstraint,
@@ -103,29 +103,29 @@ public sealed partial class SqlServerCatalog(SqlServerConnectionOptions options)
                 "IX" => CatalogMemberKind.Index,
                 "FT" => CatalogMemberKind.FullTextIndex,
                 _ => CatalogMemberKind.Unknown
-            }, row.GetString(2).Replace('_', ' '), OptionalString(row, 3)), token).ConfigureAwait(false);
+            }, Row.GetString(2).Replace('_', ' '), OptionalString(Row, 3)), Token).ConfigureAwait(false);
     }
 
-    public async Task ExecuteDdlAsync(string database, string sql, CancellationToken token)
+    public async Task ExecuteDdlAsync(string Database, string Sql, CancellationToken Token)
     {
-        await using var connection = SqlServerSession.CreateConnection(options, database);
-        await connection.OpenAsync(token).ConfigureAwait(false);
-        using var command = new SqlCommand(sql, connection) { CommandTimeout = 30 };
-        await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+        await using var Connection = SqlServerSession.CreateConnection(OptionsArgument, Database);
+        await Connection.OpenAsync(Token).ConfigureAwait(false);
+        await using var Command = new SqlCommand(Sql, Connection) { CommandTimeout = 30 };
+        await Command.ExecuteNonQueryAsync(Token).ConfigureAwait(false);
     }
 
-    public async Task<ProcessSnapshot> ListProcessesAsync(CancellationToken token)
+    public async Task<ProcessSnapshot> ListProcessesAsync(CancellationToken Token)
     {
-        await using var connection = SqlServerSession.CreateConnection(options, "master");
-        await connection.OpenAsync(token).ConfigureAwait(false);
-        using var check = new SqlCommand("SELECT HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW SERVER PERFORMANCE STATE');", connection);
-        bool serverView = await check.ExecuteScalarAsync(token).ConfigureAwait(false) is 1;
-        if (!serverView)
+        await using var Connection = SqlServerSession.CreateConnection(OptionsArgument, "master");
+        await Connection.OpenAsync(Token).ConfigureAwait(false);
+        await using var Check = new SqlCommand("SELECT HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW SERVER PERFORMANCE STATE');", Connection);
+        bool ServerView = await Check.ExecuteScalarAsync(Token).ConfigureAwait(false) is 1;
+        if (!ServerView)
         {
             return new ProcessSnapshot([], "This account can see only its inspection session. Instance-wide visibility requires VIEW SERVER PERFORMANCE STATE.");
         }
 
-        using var command = new SqlCommand("""
+        await using var Command = new SqlCommand("""
             SELECT s.session_id, s.login_name, s.host_name, DB_NAME(COALESCE(r.database_id, s.database_id)),
                 COALESCE(r.command, 'Idle'), CONVERT(bigint, r.total_elapsed_time) / 1000,
                 COALESCE(r.wait_type, r.status, s.status),
@@ -139,19 +139,19 @@ public sealed partial class SqlServerCatalog(SqlServerConnectionOptions options)
             OUTER APPLY sys.dm_exec_sql_text(r.sql_handle) AS t
             WHERE s.session_id <> @@SPID AND s.is_user_process = 1
             ORDER BY s.session_id, r.request_id;
-            """, connection) { CommandTimeout = 10 };
-        var processes = await ReadCommandAsync(command,
-            row => new ServerProcess((ulong)row.GetInt16(0), row.GetString(1), OptionalString(row, 2) ?? "", OptionalString(row, 3),
-                row.GetString(4), row.IsDBNull(5) ? null : row.GetInt64(5), OptionalString(row, 6), OptionalString(row, 7),
-                row.IsDBNull(8) ? null : row.GetInt32(8), row.IsDBNull(9) || row.GetInt32(9) == 0 ? null : row.GetInt32(9)),
-            token).ConfigureAwait(false);
-        return new ProcessSnapshot(processes);
+            """, Connection) { CommandTimeout = 10 };
+        var Processes = await ReadCommandAsync(Command,
+            Row => new ServerProcess((ulong)Row.GetInt16(0), Row.GetString(1), OptionalString(Row, 2) ?? "", OptionalString(Row, 3),
+                Row.GetString(4), Row.IsDBNull(5) ? null : Row.GetInt64(5), OptionalString(Row, 6), OptionalString(Row, 7),
+                Row.IsDBNull(8) ? null : Row.GetInt32(8), Row.IsDBNull(9) || Row.GetInt32(9) == 0 ? null : Row.GetInt32(9)),
+            Token).ConfigureAwait(false);
+        return new ProcessSnapshot(Processes);
     }
 
-    internal async Task<IReadOnlyList<SqlServerColumn>> ReadColumnsAsync(DatabaseObject table, bool tablesOnly, CancellationToken token)
+    internal async Task<IReadOnlyList<SqlServerColumn>> ReadColumnsAsync(DatabaseObject Table, bool TablesOnly, CancellationToken Token)
     {
-        return await ReadAsync(table.DatabaseName, ColumnsSql + (tablesOnly ? " AND o.type = 'U'" : " AND o.type IN ('U','V')") +
-            " ORDER BY c.column_id;", command => AddObjectParameters(command, table), ReadColumn, token).ConfigureAwait(false);
+        return await ReadAsync(Table.DatabaseName, ColumnsSql + (TablesOnly ? " AND o.type = 'U'" : " AND o.type IN ('U','V')") +
+            " ORDER BY c.column_id;", Command => AddObjectParameters(Command, Table), ReadColumn, Token).ConfigureAwait(false);
     }
 
     internal const string ColumnsSql = """
@@ -177,40 +177,40 @@ public sealed partial class SqlServerCatalog(SqlServerConnectionOptions options)
         WHERE s.name = @schema AND o.name = @name
         """;
 
-    internal static SqlServerColumn ReadColumn(SqlDataReader row) => new(row.GetString(0), row.GetString(1), row.GetInt16(2),
-        row.GetByte(3), row.GetByte(4), row.GetBoolean(5), row.GetBoolean(6), row.GetBoolean(7), row.GetByte(8),
-        row.GetBoolean(9), OptionalString(row, 10), OptionalString(row, 11), OptionalString(row, 12), OptionalString(row, 13),
-        !row.IsDBNull(14) && row.GetBoolean(14), OptionalString(row, 15), OptionalString(row, 16), row.GetInt32(17) != 0,
-        row.GetBoolean(18), row.GetString(19), row.GetBoolean(20), row.GetInt32(21), row.GetInt32(22), row.GetInt32(23), row.GetInt32(24));
+    internal static SqlServerColumn ReadColumn(SqlDataReader Row) => new(Row.GetString(0), Row.GetString(1), Row.GetInt16(2),
+        Row.GetByte(3), Row.GetByte(4), Row.GetBoolean(5), Row.GetBoolean(6), Row.GetBoolean(7), Row.GetByte(8),
+        Row.GetBoolean(9), OptionalString(Row, 10), OptionalString(Row, 11), OptionalString(Row, 12), OptionalString(Row, 13),
+        !Row.IsDBNull(14) && Row.GetBoolean(14), OptionalString(Row, 15), OptionalString(Row, 16), Row.GetInt32(17) != 0,
+        Row.GetBoolean(18), Row.GetString(19), Row.GetBoolean(20), Row.GetInt32(21), Row.GetInt32(22), Row.GetInt32(23), Row.GetInt32(24));
 
-    internal async Task<IReadOnlyList<T>> ReadAsync<T>(string database, string sql, Action<SqlCommand>? configure,
-        Func<SqlDataReader, T> read, CancellationToken token, string application = SqlServerSession.ApplicationName)
+    internal async Task<IReadOnlyList<T>> ReadAsync<T>(string Database, string Sql, Action<SqlCommand>? Configure,
+        Func<SqlDataReader, T> Read, CancellationToken Token, string Application = SqlServerSession.ApplicationName)
     {
-        await using var connection = SqlServerSession.CreateConnection(options, database, application);
-        await connection.OpenAsync(token).ConfigureAwait(false);
-        using var command = new SqlCommand(sql, connection) { CommandTimeout = 10 };
-        configure?.Invoke(command);
-        return await ReadCommandAsync(command, read, token).ConfigureAwait(false);
+        await using var Connection = SqlServerSession.CreateConnection(OptionsArgument, Database, Application);
+        await Connection.OpenAsync(Token).ConfigureAwait(false);
+        await using var Command = new SqlCommand(Sql, Connection) { CommandTimeout = 10 };
+        Configure?.Invoke(Command);
+        return await ReadCommandAsync(Command, Read, Token).ConfigureAwait(false);
     }
 
-    internal static async Task<IReadOnlyList<T>> ReadCommandAsync<T>(SqlCommand command, Func<SqlDataReader, T> read, CancellationToken token)
+    internal static async Task<IReadOnlyList<T>> ReadCommandAsync<T>(SqlCommand Command, Func<SqlDataReader, T> Read, CancellationToken Token)
     {
-        var list = new List<T>();
-        await using var reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
-        while (await reader.ReadAsync(token).ConfigureAwait(false))
+        var ListValue = new List<T>();
+        await using var Reader = await Command.ExecuteReaderAsync(Token).ConfigureAwait(false);
+        while (await Reader.ReadAsync(Token).ConfigureAwait(false))
         {
-            list.Add(read(reader));
+            ListValue.Add(Read(Reader));
         }
-        return list;
+        return ListValue;
     }
 
-    internal static void AddObjectParameters(SqlCommand command, DatabaseObject table)
+    internal static void AddObjectParameters(SqlCommand Command, DatabaseObject Table)
     {
-        command.Parameters.Add("@schema", SqlDbType.NVarChar, 128).Value = table.Schema;
-        command.Parameters.Add("@name", SqlDbType.NVarChar, 128).Value = table.Name;
+        Command.Parameters.Add("@schema", SqlDbType.NVarChar, 128).Value = Table.Schema;
+        Command.Parameters.Add("@name", SqlDbType.NVarChar, 128).Value = Table.Name;
     }
 
-    internal static string? OptionalString(SqlDataReader row, int ordinal) => row.IsDBNull(ordinal) ? null : row.GetString(ordinal);
+    internal static string? OptionalString(SqlDataReader Row, int Ordinal) => Row.IsDBNull(Ordinal) ? null : Row.GetString(Ordinal);
 }
 
 internal sealed record SqlServerColumn(string Name, string Type, short Length, byte Precision, byte Scale,

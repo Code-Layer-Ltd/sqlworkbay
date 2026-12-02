@@ -10,99 +10,99 @@ namespace SqlWorkbay.SmokeTests;
 
 internal static partial class WindowChecks
 {
-    private static async Task CheckEditorSearchAsync(MainWindow window, QueryPane query)
+    private static async Task CheckEditorSearchAsync(MainWindow Window, QueryPane Query)
     {
-        var editor = query.Editor;
-        string original = editor.Text;
-        int originalStart = editor.SelectionStart;
-        int originalLength = editor.SelectionLength;
-        var panel = Find<Border>(query, "EditorSearchPanel");
-        var find = Find<TextBox>(query, "EditorFindInput");
-        var replace = Find<TextBox>(query, "EditorReplaceInput");
-        var status = Find<TextBlock>(query, "EditorSearchStatus");
-        var matchCase = Find<CheckBox>(query, "EditorSearchMatchCase");
-        var next = Find<Button>(query, "EditorFindNextButton");
+        var Editor = Query.Editor;
+        string Original = Editor.Text;
+        int OriginalStart = Editor.SelectionStart;
+        int OriginalLength = Editor.SelectionLength;
+        var Panel = Find<Border>(Query, "EditorSearchPanel");
+        var FindValue = Find<TextBox>(Query, "EditorFindInput");
+        var Replace = Find<TextBox>(Query, "EditorReplaceInput");
+        var Status = Find<TextBlock>(Query, "EditorSearchStatus");
+        var MatchCase = Find<CheckBox>(Query, "EditorSearchMatchCase");
+        var Next = Find<Button>(Query, "EditorFindNextButton");
 
         try
         {
-            const string sample = "SELECT Alpha, ALPHA, alpha FROM alpha;";
-            editor.Text = sample;
-            editor.Select(0, 6);
-            Program.Check(window.InputBindings.OfType<KeyBinding>().Any(binding => binding.Key == Key.F &&
-                binding.Modifiers == ModifierKeys.Control && binding.Command == MainWindow.FindInEditorCommand) &&
-                window.InputBindings.OfType<KeyBinding>().Any(binding => binding.Key == Key.H &&
-                    binding.Modifiers == ModifierKeys.Control && binding.Command == MainWindow.ReplaceInEditorCommand),
+            const string Sample = "SELECT Alpha, ALPHA, alpha FROM alpha;";
+            Editor.Text = Sample;
+            Editor.Select(0, 6);
+            Program.Check(Window.InputBindings.OfType<KeyBinding>().Any(Binding => Binding.Key == Key.F &&
+                Binding.Modifiers == ModifierKeys.Control && Binding.Command == MainWindow.FindInEditorCommand) &&
+                Window.InputBindings.OfType<KeyBinding>().Any(Binding => Binding.Key == Key.H &&
+                    Binding.Modifiers == ModifierKeys.Control && Binding.Command == MainWindow.ReplaceInEditorCommand),
                 "Find and Replace must have their editor shortcuts.");
-            MainWindow.FindInEditorCommand.Execute(null, window);
-            Program.Check(panel.Visibility == Visibility.Visible && find.Text == "SELECT" && editor.SearchMatch == (0, 6),
+            MainWindow.FindInEditorCommand.Execute(null, Window);
+            Program.Check(Panel.Visibility == Visibility.Visible && FindValue.Text == "SELECT" && Editor.SearchMatch == (0, 6),
                 "Find must open in the active query and seed a single-line selection.");
 
-            find.Text = "alpha";
-            Program.Check(editor.SearchMatch == (sample.IndexOf("Alpha", StringComparison.Ordinal), 5),
+            FindValue.Text = "alpha";
+            Program.Check(Editor.SearchMatch == (Sample.IndexOf("Alpha", StringComparison.Ordinal), 5),
                 "Find must match case-insensitively by default.");
-            Click(next);
-            Program.Check(editor.SearchMatch == (sample.IndexOf("ALPHA", StringComparison.Ordinal), 5) && query.SelectedSql == "SELECT",
+            Click(Next);
+            Program.Check(Editor.SearchMatch == (Sample.IndexOf("ALPHA", StringComparison.Ordinal), 5) && Query.SelectedSql == "SELECT",
                 "Find next must highlight the next match without changing the SQL selected for execution.");
-            MainWindow.FindPreviousInEditorCommand.Execute(null, window);
-            MainWindow.FindPreviousInEditorCommand.Execute(null, window);
-            Program.Check(editor.SearchMatch == (sample.LastIndexOf("alpha", StringComparison.Ordinal), 5) && status.Text == "Wrapped",
+            MainWindow.FindPreviousInEditorCommand.Execute(null, Window);
+            MainWindow.FindPreviousInEditorCommand.Execute(null, Window);
+            Program.Check(Editor.SearchMatch == (Sample.LastIndexOf("alpha", StringComparison.Ordinal), 5) && Status.Text == "Wrapped",
                 "Find previous must wrap to the end of the document.");
-            matchCase.IsChecked = true;
-            Program.Check(editor.SearchMatch == (sample.IndexOf("alpha", StringComparison.Ordinal), 5),
+            MatchCase.IsChecked = true;
+            Program.Check(Editor.SearchMatch == (Sample.IndexOf("alpha", StringComparison.Ordinal), 5),
                 "Match case must skip occurrences with a different case.");
 
-            MainWindow.ReplaceInEditorCommand.Execute(null, window);
-            Program.Check(Find<DockPanel>(query, "EditorReplaceRow").Visibility == Visibility.Visible,
+            MainWindow.ReplaceInEditorCommand.Execute(null, Window);
+            Program.Check(Find<DockPanel>(Query, "EditorReplaceRow").Visibility == Visibility.Visible,
                 "Replace must show the replacement field without resetting the search.");
-            replace.Text = "row";
-            Click(Find<Button>(query, "EditorReplaceButton"));
-            const string singleReplacement = "SELECT Alpha, ALPHA, row FROM alpha;";
-            Program.Check(editor.Text == singleReplacement && editor.SearchMatch ==
-                (singleReplacement.LastIndexOf("alpha", StringComparison.Ordinal), 5),
+            Replace.Text = "row";
+            Click(Find<Button>(Query, "EditorReplaceButton"));
+            const string SingleReplacement = "SELECT Alpha, ALPHA, row FROM alpha;";
+            Program.Check(Editor.Text == SingleReplacement && Editor.SearchMatch ==
+                (SingleReplacement.LastIndexOf("alpha", StringComparison.Ordinal), 5),
                 "Replace must change only the highlighted occurrence and advance to the next.");
 
-            matchCase.IsChecked = false;
-            replace.Text = "item";
-            Click(Find<Button>(query, "EditorReplaceAllButton"));
-            Program.Check(editor.Text == "SELECT item, item, row FROM item;" && status.Text == "Replaced 3 matches" &&
-                query.SelectedSql == "SELECT", "Replace All must change every match without changing the selected SQL.");
-            Program.Check(editor.Undo() && editor.Text == singleReplacement && editor.Undo() && editor.Text == sample,
+            MatchCase.IsChecked = false;
+            Replace.Text = "item";
+            Click(Find<Button>(Query, "EditorReplaceAllButton"));
+            Program.Check(Editor.Text == "SELECT item, item, row FROM item;" && Status.Text == "Replaced 3 matches" &&
+                Query.SelectedSql == "SELECT", "Replace All must change every match without changing the selected SQL.");
+            Program.Check(Editor.Undo() && Editor.Text == SingleReplacement && Editor.Undo() && Editor.Text == Sample,
                 "Each replacement command must produce one undo step.");
-            editor.Select(0, 6);
-            find.Text = "missing text";
-            Program.Check(editor.SearchMatch is null && status.Text == "No matches" && !next.IsEnabled,
+            Editor.Select(0, 6);
+            FindValue.Text = "missing text";
+            Program.Check(Editor.SearchMatch is null && Status.Text == "No matches" && !Next.IsEnabled,
                 "An unsuccessful search must clear the highlight and disable navigation.");
 
-            find.Text = "alpha";
+            FindValue.Text = "alpha";
             PressEscape();
-            Program.Check(panel.Visibility == Visibility.Collapsed && editor.SearchMatch is null && query.SelectedSql == "SELECT",
+            Program.Check(Panel.Visibility == Visibility.Collapsed && Editor.SearchMatch is null && Query.SelectedSql == "SELECT",
                 "Escape must dismiss Find and Replace, clear the highlight, and preserve the original selection.");
 
-            editor.Text = "SELECT needle;\r\n" + string.Concat(Enumerable.Repeat("-- Long script padding\r\n", 45_000));
-            editor.CaretIndex = 0;
-            editor.ScrollToHome();
-            MainWindow.FindInEditorCommand.Execute(null, window);
-            find.Text = "needle";
-            window.UpdateLayout();
+            Editor.Text = "SELECT needle;\r\n" + string.Concat(Enumerable.Repeat("-- Long script padding\r\n", 45_000));
+            Editor.CaretIndex = 0;
+            Editor.ScrollToHome();
+            MainWindow.FindInEditorCommand.Execute(null, Window);
+            FindValue.Text = "needle";
+            Window.UpdateLayout();
             await Dispatcher.Yield(DispatcherPriority.Input);
-            var adorners = AdornerLayer.GetAdornerLayer(editor).GetAdorners(editor) ?? [];
-            Program.Check(editor.HighlightTokens.Count == 0 && editor.SearchMatch == (7, 6) &&
-                adorners.Any(adorner => VisualTreeHelper.GetChildrenCount(adorner) == 1 &&
-                    VisualTreeHelper.GetChild(adorner, 0) is DrawingVisual { Drawing.Bounds.IsEmpty: false }),
+            var Adorners = AdornerLayer.GetAdornerLayer(Editor).GetAdorners(Editor) ?? [];
+            Program.Check(Editor.HighlightTokens.Count == 0 && Editor.SearchMatch == (7, 6) &&
+                Adorners.Any(Adorner => VisualTreeHelper.GetChildrenCount(Adorner) == 1 &&
+                    VisualTreeHelper.GetChild(Adorner, 0) is DrawingVisual { Drawing.Bounds.IsEmpty: false }),
                 "A search match must still be drawn when a long script uses the editor's native text rendering.");
         }
         finally
         {
-            if (panel.Visibility == Visibility.Visible)
+            if (Panel.Visibility == Visibility.Visible)
             {
                 PressEscape();
             }
-            editor.Text = original;
-            editor.Select(originalStart, originalLength);
+            Editor.Text = Original;
+            Editor.Select(OriginalStart, OriginalLength);
         }
         Console.WriteLine("PASS query editor find, replace, match navigation, selection, and undo");
 
-        void PressEscape() => find.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(find), 0, Key.Escape)
+        void PressEscape() => FindValue.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(FindValue), 0, Key.Escape)
         {
             RoutedEvent = Keyboard.PreviewKeyDownEvent
         });

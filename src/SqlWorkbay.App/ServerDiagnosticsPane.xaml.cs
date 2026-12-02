@@ -8,25 +8,25 @@ namespace SqlWorkbay.App;
 
 public partial class ServerDiagnosticsPane : UserControl
 {
-    private readonly WorkbayServer _server;
-    private readonly List<ActivitySample> _activity = [];
-    private readonly List<DeadlockReport> _observedDeadlocks = [];
-    private readonly List<DigestSample> _digestSamples = [];
-    private string? _digestDatabase;
-    private Dictionary<string, ServerWait> _previousWaits = new(StringComparer.Ordinal);
-    private ServerHealth? _previousHealth;
-    private RunningOperation? _operation;
-    private bool _started;
-    private bool _closed;
+    private readonly WorkbayServer Server;
+    private readonly List<ActivitySample> Activity = [];
+    private readonly List<DeadlockReport> ObservedDeadlocks = [];
+    private readonly List<DigestSample> DigestSamples = [];
+    private string? DigestDatabase;
+    private Dictionary<string, ServerWait> PreviousWaits = new(StringComparer.Ordinal);
+    private ServerHealth? PreviousHealth;
+    private RunningOperation? Operation;
+    private bool Started;
+    private bool Closed;
 
-    internal ServerDiagnosticsPane(WorkbayServer server)
+    internal ServerDiagnosticsPane(WorkbayServer TargetServer)
     {
-        _server = server;
+        Server = TargetServer;
         InitializeComponent();
-        DatabaseChoice[] databases = [new(IsMySql ? "All databases" : "Choose a database", null),
-            .. server.DatabaseNodes.Keys.Select(name => new DatabaseChoice(name, name))];
-        DatabasePicker.ItemsSource = databases;
-        DatabasePicker.SelectedItem = databases.FirstOrDefault(choice => choice.Name == server.Database) ?? databases[0];
+        DatabaseChoice[] Databases = [new(IsMySql ? "All databases" : "Choose a database", null),
+            .. TargetServer.DatabaseNodes.Keys.Select(Name => new DatabaseChoice(Name, Name))];
+        DatabasePicker.ItemsSource = Databases;
+        DatabasePicker.SelectedItem = Databases.FirstOrDefault(Choice => Choice.Name == TargetServer.Database) ?? Databases[0];
         WindowPicker.ItemsSource = new WindowChoice[]
         {
             new("Last hour", 1), new("Last 6 hours", 6), new("Last 24 hours", 24), new("Last 7 days", 168)
@@ -44,31 +44,31 @@ public partial class ServerDiagnosticsPane : UserControl
 
     internal event Action<WorkloadQuery>? OpenQueryRequested;
 
-    private bool IsMySql => _server.Engine == DatabaseEngine.MySql;
+    private bool IsMySql => Server.Engine == DatabaseEngine.MySql;
     private int WindowHours => (WindowPicker.SelectedItem as WindowChoice)?.Hours ?? 24;
     private WorkloadRanking Ranking => RankingPicker.SelectedIndex == 1 ? WorkloadRanking.Regressions : WorkloadRanking.TotalTime;
 
-    private async void LoadDiagnostics(object sender, RoutedEventArgs e)
+    private async void LoadDiagnosticsAsync(object Sender, RoutedEventArgs E)
     {
-        if (!_started)
+        if (!Started)
         {
-            _started = true;
+            Started = true;
             await RefreshAsync();
         }
     }
 
-    private async void ChangeView(object sender, SelectionChangedEventArgs e)
+    private async void ChangeViewAsync(object Sender, SelectionChangedEventArgs E)
     {
-        if (_started && ReferenceEquals(e.Source, Views))
+        if (Started && ReferenceEquals(E.Source, Views))
         {
             UpdateView();
             await RefreshAsync();
         }
     }
 
-    private async void ChangeFilter(object sender, SelectionChangedEventArgs e)
+    private async void ChangeFilterAsync(object Sender, SelectionChangedEventArgs E)
     {
-        if (_started && _operation is null && !_closed)
+        if (Started && Operation is null && !Closed)
         {
             if (ReferenceEquals(Views.SelectedItem, WorkloadTab))
             {
@@ -85,363 +85,365 @@ public partial class ServerDiagnosticsPane : UserControl
 
     private void UpdateView()
     {
-        bool workload = ReferenceEquals(Views.SelectedItem, WorkloadTab);
-        bool events = ReferenceEquals(Views.SelectedItem, EventsTab);
-        bool auto = !events && (IsMySql || (!workload && !ReferenceEquals(Views.SelectedItem, DeadlocksTab)));
-        if (!auto)
+        bool Workload = ReferenceEquals(Views.SelectedItem, WorkloadTab);
+        bool Events = ReferenceEquals(Views.SelectedItem, EventsTab);
+        bool Auto = !Events && (IsMySql || (!Workload && !ReferenceEquals(Views.SelectedItem, DeadlocksTab)));
+        if (!Auto)
         {
             AutoRefresh.DisableAutoRefresh();
         }
-        AutoRefresh.Visibility = Show(auto);
-        DatabasePicker.Visibility = Show(workload);
-        WindowPicker.Visibility = RankingPicker.Visibility = Show(workload && !IsMySql);
-        SessionPicker.Visibility = Show(events);
+        AutoRefresh.Visibility = Show(Auto);
+        DatabasePicker.Visibility = Show(Workload);
+        WindowPicker.Visibility = RankingPicker.Visibility = Show(Workload && !IsMySql);
+        SessionPicker.Visibility = Show(Events);
         PreviousColumn.Visibility = ChangeColumn.Visibility = Show(!IsMySql && Ranking == WorkloadRanking.Regressions);
         UpdateActionButtons();
     }
 
-    private async void RefreshFromButton(object sender, RoutedEventArgs e) => await RefreshAsync();
+    private async void RefreshFromButtonAsync(object Sender, RoutedEventArgs E) => await RefreshAsync();
 
-    private void CancelRefresh(object sender, RoutedEventArgs e)
+    private void CancelRefresh(object Sender, RoutedEventArgs E)
     {
-        _operation?.Cancel();
+        Operation?.Cancel();
         CancelButton.IsEnabled = false;
     }
 
-    private Task RefreshAsync() => RunAsync("Reading server diagnostics…", async token =>
+    private Task RefreshAsync() => RunAsync("Reading server diagnostics…", async Token =>
     {
         if (ReferenceEquals(Views.SelectedItem, HealthTab))
         {
-            var snapshot = await _server.ReadServerHealthAsync(token);
-            token.ThrowIfCancellationRequested();
-            HealthGrid.ItemsSource = snapshot.Metrics;
-            UpdateActivity(snapshot);
-            SetStatus(snapshot.Source, snapshot.Note, $"{snapshot.Metrics.Count} metrics");
+            var Snapshot = await Server.ReadServerHealthAsync(Token);
+            Token.ThrowIfCancellationRequested();
+            HealthGrid.ItemsSource = Snapshot.Metrics;
+            UpdateActivity(Snapshot);
+            SetStatus(Snapshot.Source, Snapshot.Note, $"{Snapshot.Metrics.Count} metrics");
         }
         else if (ReferenceEquals(Views.SelectedItem, WaitsTab))
         {
-            var snapshot = await _server.ReadServerWaitsAsync(token);
-            token.ThrowIfCancellationRequested();
-            ShowWaits(snapshot);
+            var Snapshot = await Server.ReadServerWaitsAsync(Token);
+            Token.ThrowIfCancellationRequested();
+            ShowWaits(Snapshot);
         }
         else if (ReferenceEquals(Views.SelectedItem, BlockingTab))
         {
-            var snapshot = await _server.ReadBlockingAsync(token);
-            token.ThrowIfCancellationRequested();
-            var previous = BlockingGrid.SelectedItem as BlockingWait;
-            BlockingGrid.ItemsSource = snapshot.Rows;
-            BlockingGrid.SelectedItem = snapshot.Rows.FirstOrDefault(row => previous is not null &&
-                (row.WaitingSession, row.BlockingSession, row.Resource) == (previous.WaitingSession, previous.BlockingSession, previous.Resource));
-            SetStatus(snapshot.Source, snapshot.Note, snapshot.Rows.Count == 0 ? "No blocking relationships returned" :
-                $"{snapshot.Rows.Count:N0} blocking relationships");
+            var Snapshot = await Server.ReadBlockingAsync(Token);
+            Token.ThrowIfCancellationRequested();
+            var Previous = BlockingGrid.SelectedItem as BlockingWait;
+            BlockingGrid.ItemsSource = Snapshot.Rows;
+            BlockingGrid.SelectedItem = Snapshot.Rows.FirstOrDefault(Row => Previous is not null &&
+                (Row.WaitingSession, Row.BlockingSession, Row.Resource) == (Previous.WaitingSession, Previous.BlockingSession, Previous.Resource));
+            SetStatus(Snapshot.Source, Snapshot.Note, Snapshot.Rows.Count == 0 ? "No blocking relationships returned" :
+                $"{Snapshot.Rows.Count:N0} blocking relationships");
         }
         else if (ReferenceEquals(Views.SelectedItem, DeadlocksTab))
         {
-            var snapshot = await _server.ReadDeadlocksAsync(token);
-            token.ThrowIfCancellationRequested();
-            ShowDeadlocks(snapshot);
+            var Snapshot = await Server.ReadDeadlocksAsync(Token);
+            Token.ThrowIfCancellationRequested();
+            ShowDeadlocks(Snapshot);
         }
         else if (ReferenceEquals(Views.SelectedItem, WorkloadTab))
         {
-            string? database = (DatabasePicker.SelectedItem as DatabaseChoice)?.Name;
-            var snapshot = await _server.ReadWorkloadAsync(database, WindowHours, Ranking, token);
-            token.ThrowIfCancellationRequested();
+            string? Database = (DatabasePicker.SelectedItem as DatabaseChoice)?.Name;
+            var Snapshot = await Server.ReadWorkloadAsync(Database, WindowHours, Ranking, Token);
+            Token.ThrowIfCancellationRequested();
             if (IsMySql)
             {
-                RecordDigests(database, snapshot.Rows);
+                RecordDigests(Database, Snapshot.Rows);
             }
-            string? key = (WorkloadGrid.SelectedItem as WorkloadQuery)?.Key;
-            WorkloadGrid.ItemsSource = snapshot.Rows;
-            WorkloadGrid.SelectedItem = snapshot.Rows.FirstOrDefault(row => row.Key == key);
-            SetStatus(snapshot.Source, snapshot.Note, $"{snapshot.Rows.Count:N0} statements");
+            string? Key = (WorkloadGrid.SelectedItem as WorkloadQuery)?.Key;
+            WorkloadGrid.ItemsSource = Snapshot.Rows;
+            WorkloadGrid.SelectedItem = Snapshot.Rows.FirstOrDefault(Row => Row.Key == Key);
+            SetStatus(Snapshot.Source, Snapshot.Note, $"{Snapshot.Rows.Count:N0} statements");
         }
         else
         {
-            await RefreshEventsAsync(token);
+            await RefreshEventsAsync(Token);
         }
     });
 
-    private void RecordDigests(string? database, IReadOnlyList<WorkloadQuery> rows)
+    private void RecordDigests(string? Database, IReadOnlyList<WorkloadQuery> Rows)
     {
-        if (database != _digestDatabase)
+        if (Database != DigestDatabase)
         {
-            _digestSamples.Clear();
-            _digestDatabase = database;
+            DigestSamples.Clear();
+            DigestDatabase = Database;
         }
-        _digestSamples.Add(new DigestSample(DateTimeOffset.UtcNow, rows.ToDictionary(row => row.Key,
-            row => new DigestCounter(row.Executions, row.TotalMs, row.Errors, row.FirstSeen), StringComparer.Ordinal)));
-        if (_digestSamples.Count > 60)
+        DigestSamples.Add(new DigestSample(DateTimeOffset.UtcNow, Rows.ToDictionary(Row => Row.Key,
+            Row => new DigestCounter(Row.Executions, Row.TotalMs, Row.Errors, Row.FirstSeen), StringComparer.Ordinal)));
+        if (DigestSamples.Count > 60)
         {
-            _digestSamples.RemoveAt(0);
+            DigestSamples.RemoveAt(0);
         }
     }
 
-    private QueryWorkloadDetail ReadObservedIntervals(string key)
+    private QueryWorkloadDetail ReadObservedIntervals(string Key)
     {
-        var intervals = new List<QueryInterval>();
-        for (int index = _digestSamples.Count - 1; index > 0; index--)
+        var Intervals = new List<QueryInterval>();
+        for (int Index = DigestSamples.Count - 1; Index > 0; Index--)
         {
-            var before = _digestSamples[index - 1];
-            var after = _digestSamples[index];
-            if (before.Counters.TryGetValue(key, out var previous) && after.Counters.TryGetValue(key, out var current) &&
-                current.FirstSeen == previous.FirstSeen && current.Executions > previous.Executions &&
-                current.TotalMs >= previous.TotalMs && current.Errors >= previous.Errors)
+            var Before = DigestSamples[Index - 1];
+            var After = DigestSamples[Index];
+            if (Before.Counters.TryGetValue(Key, out var Previous) && After.Counters.TryGetValue(Key, out var Current) &&
+                Current.FirstSeen == Previous.FirstSeen && Current.Executions > Previous.Executions &&
+                Current.TotalMs >= Previous.TotalMs && Current.Errors >= Previous.Errors)
             {
-                ulong executions = current.Executions - previous.Executions;
-                double total = current.TotalMs - previous.TotalMs;
-                intervals.Add(new QueryInterval(before.Time, after.Time, executions, total / executions,
-                    total, current.Errors - previous.Errors));
+                ulong Executions = Current.Executions - Previous.Executions;
+                double Total = Current.TotalMs - Previous.TotalMs;
+                Intervals.Add(new QueryInterval(Before.Time, After.Time, Executions, Total / Executions,
+                    Total, Current.Errors - Previous.Errors));
             }
         }
-        string note = "Intervals compare matching digest counters from up to 60 refreshes in this tab.";
-        if (intervals.Count == 0)
+        string Note = "Intervals compare matching digest counters from up to 60 refreshes in this tab.";
+        if (Intervals.Count == 0)
         {
-            note += " Two samples with activity for this digest are needed.";
+            Note += " Two samples with activity for this digest are needed.";
         }
-        return new QueryWorkloadDetail(intervals, [], note);
+        return new QueryWorkloadDetail(Intervals, [], Note);
     }
 
-    private void ShowWaits(DiagnosticResult<ServerWait> snapshot)
+    private void ShowWaits(DiagnosticResult<ServerWait> Snapshot)
     {
-        var rows = snapshot.Rows.Select(wait =>
+        var Rows = Snapshot.Rows.Select(Wait =>
         {
-            if (_previousWaits.TryGetValue(wait.Name, out var previous) && wait.Count >= previous.Count && wait.TotalMs >= previous.TotalMs)
+            if (PreviousWaits.TryGetValue(Wait.Name, out var Previous) && Wait.Count >= Previous.Count && Wait.TotalMs >= Previous.TotalMs)
             {
-                return wait with { RecentMs = wait.TotalMs - previous.TotalMs };
+                return Wait with { RecentMs = Wait.TotalMs - Previous.TotalMs };
             }
-            return wait;
-        }).OrderByDescending(wait => wait.RecentMs).ThenByDescending(wait => wait.TotalMs).ToArray();
-        _previousWaits = snapshot.Rows.ToDictionary(wait => wait.Name, StringComparer.Ordinal);
-        WaitsGrid.ItemsSource = rows;
-        SetStatus(snapshot.Source, snapshot.Note, $"{rows.Length:N0} wait types");
+            return Wait;
+        }).OrderByDescending(Wait => Wait.RecentMs).ThenByDescending(Wait => Wait.TotalMs).ToArray();
+        PreviousWaits = Snapshot.Rows.ToDictionary(Wait => Wait.Name, StringComparer.Ordinal);
+        WaitsGrid.ItemsSource = Rows;
+        SetStatus(Snapshot.Source, Snapshot.Note, $"{Rows.Length:N0} wait types");
     }
 
-    private void ShowDeadlocks(DiagnosticResult<DeadlockReport> snapshot)
+    private void ShowDeadlocks(DiagnosticResult<DeadlockReport> Snapshot)
     {
-        var previous = DeadlocksGrid.SelectedItem as DeadlockReport;
-        IReadOnlyList<DeadlockReport> reports = snapshot.Rows;
+        var Previous = DeadlocksGrid.SelectedItem as DeadlockReport;
+        IReadOnlyList<DeadlockReport> Reports = Snapshot.Rows;
         if (IsMySql)
         {
-            foreach (var report in snapshot.Rows)
+            foreach (var Report in Snapshot.Rows)
             {
-                if (!_observedDeadlocks.Any(existing => existing.Detail == report.Detail))
+                if (!ObservedDeadlocks.Any(Existing => Existing.Detail == Report.Detail))
                 {
-                    _observedDeadlocks.Insert(0, report);
+                    ObservedDeadlocks.Insert(0, Report);
                 }
             }
-            if (_observedDeadlocks.Count > 50)
+            if (ObservedDeadlocks.Count > 50)
             {
-                _observedDeadlocks.RemoveRange(50, _observedDeadlocks.Count - 50);
+                ObservedDeadlocks.RemoveRange(50, ObservedDeadlocks.Count - 50);
             }
-            reports = _observedDeadlocks.ToArray();
+            Reports = ObservedDeadlocks.ToArray();
         }
-        DeadlocksGrid.ItemsSource = reports;
-        DeadlocksGrid.SelectedItem = reports.FirstOrDefault(report => report.Detail == previous?.Detail) ?? reports.FirstOrDefault();
-        SetStatus(snapshot.Source, snapshot.Note, $"{reports.Count:N0} retained reports");
+        DeadlocksGrid.ItemsSource = Reports;
+        DeadlocksGrid.SelectedItem = Reports.FirstOrDefault(Report => Report.Detail == Previous?.Detail) ??
+            (Reports.Count > 0 ? Reports[0] : null);
+        SetStatus(Snapshot.Source, Snapshot.Note, $"{Reports.Count:N0} retained reports");
     }
 
-    private async Task RefreshEventsAsync(CancellationToken token)
+    private async Task RefreshEventsAsync(CancellationToken Token)
     {
-        var catalog = _server.SqlServer!;
-        string? selected = (SessionPicker.SelectedItem as DiagnosticEventSession)?.Name;
-        var sessions = await catalog.ListEventSessionsAsync(token);
-        token.ThrowIfCancellationRequested();
-        var session = sessions.Rows.FirstOrDefault(item => item.Name == selected) ??
-            sessions.Rows.FirstOrDefault(item => item.Name == "system_health") ?? sessions.Rows.FirstOrDefault();
-        SessionPicker.ItemsSource = sessions.Rows;
-        SessionPicker.SelectedItem = session;
-        if (session is null)
+        var Catalog = Server.SqlServer!;
+        string? Selected = (SessionPicker.SelectedItem as DiagnosticEventSession)?.Name;
+        var Sessions = await Catalog.ListEventSessionsAsync(Token);
+        Token.ThrowIfCancellationRequested();
+        var Session = Sessions.Rows.FirstOrDefault(Item => Item.Name == Selected) ??
+            Sessions.Rows.FirstOrDefault(Item => Item.Name == "system_health") ??
+            (Sessions.Rows.Count > 0 ? Sessions.Rows[0] : null);
+        SessionPicker.ItemsSource = Sessions.Rows;
+        SessionPicker.SelectedItem = Session;
+        if (Session is null)
         {
             EventsGrid.ItemsSource = null;
-            SetStatus(sessions.Source, sessions.Note, "No readable sessions");
+            SetStatus(Sessions.Source, Sessions.Note, "No readable sessions");
             return;
         }
-        var snapshot = await catalog.ReadSessionEventsAsync(session.Name, token);
-        token.ThrowIfCancellationRequested();
-        EventsGrid.ItemsSource = snapshot.Rows;
-        SetStatus(snapshot.Source, snapshot.Note, $"{snapshot.Rows.Count:N0} events");
+        var Snapshot = await Catalog.ReadSessionEventsAsync(Session.Name, Token);
+        Token.ThrowIfCancellationRequested();
+        EventsGrid.ItemsSource = Snapshot.Rows;
+        SetStatus(Snapshot.Source, Snapshot.Note, $"{Snapshot.Rows.Count:N0} events");
     }
 
-    private void UpdateActivity(ServerHealth snapshot)
+    private void UpdateActivity(ServerHealth Snapshot)
     {
-        double? rate = null;
-        if (_previousHealth is { ActivityCount: { } previous, UptimeSeconds: { } previousUptime } before &&
-            snapshot is { ActivityCount: { } count, UptimeSeconds: { } uptime })
+        double? Rate = null;
+        if (PreviousHealth is { ActivityCount: { } Previous, UptimeSeconds: { } PreviousUptime } Before &&
+            Snapshot is { ActivityCount: { } Count, UptimeSeconds: { } Uptime })
         {
-            double elapsed = (snapshot.CapturedAt - before.CapturedAt).TotalSeconds;
-            if (elapsed > 0 && count >= previous && uptime >= previousUptime && Math.Abs(uptime - previousUptime - elapsed) < 5)
+            double Elapsed = (Snapshot.CapturedAt - Before.CapturedAt).TotalSeconds;
+            if (Elapsed > 0 && Count >= Previous && Uptime >= PreviousUptime && Math.Abs(Uptime - PreviousUptime - Elapsed) < 5)
             {
-                rate = (count - previous) / elapsed;
+                Rate = (Count - Previous) / Elapsed;
             }
         }
-        if (rate is null)
+        if (Rate is null)
         {
-            _activity.Clear();
+            Activity.Clear();
         }
         else
         {
-            _activity.Add(new ActivitySample(snapshot.CapturedAt, rate.Value));
-            if (_activity.Count > 90)
+            Activity.Add(new ActivitySample(Snapshot.CapturedAt, Rate.Value));
+            if (Activity.Count > 90)
             {
-                _activity.RemoveAt(0);
+                Activity.RemoveAt(0);
             }
         }
-        _previousHealth = snapshot;
-        ActivityHeading.Text = rate is { } current ? $"{snapshot.ActivityLabel} · {current:N2}" : snapshot.ActivityLabel;
-        ActivityNote.Text = snapshot.ActivityCount is null ? "The server returned no activity counter." :
-            _activity.Count == 0 ? "Refresh again to measure activity between samples." :
-            $"Observed {_activity[0].Time.LocalDateTime:T} to {_activity[^1].Time.LocalDateTime:T} · " +
-            $"Peak {_activity.Max(sample => sample.Rate):N2}/sec · Samples are kept in this tab.";
+        PreviousHealth = Snapshot;
+        ActivityHeading.Text = Rate is { } Current ? $"{Snapshot.ActivityLabel} · {Current:N2}" : Snapshot.ActivityLabel;
+        ActivityNote.Text = Snapshot.ActivityCount is null ? "The server returned no activity counter." :
+            Activity.Count == 0 ? "Refresh again to measure activity between samples." :
+            $"Observed {Activity[0].Time.LocalDateTime:T} to {Activity[^1].Time.LocalDateTime:T} · " +
+            $"Peak {Activity.Max(Sample => Sample.Rate):N2}/sec · Samples are kept in this tab.";
         DrawChart();
     }
 
-    private void ResizeChart(object sender, SizeChangedEventArgs e) => DrawChart();
+    private void ResizeChart(object Sender, SizeChangedEventArgs E) => DrawChart();
 
     private void DrawChart()
     {
         ActivityChart.Children.Clear();
-        if (_activity.Count == 0 || ActivityChart.ActualWidth <= 0 || ActivityChart.ActualHeight <= 0)
+        if (Activity.Count == 0 || ActivityChart.ActualWidth <= 0 || ActivityChart.ActualHeight <= 0)
         {
             return;
         }
-        double seconds = (_activity[^1].Time - _activity[0].Time).TotalSeconds;
-        double peak = Math.Max(1, _activity.Max(sample => sample.Rate));
-        double width = ActivityChart.ActualWidth;
-        double height = ActivityChart.ActualHeight - 3;
-        var points = _activity.Select(sample => new Point(
-            seconds == 0 ? width / 2 : 1 + (sample.Time - _activity[0].Time).TotalSeconds / seconds * (width - 2),
-            1 + (1 - sample.Rate / peak) * height)).ToArray();
-        if (points.Length == 1)
+        double Seconds = (Activity[^1].Time - Activity[0].Time).TotalSeconds;
+        double Peak = Math.Max(1, Activity.Max(Sample => Sample.Rate));
+        double WidthValue = ActivityChart.ActualWidth;
+        double HeightValue = ActivityChart.ActualHeight - 3;
+        var PointsValue = Activity.Select(Sample => new Point(
+            Seconds == 0 ? WidthValue / 2 : 1 + ((Sample.Time - Activity[0].Time).TotalSeconds / Seconds * (WidthValue - 2)),
+            1 + ((1 - (Sample.Rate / Peak)) * HeightValue))).ToArray();
+        if (PointsValue.Length == 1)
         {
-            var marker = new Ellipse { Width = 6, Height = 6 };
-            marker.SetResourceReference(Shape.FillProperty, "Accent");
-            Canvas.SetLeft(marker, points[0].X - 3);
-            Canvas.SetTop(marker, points[0].Y - 3);
-            ActivityChart.Children.Add(marker);
+            var Marker = new Ellipse { Width = 6, Height = 6 };
+            Marker.SetResourceReference(Shape.FillProperty, "Accent");
+            Canvas.SetLeft(Marker, PointsValue[0].X - 3);
+            Canvas.SetTop(Marker, PointsValue[0].Y - 3);
+            ActivityChart.Children.Add(Marker);
         }
         else
         {
-            var line = new Polyline { Points = new PointCollection(points), StrokeThickness = 2 };
-            line.SetResourceReference(Shape.StrokeProperty, "Accent");
-            ActivityChart.Children.Add(line);
+            var Line = new Polyline { Points = new PointCollection(PointsValue), StrokeThickness = 2 };
+            Line.SetResourceReference(Shape.StrokeProperty, "Accent");
+            ActivityChart.Children.Add(Line);
         }
     }
 
-    private void SelectBlocking(object sender, SelectionChangedEventArgs e)
+    private void SelectBlocking(object Sender, SelectionChangedEventArgs E)
     {
-        BlockingDetail.Text = BlockingGrid.SelectedItem is BlockingWait wait
-            ? $"Waiting session {wait.WaitingSession?.ToString() ?? "(unavailable)"}\n{wait.WaitingStatement ?? "(statement unavailable)"}\n\n" +
-              $"Blocking session {wait.BlockingSession?.ToString() ?? "(unavailable)"}\n{wait.BlockingStatement ?? "(no visible statement)"}"
+        BlockingDetail.Text = BlockingGrid.SelectedItem is BlockingWait Wait
+            ? $"Waiting session {Wait.WaitingSession?.ToString() ?? "(unavailable)"}\n{Wait.WaitingStatement ?? "(statement unavailable)"}\n\n" +
+              $"Blocking session {Wait.BlockingSession?.ToString() ?? "(unavailable)"}\n{Wait.BlockingStatement ?? "(no visible statement)"}"
             : "";
     }
 
-    private void SelectWorkload(object sender, SelectionChangedEventArgs e) => UpdateActionButtons();
+    private void SelectWorkload(object Sender, SelectionChangedEventArgs E) => UpdateActionButtons();
 
-    private void OpenQuery(object sender, RoutedEventArgs e)
+    private void OpenQuery(object Sender, RoutedEventArgs E)
     {
-        if (WorkloadGrid.SelectedItem is WorkloadQuery query && !_closed && _operation is null)
+        if (WorkloadGrid.SelectedItem is WorkloadQuery Query && !Closed && Operation is null)
         {
-            OpenQueryRequested?.Invoke(query);
+            OpenQueryRequested?.Invoke(Query);
         }
     }
 
-    private async void ShowQueryHistory(object sender, RoutedEventArgs e)
+    private async void ShowQueryHistoryAsync(object Sender, RoutedEventArgs E)
     {
-        if (WorkloadGrid.SelectedItem is not WorkloadQuery query || _closed || _operation is not null)
+        if (WorkloadGrid.SelectedItem is not WorkloadQuery Query || Closed || Operation is not null)
         {
             return;
         }
         if (IsMySql)
         {
-            new QueryWorkloadDialog(query, ReadObservedIntervals(query.Key), showWaits: false) { Owner = Window.GetWindow(this) }.ShowDialog();
+            new QueryWorkloadDialog(Query, ReadObservedIntervals(Query.Key), ShowWaits: false) { Owner = Window.GetWindow(this) }.ShowDialog();
             return;
         }
-        int hours = WindowHours;
-        string previous = StatusText.Text;
-        QueryWorkloadDetail? detail = null;
-        await RunAsync("Reading Query Store intervals…", async token =>
+        int Hours = WindowHours;
+        string Previous = StatusText.Text;
+        QueryWorkloadDetail? Detail = null;
+        await RunAsync("Reading Query Store intervals…", async Token =>
         {
-            var snapshot = await _server.ReadWorkloadDetailAsync(query, hours, token);
-            token.ThrowIfCancellationRequested();
-            detail = snapshot;
-            StatusText.Text = previous;
+            var Snapshot = await Server.ReadWorkloadDetailAsync(Query, Hours, Token);
+            Token.ThrowIfCancellationRequested();
+            Detail = Snapshot;
+            StatusText.Text = Previous;
         });
-        if (!_closed && detail is not null)
+        if (!Closed && Detail is not null)
         {
-            new QueryWorkloadDialog(query, detail, showWaits: true) { Owner = Window.GetWindow(this) }.ShowDialog();
+            new QueryWorkloadDialog(Query, Detail, ShowWaits: true) { Owner = Window.GetWindow(this) }.ShowDialog();
         }
     }
 
-    private async Task RunAsync(string activity, Func<CancellationToken, Task> work)
+    private async Task RunAsync(string Activity, Func<CancellationToken, Task> Work)
     {
-        if (_closed || _operation is not null || !IsLoaded)
+        if (Closed || Operation is not null || !IsLoaded)
         {
             return;
         }
-        var operation = new RunningOperation(canCancel: true);
-        _operation = operation;
+        var CurrentOperation = new RunningOperation(CanCancelArgument: true);
+        Operation = CurrentOperation;
         SetBusy(true);
-        StatusText.Text = activity;
+        StatusText.Text = Activity;
         try
         {
-            await work(operation.Token);
+            await Work(CurrentOperation.Token);
         }
-        catch (OperationCanceledException) when (operation.Token.IsCancellationRequested)
+        catch (OperationCanceledException) when (CurrentOperation.Token.IsCancellationRequested)
         {
             StatusText.Text = "Refresh cancelled.";
         }
-        catch (Exception exception)
+        catch (Exception Error)
         {
-            StatusText.Text = $"Diagnostics could not refresh. {exception.Message}";
+            StatusText.Text = $"Diagnostics could not refresh. {Error.Message}";
         }
         finally
         {
             try
             {
-                await operation.FinishCancellationAsync();
+                await CurrentOperation.FinishCancellationAsync();
             }
             catch (AggregateException)
             {
                 // The operation has stopped and the tab can close.
             }
-            _operation = null;
+            Operation = null;
             SetBusy(false);
-            operation.Complete();
+            CurrentOperation.Complete();
         }
     }
 
     internal async Task CloseAsync()
     {
-        _closed = true;
+        Closed = true;
         AutoRefresh.Stop();
-        if (_operation is { } operation)
+        if (Operation is { } CurrentOperation)
         {
-            operation.Cancel();
-            await operation.Completion;
+            CurrentOperation.Cancel();
+            await CurrentOperation.Completion;
         }
     }
 
-    private void SetBusy(bool busy)
+    private void SetBusy(bool Busy)
     {
         Views.IsEnabled = RefreshButton.IsEnabled = DatabasePicker.IsEnabled = WindowPicker.IsEnabled =
-            RankingPicker.IsEnabled = SessionPicker.IsEnabled = !busy && !_closed;
-        CancelButton.Visibility = Show(busy);
-        CancelButton.IsEnabled = busy;
-        AutoRefresh.SetRefreshing(busy);
+            RankingPicker.IsEnabled = SessionPicker.IsEnabled = !Busy && !Closed;
+        CancelButton.Visibility = Show(Busy);
+        CancelButton.IsEnabled = Busy;
+        AutoRefresh.SetRefreshing(Busy);
         UpdateActionButtons();
     }
 
     private void UpdateActionButtons()
     {
-        bool ready = !_closed && _operation is null && WorkloadGrid.SelectedItem is WorkloadQuery;
-        OpenQueryButton.IsEnabled = ready;
-        ShowHistoryButton.IsEnabled = ready;
+        bool Ready = !Closed && Operation is null && WorkloadGrid.SelectedItem is WorkloadQuery;
+        OpenQueryButton.IsEnabled = Ready;
+        ShowHistoryButton.IsEnabled = Ready;
     }
 
-    private void SetStatus(string source, string? note, string stats) =>
-        StatusText.Text = $"{source} · {stats} · Updated {DateTime.Now:T}" + (string.IsNullOrWhiteSpace(note) ? "" : $"\n{note}");
+    private void SetStatus(string Source, string? Note, string Stats) =>
+        StatusText.Text = $"{Source} · {Stats} · Updated {DateTime.Now:T}" + (string.IsNullOrWhiteSpace(Note) ? "" : $"\n{Note}");
 
-    private static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
+    private static Visibility Show(bool Visible) => Visible ? Visibility.Visible : Visibility.Collapsed;
 
     private sealed record DatabaseChoice(string Label, string? Name);
     private sealed record WindowChoice(string Label, int Hours);

@@ -6,6 +6,7 @@ using MySqlConnector;
 using SqlWorkbay.App;
 using SqlWorkbay.Core;
 using SqlWorkbay.MySql;
+using WorkbayApp = SqlWorkbay.App.App;
 
 namespace SqlWorkbay.SmokeTests;
 
@@ -20,17 +21,18 @@ internal static partial class Program
         """;
 
     [STAThread]
-    private static int Main(string[] args)
+    private static int Main(string[] Args)
     {
-        var application = new Application
+        WorkbayApp.ConfigureTextSelection();
+        var ApplicationValue = new Application
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown
         };
-        application.Resources.MergedDictionaries.Add(new ResourceDictionary
+        ApplicationValue.Resources.MergedDictionaries.Add(new ResourceDictionary
         {
             Source = new Uri("pack://application:,,,/SqlWorkbay;component/WorkbayTheme.xaml")
         });
-        application.Startup += async (_, _) =>
+        ApplicationValue.Startup += async (_, _) =>
         {
             try
             {
@@ -51,63 +53,63 @@ internal static partial class Program
                 await CheckCsvAndHistoryAsync();
                 await WindowChecks.RunAsync();
 
-                if (args is ["--mysql"])
+                if (Args is ["--mysql"])
                 {
-                    var options = ReadFixtureSettings();
-                    await CheckMySqlAsync(options);
-                    await WindowChecks.RunAsync(options);
+                    var Options = ReadFixtureSettings();
+                    await CheckMySqlAsync(Options);
+                    await WindowChecks.RunAsync(Options);
                     if (Environment.GetEnvironmentVariable("SQLWORKBAY_MIXED_TEST") == "1")
                     {
-                        await WindowChecks.CheckSqlServerWindowAsync(ReadSqlServerSettings(), options);
+                        await WindowChecks.CheckSqlServerWindowAsync(ReadSqlServerSettings(), Options);
                     }
                 }
-                else if (args is ["--sqlserver"])
+                else if (Args is ["--sqlserver"])
                 {
                     await CheckSqlServerAsync(ReadSqlServerSettings());
                 }
-                else if (args is ["--drivers"])
+                else if (Args is ["--drivers"])
                 {
-                    string odbc = ReadDriverFixture("SQLWORKBAY_TEST_ODBC");
-                    string oleDb = ReadDriverFixture("SQLWORKBAY_TEST_OLEDB");
-                    await CheckDriverQueriesAsync(odbc, oleDb);
-                    await WindowChecks.CheckDriverWindowAsync(DatabaseEngine.Odbc, odbc);
-                    await WindowChecks.CheckDriverWindowAsync(DatabaseEngine.OleDb, oleDb);
+                    string Odbc = ReadDriverFixture("SQLWORKBAY_TEST_ODBC");
+                    string OleDb = ReadDriverFixture("SQLWORKBAY_TEST_OLEDB");
+                    await CheckDriverQueriesAsync(Odbc, OleDb);
+                    await WindowChecks.CheckDriverWindowAsync(DatabaseEngine.Odbc, Odbc);
+                    await WindowChecks.CheckDriverWindowAsync(DatabaseEngine.OleDb, OleDb);
                 }
-                else if (args is ["--postgresql"])
+                else if (Args is ["--postgresql"])
                 {
                     await CheckPostgreSqlAsync();
                 }
-                else if (args.Length != 0)
+                else if (Args.Length != 0)
                 {
                     throw new ArgumentException("Use --mysql, --sqlserver, --drivers, or --postgresql to run live checks.");
                 }
 
-                application.Shutdown(0);
+                ApplicationValue.Shutdown(0);
             }
-            catch (Exception exception)
+            catch (Exception Error)
             {
-                Console.Error.WriteLine(exception);
-                application.Shutdown(1);
+                Console.Error.WriteLine(Error);
+                ApplicationValue.Shutdown(1);
             }
         };
 
-        return application.Run();
+        return ApplicationValue.Run();
     }
 
-    private static string ReadDriverFixture(string variable) => Environment.GetEnvironmentVariable(variable) is { Length: > 0 } value
-        ? value : throw new InvalidOperationException($"Set {variable} to a SQL Server fixture connection string.");
+    private static string ReadDriverFixture(string Variable) => Environment.GetEnvironmentVariable(Variable) is { Length: > 0 } Value
+        ? Value : throw new InvalidOperationException($"Set {Variable} to a SQL Server fixture connection string.");
 
     private static void CheckIdentifierQuoting()
     {
-        var item = new DatabaseObject("schema name", "amount`total", DatabaseObjectKind.Table);
-        Check(MySqlStatements.Preview(item) == "SELECT * FROM `schema name`.`amount``total` LIMIT 100;",
+        var Item = new DatabaseObject("schema name", "amount`total", DatabaseObjectKind.Table);
+        Check(MySqlStatements.Preview(Item) == "SELECT * FROM `schema name`.`amount``total` LIMIT 100;",
             "Generated SQL must quote MySQL identifiers and preserve embedded backticks.");
         Console.WriteLine("PASS MySQL identifier quoting");
     }
 
     private static void CheckSafeUpdates()
     {
-        string[] requiresConfirmation =
+        string[] RequiresConfirmation =
         [
             "UPDATE example SET label = 'WHERE id=1'",
             "SELECT 1; -- comment\n UPDATE example SET label = (SELECT 'x' WHERE true);",
@@ -127,7 +129,7 @@ internal static partial class Program
             "DROP TEMPORARY TABLE IF EXISTS example",
             "/*!80000 DROP VIEW example */;",
         ];
-        string[] filteredOrReadOnly =
+        string[] FilteredOrReadOnly =
         [
             "UPDATE example SET label = 'x' WHERE id = 1",
             "WITH subset AS (SELECT 1) UPDATE example SET label = 'x' WHERE id = 1",
@@ -146,13 +148,13 @@ internal static partial class Program
             "SELECT TRUNCATE(1.234, 2);",
         ];
 
-        foreach (var sql in requiresConfirmation)
+        foreach (var Sql in RequiresConfirmation)
         {
-            Check(MySqlUpdateGuard.RequiresConfirmation(sql, "8.4.9"), $"A destructive MySQL statement escaped confirmation: {sql}");
+            Check(MySqlUpdateGuard.RequiresConfirmation(Sql, "8.4.9"), $"A destructive MySQL statement escaped confirmation: {Sql}");
         }
-        foreach (var sql in filteredOrReadOnly)
+        foreach (var Sql in FilteredOrReadOnly)
         {
-            Check(!MySqlUpdateGuard.RequiresConfirmation(sql, "8.0.46"), $"An unrelated or filtered statement triggered confirmation: {sql}");
+            Check(!MySqlUpdateGuard.RequiresConfirmation(Sql, "8.0.46"), $"An unrelated or filtered statement triggered confirmation: {Sql}");
         }
 
         Console.WriteLine("PASS SAFE UPDATES SQL analysis");
@@ -160,36 +162,36 @@ internal static partial class Program
 
     private static void CheckEditorLanguage()
     {
-        const string example = """
+        const string Example = """
             SELECT COUNT(t.\u0060a\u0060\u0060b\u0060), 0xFF, 1.2e+3, @name, 'escaped'' value'
             FROM example t /* this spans
             two lines */ WHERE t.id = 1; -- keep me
             """;
-        string sql = example.Replace(@"\u0060", "\u0060");
-        var tokens = MySqlEditorLanguage.Tokenize(sql);
-        Check(tokens.Any(t => t.Kind == MySqlTokenKind.Keyword && sql[t.Start..t.End] == "SELECT") &&
-            tokens.Any(t => t.Kind == MySqlTokenKind.Function && sql[t.Start..t.End] == "COUNT") &&
-            tokens.Any(t => t.Kind == MySqlTokenKind.QuotedIdentifier && sql[t.Start..t.End].Contains("\u0060\u0060")) &&
-            tokens.Count(t => t.Kind == MySqlTokenKind.Number) == 3 &&
-            tokens.Count(t => t.Kind == MySqlTokenKind.Comment) == 2 &&
-            tokens.Any(t => t.Kind == MySqlTokenKind.Variable) && tokens.Any(t => t.Kind == MySqlTokenKind.String),
+        string Sql = Example.Replace(@"\u0060", "\u0060");
+        var Tokens = MySqlEditorLanguage.Tokenize(Sql);
+        Check(Tokens.Any(T => T.Kind == MySqlTokenKind.Keyword && Sql[T.Start..T.End] == "SELECT") &&
+            Tokens.Any(T => T.Kind == MySqlTokenKind.Function && Sql[T.Start..T.End] == "COUNT") &&
+            Tokens.Any(T => T.Kind == MySqlTokenKind.QuotedIdentifier && Sql[T.Start..T.End].Contains("\u0060\u0060")) &&
+            Tokens.Count(T => T.Kind == MySqlTokenKind.Number) == 3 &&
+            Tokens.Count(T => T.Kind == MySqlTokenKind.Comment) == 2 &&
+            Tokens.Any(T => T.Kind == MySqlTokenKind.Variable) && Tokens.Any(T => T.Kind == MySqlTokenKind.String),
             "SQL highlighting must classify keywords, functions, quotes, comments, variables, and numeric literals.");
 
-        var qualified = Context("SELECT e.la| FROM demo.example AS e;");
-        Check(qualified is { Prefix: "la", Length: 2, TablePosition: false } && qualified.Qualifiers.SequenceEqual(["e"]) &&
-            qualified.Sources.Single() is { Schema: "demo", Table: "example", Alias: "e" },
+        var Qualified = Context("SELECT e.la| FROM demo.example AS e;");
+        Check(Qualified is { Prefix: "la", Length: 2, TablePosition: false } && Qualified.Qualifiers.SequenceEqual(["e"]) &&
+            Qualified.Sources.Single() is { Schema: "demo", Table: "example", Alias: "e" },
             "Completion must resolve an alias even when FROM follows the caret.");
-        var table = Context("SELECT * FROM \u0060demo db\u0060.\u0060exa|");
-        Check(table is { Prefix: "exa", TablePosition: true, Length: 4 } && table.Qualifiers.SequenceEqual(["demo db"]),
+        var Table = Context("SELECT * FROM \u0060demo db\u0060.\u0060exa|");
+        Check(Table is { Prefix: "exa", TablePosition: true, Length: 4 } && Table.Qualifiers.SequenceEqual(["demo db"]),
             "Completion must handle an unfinished quoted identifier after a database.");
-        var cte = Context("WITH recent (output_id) AS (SELECT id FROM example) SELECT t.out| FROM recent t;");
-        Check(cte?.Sources.Single() is { Alias: "t", Table: "recent", ProjectedColumns: ["output_id"] },
+        var Cte = Context("WITH recent (output_id) AS (SELECT id FROM example) SELECT t.out| FROM recent t;");
+        Check(Cte?.Sources.Single() is { Alias: "t", Table: "recent", ProjectedColumns: ["output_id"] },
             "CTE aliases must expose their projected column names.");
-        var derived = Context("SELECT d.la| FROM (SELECT e.label AS last_label FROM example e) d;");
-        Check(derived?.Sources.Single() is { Alias: "d", ProjectedColumns: ["last_label"] },
+        var Derived = Context("SELECT d.la| FROM (SELECT e.label AS last_label FROM example e) d;");
+        Check(Derived?.Sources.Single() is { Alias: "d", ProjectedColumns: ["last_label"] },
             "Derived table completion must use projected names.");
-        var nested = Context("SELECT o.id FROM outer_table o WHERE EXISTS (SELECT i.| FROM inner_table i WHERE i.id = o.id)");
-        Check(nested?.Sources.Select(source => source.Alias).SequenceEqual(["i", "o"]) == true,
+        var Nested = Context("SELECT o.id FROM outer_table o WHERE EXISTS (SELECT i.| FROM inner_table i WHERE i.id = o.id)");
+        Check(Nested?.Sources.Select(Source => Source.Alias).SequenceEqual(["i", "o"]) == true,
             "Nested queries must expose their own source first and retain correlated outer aliases.");
         Check(Context("SELECT 'text he|re';") is null && Context("SELECT 1; -- disab|led") is null &&
             Context("SELECT 1; SELE|CT") is { Start: 10, Length: 6, Prefix: "SELE" } &&
@@ -198,36 +200,36 @@ internal static partial class Program
             !MySqlEditorLanguage.MayChangeSchema("SELECT 'CREATE TABLE t'"), "Schema invalidation must recognize DDL without treating literals as DDL.");
         Console.WriteLine("PASS SQL token spans, qualified names, aliases, CTEs, and nested editor scopes");
 
-        static MySqlCompletionContext? Context(string text)
+        static MySqlCompletionContext? Context(string Text)
         {
-            int caret = text.IndexOf('|');
-            return MySqlEditorLanguage.FindCompletionContext(text.Remove(caret, 1), caret);
+            int Caret = Text.IndexOf('|');
+            return MySqlEditorLanguage.FindCompletionContext(Text.Remove(Caret, 1), Caret);
         }
     }
 
     private static void CheckDesignerColumnParts()
     {
-        var design = MySqlTableDesign.ForNewTable("fixture", "NO_BACKSLASH_ESCAPES");
-        var choice = design.ReadColumnParts(new MySqlColumnDefinition("choice",
+        var Design = MySqlTableDesign.ForNewTable("fixture", "NO_BACKSLASH_ESCAPES");
+        var Choice = Design.ReadColumnParts(new MySqlColumnDefinition("choice",
             "enum('one, two','x)') NOT NULL DEFAULT 'x)' COMMENT 'quoted NOT NULL'"));
-        Check(choice == new MySqlColumnParts("ENUM", "'one, two','x)'", true, "DEFAULT 'x)' COMMENT 'quoted NOT NULL'"),
+        Check(Choice == new MySqlColumnParts("ENUM", "'one, two','x)'", true, "DEFAULT 'x)' COMMENT 'quoted NOT NULL'"),
             "Column controls must handle commas and parentheses inside ENUM values and remarks.");
-        var label = design.ReadColumnParts(new MySqlColumnDefinition("label", "varchar(80) DEFAULT NULL COMMENT 'preserved'"));
-        string changed = design.BuildColumn("label", label with { Size = "120", IsNotNull = true }).Definition;
-        Check(!label.IsNotNull && changed == "VARCHAR(120) COMMENT 'preserved' NOT NULL",
+        var Label = Design.ReadColumnParts(new MySqlColumnDefinition("label", "varchar(80) DEFAULT NULL COMMENT 'preserved'"));
+        string Changed = Design.BuildColumn("label", Label with { Size = "120", IsNotNull = true }).Definition;
+        Check(!Label.IsNotNull && Changed == "VARCHAR(120) COMMENT 'preserved' NOT NULL",
             "Changing size and nullability must preserve column attributes and remove an incompatible NULL default.");
-        var generated = design.ReadColumnParts(new MySqlColumnDefinition("total",
+        var Generated = Design.ReadColumnParts(new MySqlColumnDefinition("total",
             "decimal(14,4) GENERATED ALWAYS AS (if(a is not null, a + b, 0)) STORED"));
-        Check(!generated.IsNotNull && generated.Size == "14,4" && generated.Attributes.Contains("a is not null"),
+        Check(!Generated.IsNotNull && Generated.Size == "14,4" && Generated.Attributes.Contains("a is not null"),
             "NULL comparisons in generated expressions must stay inside their expression.");
         Console.WriteLine("PASS structured column types, sizes, nullability, and attributes");
     }
 
     private static async Task CheckExplainParsingAsync()
     {
-        string valid = "-- estimated plan\nSELECT 'semicolon; inside a value' UNION ALL SELECT 'ok'; -- trailing";
-        Check(MySqlStatements.Explain(valid) == $"EXPLAIN FORMAT=JSON\n{valid}", "Explain must keep a single selected statement intact.");
-        foreach (string invalid in new[]
+        string Valid = "-- estimated plan\nSELECT 'semicolon; inside a value' UNION ALL SELECT 'ok'; -- trailing";
+        Check(MySqlStatements.Explain(Valid) == $"EXPLAIN FORMAT=JSON\n{Valid}", "Explain must keep a single selected statement intact.");
+        foreach (string Invalid in new[]
         {
             "SELECT 1; UPDATE a SET value = 2;",
             "SELECT 1; (SELECT 2)",
@@ -237,443 +239,443 @@ internal static partial class Program
             "SELECT 1 --\u00A0 2; UPDATE a SET value = 2"
         })
         {
-            await ExpectAsync<InvalidOperationException>(() => Task.FromResult(MySqlStatements.Explain(invalid)));
+            await ExpectAsync<InvalidOperationException>(() => Task.FromResult(MySqlStatements.Explain(Invalid)));
         }
 
-        const string classic = """
+        const string Classic = """
             {"query_block":{"select_id":1,"cost_info":{"query_cost":"2.00"},"ordering_operation":{
               "using_filesort":true,"table":{"table_name":"accounts","access_type":"range","key":"PRIMARY",
               "rows_examined_per_scan":9,"rows_produced_per_join":4}}}}
             """;
-        var oldPlan = MySqlExecutionPlan.FromJson(classic);
-        var access = oldPlan.Root?.Children.Single().Children.Single();
-        Check(oldPlan.Root?.Cost == "2.00" && access is { Name: "Index range scan", Table: "accounts", Index: "PRIMARY", EstimatedRows: "4" },
+        var OldPlan = MySqlExecutionPlan.FromJson(Classic);
+        var Access = OldPlan.Root?.Children.Single().Children.Single();
+        Check(OldPlan.Root?.Cost == "2.00" && Access is { Name: "Index range scan", Table: "accounts", Index: "PRIMARY", EstimatedRows: "4" },
             "The classic plan must preserve sort inputs, index choice, cost, and row estimates.");
 
-        const string paths = """
+        const string Paths = """
             {"operation":"Filter: active = 1", "estimated_total_cost":2.4, "inputs":[
               {"operation":"Table scan on accounts","table_name":"accounts","estimated_rows":20}]}
             """;
-        var newer = MySqlExecutionPlan.FromJson(paths);
-        Check(newer.Root is { Name: "Filter: active = 1", Cost: "2.4" } && newer.Root.Children.Single().EstimatedRows == "20",
+        var Newer = MySqlExecutionPlan.FromJson(Paths);
+        Check(Newer.Root is { Name: "Filter: active = 1", Cost: "2.4" } && Newer.Root.Children.Single().EstimatedRows == "20",
             "Access-path plans must retain MySQL's actual operator names and child nodes.");
-        var invalidJson = MySqlExecutionPlan.FromJson("{ invalid");
-        Check(invalidJson.Root is null && invalidJson.Json == "{ invalid", "Unsupported JSON must remain available as raw text.");
+        var InvalidJson = MySqlExecutionPlan.FromJson("{ invalid");
+        Check(InvalidJson.Root is null && InvalidJson.Json == "{ invalid", "Unsupported JSON must remain available as raw text.");
         Console.WriteLine("PASS single-statement EXPLAIN and both JSON plan formats");
     }
 
     private static void CheckResultStorage()
     {
-        using var store = new ResultPageStore(3);
-        var rows = Enumerable.Range(0, 1101).Select(index =>
-            new ResultRow([index.ToString(CultureInfo.InvariantCulture), null, index == 500 ? "😀" : ""],
-                index == 500 ? [false, false, true] : null)).ToArray();
-        var head = store.Append(rows[..600]);
-        var tail = store.Append(rows[600..]);
-        store.Flush();
-        var middlePage = store.ReadPage(1);
-        var lastPage = store.ReadPage(2);
-        Check(head is { FirstPageRows: 500, TotalRows: 600, PageCount: 2 } &&
-            tail is { FirstPageRows: 0, TotalRows: 1101, PageCount: 3 }, "Result paging must account for every appended row.");
-        Check(middlePage.FirstRow == 500 && middlePage.Rows.Count == 500 && middlePage.Rows[0][0] == "500" &&
-            middlePage.Rows[0][1] is null && middlePage.Rows[0][2] == "😀" && middlePage.Rows[0].IsTruncated(2),
+        using var Store = new ResultPageStore(3);
+        var Rows = Enumerable.Range(0, 1101).Select(Index =>
+            new ResultRow([Index.ToString(CultureInfo.InvariantCulture), null, Index == 500 ? "😀" : ""],
+                Index == 500 ? [false, false, true] : null)).ToArray();
+        var Head = Store.Append(Rows[..600]);
+        var Tail = Store.Append(Rows[600..]);
+        Store.Flush();
+        var MiddlePage = Store.ReadPage(1);
+        var LastPage = Store.ReadPage(2);
+        Check(Head is { FirstPageRows: 500, TotalRows: 600, PageCount: 2 } &&
+            Tail is { FirstPageRows: 0, TotalRows: 1101, PageCount: 3 }, "Result paging must account for every appended row.");
+        Check(MiddlePage.FirstRow == 500 && MiddlePage.Rows.Count == 500 && MiddlePage.Rows[0][0] == "500" &&
+            MiddlePage.Rows[0][1] is null && MiddlePage.Rows[0][2] == "😀" && MiddlePage.Rows[0].IsTruncated(2),
             "A stored page must preserve the offset, nulls, Unicode, and truncation markers.");
-        Check(lastPage.FirstRow == 1000 && lastPage.Rows.Count == 101 && lastPage.Rows[^1][0] == "1100" &&
-            lastPage.Rows[^1][2] == "", "The last page must include every remaining row and preserve empty strings.");
+        Check(LastPage.FirstRow == 1000 && LastPage.Rows.Count == 101 && LastPage.Rows[^1][0] == "1100" &&
+            LastPage.Rows[^1][2] is { Length: 0 }, "The last page must include every remaining row and preserve empty strings.");
         Console.WriteLine("PASS bounded result storage and page retrieval");
     }
 
     private static async Task CheckCsvAndHistoryAsync()
     {
-        var directory = Directory.CreateTempSubdirectory("sqlworkbay-output-");
-        string csv = Path.Combine(directory.FullName, "result.csv");
-        string historyPath = Path.Combine(directory.FullName, "history.json");
+        var DirectoryPath = Directory.CreateTempSubdirectory("sqlworkbay-output-");
+        string Csv = Path.Combine(DirectoryPath.FullName, "result.csv");
+        string HistoryPath = Path.Combine(DirectoryPath.FullName, "history.json");
         try
         {
-            var result = new ResultView(["value", "notes, quoted"]);
-            using var storage = result.Pages;
-            var first = Enumerable.Repeat(new ResultRow(["α", "a,\"b\"\r\nc"]), 500).ToArray();
-            var write = storage.Append(first.Append(new ResultRow([null, ""])).ToArray());
-            result.PageCount = write.PageCount;
-            await ResultCsv.ExportAsync(csv, result, first, CancellationToken.None);
-            string exported = await File.ReadAllTextAsync(csv);
-            Check(exported.StartsWith("value,\"notes, quoted\"\r\nα,\"a,\"\"b\"\"\r\nc\"\r\n", StringComparison.Ordinal) &&
-                exported.EndsWith(",\"\"\r\n", StringComparison.Ordinal), "CSV must retain Unicode, escaped fields and all stored pages.");
+            var Result = new ResultView(["value", "notes, quoted"]);
+            using var Storage = Result.Pages;
+            var First = Enumerable.Repeat(new ResultRow(["α", "a,\"b\"\r\nc"]), 500).ToArray();
+            var Write = Storage.Append(First.Append(new ResultRow([null, ""])).ToArray());
+            Result.PageCount = Write.PageCount;
+            await ResultCsv.ExportAsync(Csv, Result, First, CancellationToken.None);
+            string Exported = await File.ReadAllTextAsync(Csv);
+            Check(Exported.StartsWith("value,\"notes, quoted\"\r\nα,\"a,\"\"b\"\"\r\nc\"\r\n", StringComparison.Ordinal) &&
+                Exported.EndsWith(",\"\"\r\n", StringComparison.Ordinal), "CSV must retain Unicode, escaped fields and all stored pages.");
 
-            using var cancelled = new CancellationTokenSource();
-            cancelled.Cancel();
-            await ExpectAsync<OperationCanceledException>(() => ResultCsv.ExportAsync(csv, result, first, cancelled.Token));
-            Check(await File.ReadAllTextAsync(csv) == exported, "A cancelled export must preserve the previous file.");
+            using var Cancelled = new CancellationTokenSource();
+            await Cancelled.CancelAsync();
+            await ExpectAsync<OperationCanceledException>(() => ResultCsv.ExportAsync(Csv, Result, First, Cancelled.Token));
+            Check(await File.ReadAllTextAsync(Csv) == Exported, "A cancelled export must preserve the previous file.");
 
-            var history = new QueryHistory(historyPath);
-            history.Record("localhost:3306", "app", "SELECT 12;\r\nSELECT 34;");
-            history.Record("localhost:3307", "app2", "SELECT 56;");
-            await history.PendingWrites;
-            var reopened = new QueryHistory(historyPath);
-            Check(reopened.Entries.Count == 2 && reopened.Entries[0].Sql == "SELECT 56;" &&
-                reopened.Entries[1].Sql == "SELECT 12;\r\nSELECT 34;", "Query history must reload exact SQL in newest-first order.");
-            reopened.Clear();
-            await reopened.PendingWrites;
-            Check(new QueryHistory(historyPath).Entries.Count == 0, "Clearing history must persist.");
+            var History = new QueryHistory(HistoryPath);
+            History.Record("localhost:3306", "app", "SELECT 12;\r\nSELECT 34;");
+            History.Record("localhost:3307", "app2", "SELECT 56;");
+            await History.PendingWrites;
+            var Reopened = new QueryHistory(HistoryPath);
+            Check(Reopened.Entries.Count == 2 && Reopened.Entries[0].Sql == "SELECT 56;" &&
+                Reopened.Entries[1].Sql == "SELECT 12;\r\nSELECT 34;", "Query history must reload exact SQL in newest-first order.");
+            Reopened.Clear();
+            await Reopened.PendingWrites;
+            Check(new QueryHistory(HistoryPath).Entries.Count == 0, "Clearing history must persist.");
         }
         finally
         {
-            File.Delete(csv);
-            File.Delete(historyPath);
-            directory.Delete();
+            File.Delete(Csv);
+            File.Delete(HistoryPath);
+            DirectoryPath.Delete();
         }
         Console.WriteLine("PASS CSV paging, escaping, cancellation, and persisted query history");
     }
 
-    private static async Task CheckMySqlAsync(MySqlConnectionOptions options)
+    private static async Task CheckMySqlAsync(MySqlConnectionOptions Options)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        var token = deadline.Token;
-        if (options.CaCertificateFile.Length > 0)
+        using var Deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var Token = Deadline.Token;
+        if (Options.CaCertificateFile.Length > 0)
         {
-            var untrusted = new MySqlConnectionOptions(options.Host, options.Port, options.User, options.Password);
+            var Untrusted = new MySqlConnectionOptions(Options.Host, Options.Port, Options.User, Options.Password);
             await ExpectAsync<MySqlException>(async () =>
             {
-                await using var unexpectedConnection = await MySqlSession.ConnectAsync(untrusted, token);
+                await using var UnexpectedConnection = await MySqlSession.ConnectAsync(Untrusted, Token);
             });
         }
 
-        await using var session = await MySqlSession.ConnectAsync(options, token);
-        string versionPrefix = Environment.GetEnvironmentVariable("SQLWORKBAY_TEST_VERSION_PREFIX") ?? "8.";
-        Check(session.ServerVersion.StartsWith(versionPrefix, StringComparison.Ordinal), $"Expected MySQL {versionPrefix}, got {session.ServerVersion}.");
-        Console.WriteLine($"PASS TLS and authentication on MySQL {session.ServerVersion}");
+        await using var Session = await MySqlSession.ConnectAsync(Options, Token);
+        string VersionPrefix = Environment.GetEnvironmentVariable("SQLWORKBAY_TEST_VERSION_PREFIX") ?? "8.";
+        Check(Session.ServerVersion.StartsWith(VersionPrefix, StringComparison.Ordinal), $"Expected MySQL {VersionPrefix}, got {Session.ServerVersion}.");
+        Console.WriteLine($"PASS TLS and authentication on MySQL {Session.ServerVersion}");
 
-        var catalog = new MySqlCatalog(options);
-        var schemas = await catalog.ListSchemasAsync(token);
-        Check(schemas.Contains("information_schema"), "Schema discovery must include information_schema.");
-        var objects = await catalog.ListObjectsAsync("information_schema", token);
-        Check(objects.Any(item => item is { Name: "COLUMNS", Kind: DatabaseObjectKind.View }), "The explorer must include the COLUMNS view.");
-        var members = await catalog.ListMemberPathsAsync("information_schema", token);
-        Check(members.Any(member => member is
-            { Item: { Name: "COLUMNS", Kind: DatabaseObjectKind.View }, Part: CatalogPart.Columns, Name: "COLUMN_NAME" }),
+        var Catalog = new MySqlCatalog(Options);
+        var Schemas = await Catalog.ListSchemasAsync(Token);
+        Check(Schemas.Contains("information_schema"), "Schema discovery must include information_schema.");
+        var Objects = await Catalog.ListObjectsAsync("information_schema", Token);
+        Check(Objects.Any(Item => Item is { Name: "COLUMNS", Kind: DatabaseObjectKind.View }), "The explorer must include the COLUMNS view.");
+        var Members = await Catalog.ListMemberPathsAsync("information_schema", Token);
+        Check(Members.Any(Member => Member is
+        { Item: { Name: "COLUMNS", Kind: DatabaseObjectKind.View }, Part: CatalogPart.Columns, Name: "COLUMN_NAME" }),
             "MySQL object search should include the columns of visible views.");
-        Check((await catalog.ListObjectsAsync("not_a_schema' OR 1 = 1", token)).Count == 0, "Schema filters must match only the requested name.");
+        Check((await Catalog.ListObjectsAsync("not_a_schema' OR 1 = 1", Token)).Count == 0, "Schema filters must match only the requested name.");
 
-        var (batchSummary, batch) = await ExecuteAsync(session, """
+        var (BatchSummary, Batch) = await ExecuteAsync(Session, """
             USE information_schema;
             SET @opena = 42;
             SELECT NULL AS repeated, '' AS repeated, CAST('18446744073709551615' AS UNSIGNED) AS uint64,
                    CAST('1234567890123456789012345678901234567890.1234567890' AS DECIMAL(50, 10)) AS wide_decimal,
                    X'00FF' AS bytes, CAST('2026-01-02 03:04:05.012345' AS DATETIME(6)) AS precise_date;
             SELECT @opena AS remembered;
-            """, token);
-        Check(batchSummary is { ResultSetCount: 2, RowsRead: 2, PreviewLimited: false }, "Both result sets must be returned in order.");
-        var names = batch.OfType<ResultStarted>().First().Columns;
-        var rows = batch.OfType<RowsReceived>().SelectMany(batch => batch.Rows).ToArray();
-        Check(names[0] == names[1], "Duplicate column names must be preserved.");
-        Check(rows[0][0] is null && rows[0][1] == "", "NULL must be distinct from an empty string.");
-        Check(rows[0][2] == "18446744073709551615", "Unsigned BIGINT must retain all digits.");
-        Check(rows[0][3] == "1234567890123456789012345678901234567890.1234567890", "DECIMAL must retain precision beyond .NET decimal.");
-        Check(rows[0][4] == "0x00FF" && rows[0][5] == "2026-01-02 03:04:05.012345", "Binary and fractional date values must display faithfully.");
-        Check(rows[1][0] == "42", "The batch must share one session.");
-        Check(session.CurrentDatabase == "information_schema", "The status bar must reflect USE.");
+            """, Token);
+        Check(BatchSummary is { ResultSetCount: 2, RowsRead: 2, PreviewLimited: false }, "Both result sets must be returned in order.");
+        var Names = Batch.OfType<ResultStarted>().First().Columns;
+        var Rows = Batch.OfType<RowsReceived>().SelectMany(Batch => Batch.Rows).ToArray();
+        Check(Names[0] == Names[1], "Duplicate column names must be preserved.");
+        Check(Rows[0][0] is null && Rows[0][1] is { Length: 0 }, "NULL must be distinct from an empty string.");
+        Check(Rows[0][2] == "18446744073709551615", "Unsigned BIGINT must retain all digits.");
+        Check(Rows[0][3] == "1234567890123456789012345678901234567890.1234567890", "DECIMAL must retain precision beyond .NET decimal.");
+        Check(Rows[0][4] == "0x00FF" && Rows[0][5] == "2026-01-02 03:04:05.012345", "Binary and fractional date values must display faithfully.");
+        Check(Rows[1][0] == "42", "The batch must share one session.");
+        Check(Session.CurrentDatabase == "information_schema", "The status bar must reflect USE.");
 
-        await catalog.ListSchemasAsync(token);
-        await CheckScalarAsync(session, "SELECT @opena", "42", token);
+        await Catalog.ListSchemasAsync(Token);
+        await CheckScalarAsync(Session, "SELECT @opena", "42", Token);
         Console.WriteLine("PASS lazy metadata, session state, and multiple typed results");
 
-        if (options.Database.Length != 0)
+        if (Options.Database.Length != 0)
         {
-            string schema = "`" + options.Database.Replace("`", "``", StringComparison.Ordinal) + "`";
-            await ExecuteAsync(session, $"USE {schema}; CREATE TEMPORARY TABLE sqlworkbay_test_row (id INT) ENGINE=InnoDB;", token);
-            await ExecuteAsync(session, "START TRANSACTION;", token);
-            var (insert, _) = await ExecuteAsync(session, "INSERT INTO sqlworkbay_test_row VALUES (1), (2);", token);
-            Check(insert.RowsAffected == 2, "DML must report affected rows.");
+            string Schema = "`" + Options.Database.Replace("`", "``", StringComparison.Ordinal) + "`";
+            await ExecuteAsync(Session, $"USE {Schema}; CREATE TEMPORARY TABLE sqlworkbay_test_row (id INT) ENGINE=InnoDB;", Token);
+            await ExecuteAsync(Session, "START TRANSACTION;", Token);
+            var (Insert, _) = await ExecuteAsync(Session, "INSERT INTO sqlworkbay_test_row VALUES (1), (2);", Token);
+            Check(Insert.RowsAffected == 2, "DML must report affected rows.");
             if (Environment.GetEnvironmentVariable("SQLWORKBAY_TEST_TRANSACTION_STATUS") == "1")
             {
-                Check(await session.ReadTransactionStateAsync(token) == TransactionState.Open, "MySQL must report the open transaction.");
-                await CheckScalarAsync(session, "SELECT ROW_COUNT();", "2", token);
+                Check(await Session.ReadTransactionStateAsync(Token) == TransactionState.Open, "MySQL must report the open transaction.");
+                await CheckScalarAsync(Session, "SELECT ROW_COUNT();", "2", Token);
             }
-            await ExecuteAsync(session, "SET SESSION completion_type = 1;", token);
-            await session.EndTransactionAsync(commit: false, token);
+            await ExecuteAsync(Session, "SET SESSION completion_type = 1;", Token);
+            await Session.EndTransactionAsync(Commit: false, Token);
             if (Environment.GetEnvironmentVariable("SQLWORKBAY_TEST_TRANSACTION_STATUS") == "1")
             {
-                Check(await session.ReadTransactionStateAsync(token) == TransactionState.None,
+                Check(await Session.ReadTransactionStateAsync(Token) == TransactionState.None,
                     "MySQL transaction actions must close the transaction even when the session defaults to chaining.");
             }
-            await ExecuteAsync(session, "SET SESSION completion_type = 0;", token);
-            await CheckScalarAsync(session, "SELECT COUNT(*) FROM sqlworkbay_test_row", "0", token);
-            await CheckLiveExplainAsync(session, token);
-            await CheckMySqlActualPlanAsync(session, token);
+            await ExecuteAsync(Session, "SET SESSION completion_type = 0;", Token);
+            await CheckScalarAsync(Session, "SELECT COUNT(*) FROM sqlworkbay_test_row", "0", Token);
+            await CheckLiveExplainAsync(Session, Token);
+            await CheckMySqlActualPlanAsync(Session, Token);
             Console.WriteLine("PASS temporary table, affected rows, and rollback across executions");
-            await CheckResultEditsAsync(session, token);
-            await CheckResultUpdateBatchAsync(session, token);
+            await CheckResultEditsAsync(Session, Token);
+            await CheckResultUpdateBatchAsync(Session, Token);
             if (Environment.GetEnvironmentVariable("SQLWORKBAY_TEST_DESIGN") == "1")
             {
-                await CheckNewTableDesignAsync(catalog, session, options.Database, token);
-                await CheckTableDesignerAsync(catalog, session, options.Database, token);
+                await CheckNewTableDesignAsync(Catalog, Session, Options.Database, Token);
+                await CheckTableDesignerAsync(Catalog, Session, Options.Database, Token);
             }
             if (Environment.GetEnvironmentVariable("SQLWORKBAY_TEST_ROUTINES") == "1")
             {
-                await CheckMySqlRoutinesAsync(catalog, options, token);
+                await CheckMySqlRoutinesAsync(Catalog, Options, Token);
             }
             if (Environment.GetEnvironmentVariable("SQLWORKBAY_TEST_SECURITY") == "1")
             {
-                await CheckMySqlSecurityAsync(catalog, options, token);
+                await CheckMySqlSecurityAsync(Catalog, Options, Token);
             }
             if (Environment.GetEnvironmentVariable("SQLWORKBAY_TEST_DIAGNOSTICS") == "1")
             {
-                await CheckMySqlDiagnosticsAsync(catalog, options, token);
+                await CheckMySqlDiagnosticsAsync(Catalog, Options, Token);
             }
         }
 
-        var (limited, limitedUpdates) = await ExecuteAsync(session, LargeSelect, token, defaultSelectLimit: 37);
-        Check(limited is { RowsRead: 37, PreviewLimited: false } &&
-            limitedUpdates.OfType<RowsReceived>().Sum(update => update.Rows.Count) == 37,
+        var (Limited, LimitedUpdates) = await ExecuteAsync(Session, LargeSelect, Token, DefaultSelectLimit: 37);
+        Check(Limited is { RowsRead: 37, PreviewLimited: false } &&
+            LimitedUpdates.OfType<RowsReceived>().Sum(Update => Update.Rows.Count) == 37,
             "MySQL must return the configured number of rows when SELECT has no LIMIT.");
-        var (large, largeUpdates) = await ExecuteAsync(session, LargeSelect + " LIMIT 6250", token, defaultSelectLimit: 37);
-        Check(large is { RowsRead: 6_250, PreviewLimited: false } &&
-            largeUpdates.OfType<RowsReceived>().Sum(update => update.Rows.Count) == 6_250,
+        var (Large, LargeUpdates) = await ExecuteAsync(Session, LargeSelect + " LIMIT 6250", Token, DefaultSelectLimit: 37);
+        Check(Large is { RowsRead: 6_250, PreviewLimited: false } &&
+            LargeUpdates.OfType<RowsReceived>().Sum(Update => Update.Rows.Count) == 6_250,
             "An explicit LIMIT must override the default and deliver every row past the former preview cap.");
-        var (union, _) = await ExecuteAsync(session, "SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3", token, defaultSelectLimit: 2);
-        Check(union.RowsRead == 2, $"Changing the limit on an open session must apply to the next query, including a UNION. Got {union.RowsRead} rows.");
+        var (Union, _) = await ExecuteAsync(Session, "SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3", Token, DefaultSelectLimit: 2);
+        Check(Union.RowsRead == 2, $"Changing the limit on an open session must apply to the next query, including a UNION. Got {Union.RowsRead} rows.");
 
-        string manySets = string.Join("; ", Enumerable.Range(0, 18).Select(value => $"SELECT {value}"));
-        var (sets, setUpdates) = await ExecuteAsync(session, manySets, token);
-        Check(sets.ResultSetCount == 18 && setUpdates.OfType<ResultStarted>().Count() == 18,
+        string ManySets = string.Join("; ", Enumerable.Range(0, 18).Select(Value => $"SELECT {Value}"));
+        var (Sets, SetUpdates) = await ExecuteAsync(Session, ManySets, Token);
+        Check(Sets.ResultSetCount == 18 && SetUpdates.OfType<ResultStarted>().Count() == 18,
             "Every result set must be published past the former 16-set cap.");
 
-        var (wide, cells) = await ExecuteAsync(session, "SELECT REPEAT(_utf8mb4 '😀', 1200), CAST(REPEAT('x', 129) AS BINARY);", token);
-        var cell = cells.OfType<RowsReceived>().Single().Rows.Single();
-        Check(wide.PreviewLimited && cell[0]!.EndsWith('…') && cell[1]!.EndsWith('…') &&
-            cell.IsTruncated(0) && cell.IsTruncated(1), "Large text and binary cells must be visibly clipped.");
+        var (Wide, Cells) = await ExecuteAsync(Session, "SELECT REPEAT(_utf8mb4 '😀', 1200), CAST(REPEAT('x', 129) AS BINARY);", Token);
+        var Cell = Cells.OfType<RowsReceived>().Single().Rows.Single();
+        Check(Wide.PreviewLimited && Cell[0]!.EndsWith('…') && Cell[1]!.EndsWith('…') &&
+            Cell.IsTruncated(0) && Cell.IsTruncated(1), "Large text and binary cells must be visibly clipped.");
         Console.WriteLine("PASS server-side default row limit, explicit LIMIT, and complete result-set streaming");
 
-        var priorOutput = new List<QueryUpdate>();
-        await ExpectAsync<MySqlException>(() => session.ExecuteAsync("SELECT 1; SELECT no_such_column;", update =>
+        var PriorOutput = new List<QueryUpdate>();
+        await ExpectAsync<MySqlException>(() => Session.ExecuteAsync("SELECT 1; SELECT no_such_column;", Update =>
         {
-            priorOutput.Add(update);
+            PriorOutput.Add(Update);
             return ValueTask.CompletedTask;
-        }, token));
-        Check(priorOutput.OfType<RowsReceived>().Any(), "A following SQL error must preserve earlier results.");
-        await CheckScalarAsync(session, "SELECT 7", "7", token);
+        }, Token));
+        Check(PriorOutput.OfType<RowsReceived>().Any(), "A following SQL error must preserve earlier results.");
+        await CheckScalarAsync(Session, "SELECT 7", "7", Token);
 
-        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
-        var timer = Stopwatch.StartNew();
-        await ExpectAsync<OperationCanceledException>(() => session.ExecuteAsync(
-            "SELECT 11; SELECT n FROM (SELECT 1 AS n UNION ALL SELECT 2) AS numbers WHERE SLEEP(15) = 0;", update =>
+        using var Cancel = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var Timer = Stopwatch.StartNew();
+        await ExpectAsync<OperationCanceledException>(() => Session.ExecuteAsync(
+            "SELECT 11; SELECT n FROM (SELECT 1 AS n UNION ALL SELECT 2) AS numbers WHERE SLEEP(15) = 0;", Update =>
         {
-            if (update is RowsReceived)
+            if (Update is RowsReceived)
             {
-                cancel.CancelAfter(250);
+                Cancel.CancelAfter(250);
             }
 
             return ValueTask.CompletedTask;
-        }, cancel.Token));
-        Check(timer.Elapsed < TimeSpan.FromSeconds(5), $"Cancellation took {timer.Elapsed.TotalSeconds:F2} seconds.");
-        await CheckScalarAsync(session, "SELECT 42", "42", token);
+        }, Cancel.Token));
+        Check(Timer.Elapsed < TimeSpan.FromSeconds(5), $"Cancellation took {Timer.Elapsed.TotalSeconds:F2} seconds.");
+        await CheckScalarAsync(Session, "SELECT 42", "42", Token);
         Console.WriteLine("PASS SQL error recovery, cancellation, and session reuse");
 
-        var (_, idUpdates) = await ExecuteAsync(session, "SELECT CONNECTION_ID()", token);
-        string? idText = idUpdates.OfType<RowsReceived>().Single().Rows.Single()[0];
-        Check(ulong.TryParse(idText, NumberStyles.None, CultureInfo.InvariantCulture, out ulong id), "Expected a numeric MySQL connection ID.");
-        await using var control = await MySqlSession.ConnectAsync(options, token);
-        await ExecuteAsync(control, FormattableString.Invariant($"KILL CONNECTION {id}"), token);
-        await ExpectAsync<MySqlException>(() => ExecuteAsync(session, "SELECT 1", token));
-        Check(!session.IsConnected, "The session must report a lost connection after a transport failure.");
+        var (_, IdUpdates) = await ExecuteAsync(Session, "SELECT CONNECTION_ID()", Token);
+        string? IdText = IdUpdates.OfType<RowsReceived>().Single().Rows.Single()[0];
+        Check(ulong.TryParse(IdText, NumberStyles.None, CultureInfo.InvariantCulture, out ulong Id), "Expected a numeric MySQL connection ID.");
+        await using var Control = await MySqlSession.ConnectAsync(Options, Token);
+        await ExecuteAsync(Control, FormattableString.Invariant($"KILL CONNECTION {Id}"), Token);
+        await ExpectAsync<MySqlException>(() => ExecuteAsync(Session, "SELECT 1", Token));
+        Check(!Session.IsConnected, "The session must report a lost connection after a transport failure.");
         Console.WriteLine("PASS closed connection detection");
     }
 
-    private static async Task CheckLiveExplainAsync(MySqlSession session, CancellationToken token)
+    private static async Task CheckLiveExplainAsync(MySqlSession Session, CancellationToken Token)
     {
-        await ExecuteAsync(session, "INSERT INTO sqlworkbay_test_row VALUES (5)", token);
-        var select = await session.ExplainAsync("SELECT id FROM sqlworkbay_test_row WHERE id = 5;", token);
-        Check(select.Root is not null && select.Json.Contains("sqlworkbay_test_row"),
+        await ExecuteAsync(Session, "INSERT INTO sqlworkbay_test_row VALUES (5)", Token);
+        var Select = await Session.ExplainAsync("SELECT id FROM sqlworkbay_test_row WHERE id = 5;", Token);
+        Check(Select.Root is not null && Select.Json.Contains("sqlworkbay_test_row"),
             "Explain must see the current tab's temporary table.");
-        var update = await session.ExplainAsync("UPDATE sqlworkbay_test_row SET id = 20 WHERE id = 5;", token);
-        Check(update.Root is not null, "Explain must support an estimated UPDATE plan.");
-        await CheckScalarAsync(session, "SELECT id FROM sqlworkbay_test_row", "5", token);
-        if (session.ServerVersion.StartsWith("8.4.", StringComparison.Ordinal))
+        var Update = await Session.ExplainAsync("UPDATE sqlworkbay_test_row SET id = 20 WHERE id = 5;", Token);
+        Check(Update.Root is not null, "Explain must support an estimated UPDATE plan.");
+        await CheckScalarAsync(Session, "SELECT id FROM sqlworkbay_test_row", "5", Token);
+        if (Session.ServerVersion.StartsWith("8.4.", StringComparison.Ordinal))
         {
-            await ExecuteAsync(session, "SET SESSION explain_json_format_version = 2", token);
-            var path = await session.ExplainAsync("SELECT id FROM sqlworkbay_test_row WHERE id = 5;", token);
-            Check(path.Root is not null && path.Json.Contains("\"operation\""), "Visual EXPLAIN must also support the MySQL 8.4 access-path format.");
-            await ExecuteAsync(session, "SET SESSION explain_json_format_version = 1", token);
+            await ExecuteAsync(Session, "SET SESSION explain_json_format_version = 2", Token);
+            var Path = await Session.ExplainAsync("SELECT id FROM sqlworkbay_test_row WHERE id = 5;", Token);
+            Check(Path.Root is not null && Path.Json.Contains("\"operation\""), "Visual EXPLAIN must also support the MySQL 8.4 access-path format.");
+            await ExecuteAsync(Session, "SET SESSION explain_json_format_version = 1", Token);
         }
         Console.WriteLine("PASS live estimated EXPLAIN in the originating MySQL session");
     }
 
-    private static async Task CheckResultEditsAsync(MySqlSession session, CancellationToken token)
+    private static async Task CheckResultEditsAsync(MySqlSession Session, CancellationToken Token)
     {
-        await ExecuteAsync(session, """
+        await ExecuteAsync(Session, """
             CREATE TEMPORARY TABLE sqlworkbay_edit_sample (
                 tenant_id INT, row_id BIGINT UNSIGNED, label VARCHAR(100),
                 PRIMARY KEY (tenant_id, row_id)
             );
             INSERT INTO sqlworkbay_edit_sample VALUES (1, 18446744073709551615, 'original'),
                 (2, 18446744073709551615, 'original');
-            """, token);
-        const string select = "SELECT e.tenant_id AS tenant, e.row_id AS id, e.label AS value FROM sqlworkbay_edit_sample e WHERE tenant_id = 1";
-        var (_, updates) = await ExecuteAsync(session, select, token);
-        var origins = updates.OfType<ResultStarted>().Single().Origins!;
-        var row = updates.OfType<RowsReceived>().Single().Rows.Single();
-        var edit = await session.PrepareResultEditAsync(origins, row, 2, token);
-        Check(edit.AllowsNull && edit.OriginalValue == "original" &&
-            edit.BuildSql("It's updated").Contains("_utf8mb4'It''s updated'", StringComparison.Ordinal),
+            """, Token);
+        const string Select = "SELECT e.tenant_id AS tenant, e.row_id AS id, e.label AS value FROM sqlworkbay_edit_sample e WHERE tenant_id = 1";
+        var (_, Updates) = await ExecuteAsync(Session, Select, Token);
+        var Origins = Updates.OfType<ResultStarted>().Single().Origins!;
+        var Row = Updates.OfType<RowsReceived>().Single().Rows.Single();
+        var Edit = await Session.PrepareResultEditAsync(Origins, Row, 2, Token);
+        Check(Edit.AllowsNull && Edit.OriginalValue == "original" &&
+            Edit.BuildSql("It's updated").Contains("_utf8mb4'It''s updated'", StringComparison.Ordinal),
             "The proposal must preserve quoted text and identify the physical column.");
 
-        const string changed = "O'Brien \\ 💾";
-        Check(await session.ApplyResultEditAsync(edit, changed, token) == 1, "The complete composite key must target one row.");
-        var (_, current) = await ExecuteAsync(session, select, token);
-        var updatedRow = current.OfType<RowsReceived>().Single().Rows.Single();
-        Check(updatedRow[2] == changed, "The update must preserve apostrophes, backslashes, and Unicode.");
-        Check(await session.ApplyResultEditAsync(edit, "stale", token) == 0, "A stale editor must preserve the newer value.");
-        await CheckScalarAsync(session, "SELECT label FROM sqlworkbay_edit_sample WHERE tenant_id = 2 AND row_id = 18446744073709551615",
-            "original", token);
-        var nullEdit = await session.PrepareResultEditAsync(origins, updatedRow, 2, token);
-        Check(await session.ApplyResultEditAsync(nullEdit, null, token) == 1, "Nullable cells must support explicit NULL.");
+        const string Changed = "O'Brien \\ 💾";
+        Check(await Session.ApplyResultEditAsync(Edit, Changed, Token) == 1, "The complete composite key must target one row.");
+        var (_, Current) = await ExecuteAsync(Session, Select, Token);
+        var UpdatedRow = Current.OfType<RowsReceived>().Single().Rows.Single();
+        Check(UpdatedRow[2] == Changed, "The update must preserve apostrophes, backslashes, and Unicode.");
+        Check(await Session.ApplyResultEditAsync(Edit, "stale", Token) == 0, "A stale editor must preserve the newer value.");
+        await CheckScalarAsync(Session, "SELECT label FROM sqlworkbay_edit_sample WHERE tenant_id = 2 AND row_id = 18446744073709551615",
+            "original", Token);
+        var NullEdit = await Session.PrepareResultEditAsync(Origins, UpdatedRow, 2, Token);
+        Check(await Session.ApplyResultEditAsync(NullEdit, null, Token) == 1, "Nullable cells must support explicit NULL.");
 
-        var (_, compound) = await ExecuteAsync(session, select + " UNION ALL SELECT 1, 2, 'computed'", token);
-        Check(compound.OfType<ResultStarted>().Single().Origins is null, "Combined SELECT results must be ineligible for edits.");
+        var (_, Compound) = await ExecuteAsync(Session, Select + " UNION ALL SELECT 1, 2, 'computed'", Token);
+        Check(Compound.OfType<ResultStarted>().Single().Origins is null, "Combined SELECT results must be ineligible for edits.");
         Console.WriteLine("PASS primary-key result updates, stale value checks, and compound-query exclusion");
     }
 
-    private static async Task CheckResultUpdateBatchAsync(MySqlSession session, CancellationToken token)
+    private static async Task CheckResultUpdateBatchAsync(MySqlSession Session, CancellationToken Token)
     {
-        await ExecuteAsync(session, """
+        await ExecuteAsync(Session, """
             CREATE TEMPORARY TABLE sqlworkbay_batch_check (id INT PRIMARY KEY, label VARCHAR(100), score INT);
             INSERT INTO sqlworkbay_batch_check VALUES (1, 'one', 0), (2, 'two', 0), (3, 'three', 0);
-            """, token);
-        var (_, updates) = await ExecuteAsync(session, "SELECT id, label, score FROM sqlworkbay_batch_check ORDER BY id", token);
-        var origins = updates.OfType<ResultStarted>().Single().Origins!;
-        var rows = updates.OfType<RowsReceived>().SelectMany(batch => batch.Rows).ToArray();
-        var firstLabel = await session.PrepareResultEditAsync(origins, rows[0], 1, token);
-        var firstScore = await session.PrepareResultEditAsync(origins, rows[0], 2, token);
-        var secondLabel = await session.PrepareResultEditAsync(origins, rows[1], 1, token);
-        var thirdLabel = await session.PrepareResultEditAsync(origins, rows[2], 1, token);
+            """, Token);
+        var (_, Updates) = await ExecuteAsync(Session, "SELECT id, label, score FROM sqlworkbay_batch_check ORDER BY id", Token);
+        var Origins = Updates.OfType<ResultStarted>().Single().Origins!;
+        var Rows = Updates.OfType<RowsReceived>().SelectMany(Batch => Batch.Rows).ToArray();
+        var FirstLabel = await Session.PrepareResultEditAsync(Origins, Rows[0], 1, Token);
+        var FirstScore = await Session.PrepareResultEditAsync(Origins, Rows[0], 2, Token);
+        var SecondLabel = await Session.PrepareResultEditAsync(Origins, Rows[1], 1, Token);
+        var ThirdLabel = await Session.PrepareResultEditAsync(Origins, Rows[2], 1, Token);
         await ExpectAsync<InvalidOperationException>(() => Task.FromResult(
-            MySqlResultEdit.BuildUpdates([new(firstLabel, "different"), new(firstLabel, "conflict")])));
-        var batch = MySqlResultEdit.BuildUpdates([new(firstLabel, "first"), new(firstScore, "7"),
-            new(secondLabel, "second"), new(thirdLabel, "third")]);
-        Check(batch.Count == 3 && batch[0].Changes.Count == 2, "Changes to one row must share one guarded statement.");
-        await ExecuteAsync(session, "UPDATE sqlworkbay_batch_check SET label = 'external' WHERE id = 2; START TRANSACTION;", token);
-        var applied = new List<MySqlResultUpdate>();
-        var readBack = new List<ResultRow>();
-        await ExpectAsync<InvalidOperationException>(() => session.ApplyResultUpdatesAsync(batch, applied.Add, token,
-            (_, row) => readBack.Add(row)));
-        Check(applied.Count == 1 && ReferenceEquals(applied[0], batch[0]), "A stale row must stop the batch and report completed rows.");
-        Check(readBack.Count == 1 && readBack[0][0] == "first" && readBack[0][1] == "7",
+            MySqlResultEdit.BuildUpdates([new(FirstLabel, "different"), new(FirstLabel, "conflict")])));
+        var Batch = MySqlResultEdit.BuildUpdates([new(FirstLabel, "first"), new(FirstScore, "7"),
+            new(SecondLabel, "second"), new(ThirdLabel, "third")]);
+        Check(Batch.Count == 3 && Batch[0].Changes.Count == 2, "Changes to one row must share one guarded statement.");
+        await ExecuteAsync(Session, "UPDATE sqlworkbay_batch_check SET label = 'external' WHERE id = 2; START TRANSACTION;", Token);
+        var Applied = new List<MySqlResultUpdate>();
+        var ReadBack = new List<ResultRow>();
+        await ExpectAsync<InvalidOperationException>(() => Session.ApplyResultUpdatesAsync(Batch, Applied.Add, Token,
+            (_, Row) => ReadBack.Add(Row)));
+        Check(Applied.Count == 1 && ReferenceEquals(Applied[0], Batch[0]), "A stale row must stop the batch and report completed rows.");
+        Check(ReadBack.Count == 1 && ReadBack[0][0] == "first" && ReadBack[0][1] == "7",
             "Partial batches must report the stored values of rows already applied.");
-        await CheckScalarAsync(session, "SELECT CONCAT(label, ':', score) FROM sqlworkbay_batch_check WHERE id = 1", "first:7", token);
-        await CheckScalarAsync(session, "SELECT label FROM sqlworkbay_batch_check WHERE id = 2", "external", token);
-        await CheckScalarAsync(session, "SELECT label FROM sqlworkbay_batch_check WHERE id = 3", "three", token);
-        await ExecuteAsync(session, "ROLLBACK;", token);
-        await CheckScalarAsync(session, "SELECT CONCAT(label, ':', score) FROM sqlworkbay_batch_check WHERE id = 1", "one:0", token);
+        await CheckScalarAsync(Session, "SELECT CONCAT(label, ':', score) FROM sqlworkbay_batch_check WHERE id = 1", "first:7", Token);
+        await CheckScalarAsync(Session, "SELECT label FROM sqlworkbay_batch_check WHERE id = 2", "external", Token);
+        await CheckScalarAsync(Session, "SELECT label FROM sqlworkbay_batch_check WHERE id = 3", "three", Token);
+        await ExecuteAsync(Session, "ROLLBACK;", Token);
+        await CheckScalarAsync(Session, "SELECT CONCAT(label, ':', score) FROM sqlworkbay_batch_check WHERE id = 1", "one:0", Token);
         Console.WriteLine("PASS grouped result updates, stale-row stopping, and the original transaction");
     }
 
-    private static async Task CheckNewTableDesignAsync(MySqlCatalog catalog, MySqlSession session, string database, CancellationToken token)
+    private static async Task CheckNewTableDesignAsync(MySqlCatalog Catalog, MySqlSession Session, string Database, CancellationToken Token)
     {
-        string name = "sqlworkbay_create_" + Guid.NewGuid().ToString("N");
-        var design = await catalog.ReadNewTableDesignAsync(database, token);
-        var columns = new[]
+        string Name = "sqlworkbay_create_" + Guid.NewGuid().ToString("N");
+        var Design = await Catalog.ReadNewTableDesignAsync(Database, Token);
+        var Columns = new[]
         {
             new MySqlColumnDefinition("tenant", "INT NOT NULL"),
             new MySqlColumnDefinition("id", "INT NOT NULL"),
             new MySqlColumnDefinition("label", "VARCHAR(80) DEFAULT 'quoted, text'")
         };
-        string sql = design.BuildCreate(name, columns,
+        string Sql = Design.BuildCreate(Name, Columns,
             [new MySqlIndexDefinition("ix_label", "UNIQUE", "(`label`)")], ["tenant", "id"]);
-        await ExecuteAsync(session, sql, token);
+        await ExecuteAsync(Session, Sql, Token);
         try
         {
-            var created = await catalog.ReadTableDesignAsync(new DatabaseObject(database, name, DatabaseObjectKind.Table), token);
-            Check(created.Columns.Count == 3 && created.PrimaryKey == "PRIMARY KEY (`tenant`,`id`)" &&
-                created.Indexes.Single() is { Name: "ix_label", Kind: "UNIQUE" },
+            var Created = await Catalog.ReadTableDesignAsync(new DatabaseObject(Database, Name, DatabaseObjectKind.Table), Token);
+            Check(Created.Columns.Count == 3 && Created.PrimaryKey == "PRIMARY KEY (`tenant`,`id`)" &&
+                Created.Indexes.Single() is { Name: "ix_label", Kind: "UNIQUE" },
                 "The CREATE TABLE designer must create the columns, composite key, and secondary index.");
         }
         finally
         {
-            await ExecuteAsync(session, $"DROP TABLE {MySqlStatements.QualifiedName(database, name)}", token);
+            await ExecuteAsync(Session, $"DROP TABLE {MySqlStatements.QualifiedName(Database, Name)}", Token);
         }
         Console.WriteLine("PASS new-table designer SQL on MySQL");
     }
 
-    private static async Task CheckTableDesignerAsync(MySqlCatalog catalog, MySqlSession session, string database, CancellationToken token)
+    private static async Task CheckTableDesignerAsync(MySqlCatalog Catalog, MySqlSession Session, string Database, CancellationToken Token)
     {
-        string name = "sqlworkbay_design_" + Guid.NewGuid().ToString("N");
-        string qualified = MySqlStatements.QualifiedName(database, name);
-        await ExecuteAsync(session, $"""
-            CREATE TABLE {qualified} (id INT NOT NULL PRIMARY KEY, label VARCHAR(100) NOT NULL
+        string Name = "sqlworkbay_design_" + Guid.NewGuid().ToString("N");
+        string Qualified = MySqlStatements.QualifiedName(Database, Name);
+        await ExecuteAsync(Session, $"""
+            CREATE TABLE {Qualified} (id INT NOT NULL PRIMARY KEY, label VARCHAR(100) NOT NULL
                 DEFAULT 'a,b' COMMENT 'keep (me)', INDEX ix_label (label), CONSTRAINT ck_id CHECK (id >= 0));
-            INSERT INTO {qualified} (id, label) VALUES (1, 'source one'), (2, 'source two');
-            """, token);
+            INSERT INTO {Qualified} (id, label) VALUES (1, 'source one'), (2, 'source two');
+            """, Token);
         try
         {
-            var table = new DatabaseObject(database, name, DatabaseObjectKind.Table);
-            var (_, settings) = await ExecuteAsync(session, "SELECT @@lower_case_table_names", token);
-            bool ignoresIdentifierCase = settings.OfType<RowsReceived>().Single().Rows.Single()[0] != "0";
-            var exactColumns = await catalog.ListCompletionColumnsAsync(database, name, token);
-            var mixedCaseColumns = await catalog.ListCompletionColumnsAsync(database.ToUpperInvariant(), name.ToUpperInvariant(), token);
-            Check(exactColumns.Select(column => column.Name).SequenceEqual(["id", "label"]) &&
-                (ignoresIdentifierCase ? mixedCaseColumns.SequenceEqual(exactColumns) : mixedCaseColumns.Count == 0),
+            var Table = new DatabaseObject(Database, Name, DatabaseObjectKind.Table);
+            var (_, Settings) = await ExecuteAsync(Session, "SELECT @@lower_case_table_names", Token);
+            bool IgnoresIdentifierCase = Settings.OfType<RowsReceived>().Single().Rows.Single()[0] != "0";
+            var ExactColumns = await Catalog.ListCompletionColumnsAsync(Database, Name, Token);
+            var MixedCaseColumns = await Catalog.ListCompletionColumnsAsync(Database.ToUpperInvariant(), Name.ToUpperInvariant(), Token);
+            Check(ExactColumns.Select(Column => Column.Name).SequenceEqual(["id", "label"]) &&
+                (IgnoresIdentifierCase ? MixedCaseColumns.SequenceEqual(ExactColumns) : MixedCaseColumns.Count == 0),
                 "Completion must resolve database and table names using the server's identifier casing rules.");
-            var design = await catalog.ReadTableDesignAsync(table, token);
-            Check(design.Columns.Count == 2 && design.Indexes.Single().Name == "ix_label" && design.PrimaryKey is not null,
+            var Design = await Catalog.ReadTableDesignAsync(Table, Token);
+            Check(Design.Columns.Count == 2 && Design.Indexes.Single().Name == "ix_label" && Design.PrimaryKey is not null,
                 "The designer must read complete columns, secondary indexes, and the primary key.");
-            var label = design.Columns.Single(column => column.Name == "label");
-            var labelParts = design.ReadColumnParts(label);
-            var index = design.Indexes.Single();
-            string alter = design.BuildAlter([
-                (design.Columns[0], design.Columns[0]),
-                (label, design.BuildColumn(label.Name, labelParts with { Size = "120" })),
+            var Label = Design.Columns.Single(Column => Column.Name == "label");
+            var LabelParts = Design.ReadColumnParts(Label);
+            var Index = Design.Indexes.Single();
+            string Alter = Design.BuildAlter([
+                (Design.Columns[0], Design.Columns[0]),
+                (Label, Design.BuildColumn(Label.Name, LabelParts with { Size = "120" })),
                 (null, new MySqlColumnDefinition("score", "INT NOT NULL DEFAULT 0"))
-            ], [(index, index with { Kind = "UNIQUE" })]);
-            await ExecuteAsync(session, alter, token);
-            var changed = await catalog.ReadTableDesignAsync(table, token);
-            var changedLabel = changed.Columns.Single(column => column.Name == "label").Definition;
-            Check(changedLabel.Contains("varchar(120)", StringComparison.OrdinalIgnoreCase) &&
-                changedLabel.Contains("DEFAULT 'a,b'", StringComparison.OrdinalIgnoreCase) && changedLabel.Contains("keep (me)") &&
-                changed.Columns.Any(column => column.Name == "score") && changed.Indexes.Single().Kind == "UNIQUE",
+            ], [(Index, Index with { Kind = "UNIQUE" })]);
+            await ExecuteAsync(Session, Alter, Token);
+            var Changed = await Catalog.ReadTableDesignAsync(Table, Token);
+            var ChangedLabel = Changed.Columns.Single(Column => Column.Name == "label").Definition;
+            Check(ChangedLabel.Contains("varchar(120)", StringComparison.OrdinalIgnoreCase) &&
+                ChangedLabel.Contains("DEFAULT 'a,b'", StringComparison.OrdinalIgnoreCase) && ChangedLabel.Contains("keep (me)") &&
+                Changed.Columns.Any(Column => Column.Name == "score") && Changed.Indexes.Single().Kind == "UNIQUE",
                 "ALTER TABLE must preserve existing column attributes and apply column and index changes.");
-            Check((await catalog.ListTablePartsAsync(table, TablePartKind.Columns, token)).Count == 3 &&
-                (await catalog.ListTablePartsAsync(table, TablePartKind.Keys, token)).Count >= 1 &&
-                (await catalog.ListTablePartsAsync(table, TablePartKind.Constraints, token)).Any(item => item.StartsWith("ck_id")) &&
-                (await catalog.ListTablePartsAsync(table, TablePartKind.Triggers, token)).Count == 0 &&
-                (await catalog.ListTablePartsAsync(table, TablePartKind.Indexes, token)).Count == 2,
+            Check((await Catalog.ListTablePartsAsync(Table, TablePartKind.Columns, Token)).Count == 3 &&
+                (await Catalog.ListTablePartsAsync(Table, TablePartKind.Keys, Token)).Count >= 1 &&
+                (await Catalog.ListTablePartsAsync(Table, TablePartKind.Constraints, Token)).Any(Item => Item.StartsWith("ck_id")) &&
+                (await Catalog.ListTablePartsAsync(Table, TablePartKind.Triggers, Token)).Count == 0 &&
+                (await Catalog.ListTablePartsAsync(Table, TablePartKind.Indexes, Token)).Count == 2,
                 "All five Object Explorer metadata queries must return the table's objects.");
-            var (_, ambiguous) = await ExecuteAsync(session, $"""
-                SELECT a.id, b.label FROM {qualified} a JOIN {qualified} b ON a.id <> b.id
+            var (_, Ambiguous) = await ExecuteAsync(Session, $"""
+                SELECT a.id, b.label FROM {Qualified} a JOIN {Qualified} b ON a.id <> b.id
                 WHERE a.id = 1 AND b.id = 2
-                """, token);
-            await ExpectAsync<InvalidOperationException>(() => session.PrepareResultEditAsync(
-                ambiguous.OfType<ResultStarted>().Single().Origins!, ambiguous.OfType<RowsReceived>().Single().Rows.Single(), 1, token));
+                """, Token);
+            await ExpectAsync<InvalidOperationException>(() => Session.PrepareResultEditAsync(
+                Ambiguous.OfType<ResultStarted>().Single().Origins!, Ambiguous.OfType<RowsReceived>().Single().Rows.Single(), 1, Token));
         }
         finally
         {
-            await ExecuteAsync(session, $"DROP TABLE {qualified}", token);
+            await ExecuteAsync(Session, $"DROP TABLE {Qualified}", Token);
         }
         Console.WriteLine("PASS table design DDL, Object Explorer metadata, and safe self-join handling");
     }
 
-    private static async Task CheckScalarAsync(IDatabaseSession session, string sql, string expected, CancellationToken token)
+    private static async Task CheckScalarAsync(IDatabaseSession Session, string Sql, string Expected, CancellationToken Token)
     {
-        var (_, updates) = await ExecuteAsync(session, sql, token);
-        Check(updates.OfType<RowsReceived>().Single().Rows.Single()[0] == expected, $"Expected scalar {expected} for {sql}.");
+        var (_, Updates) = await ExecuteAsync(Session, Sql, Token);
+        Check(Updates.OfType<RowsReceived>().Single().Rows.Single()[0] == Expected, $"Expected scalar {Expected} for {Sql}.");
     }
 
     private static async Task<(QuerySummary Summary, List<QueryUpdate> Updates)> ExecuteAsync(
-        IDatabaseSession session, string sql, CancellationToken token, int? defaultSelectLimit = null)
+        IDatabaseSession Session, string Sql, CancellationToken Token, int? DefaultSelectLimit = null)
     {
-        var updates = new List<QueryUpdate>();
-        var summary = await session.ExecuteAsync(sql, update =>
+        var Updates = new List<QueryUpdate>();
+        var Summary = await Session.ExecuteAsync(Sql, Update =>
         {
-            updates.Add(update);
+            Updates.Add(Update);
             return ValueTask.CompletedTask;
-        }, token, defaultSelectLimit);
-        return (summary, updates);
+        }, Token, DefaultSelectLimit);
+        return (Summary, Updates);
     }
 
-    private static async Task ExpectAsync<TException>(Func<Task> test) where TException : Exception
+    private static async Task ExpectAsync<TException>(Func<Task> Test) where TException : Exception
     {
         try
         {
-            await test();
+            await Test();
         }
         catch (TException)
         {
@@ -683,22 +685,22 @@ internal static partial class Program
         throw new InvalidOperationException($"Expected {typeof(TException).Name}.");
     }
 
-    internal static void Check(bool condition, string message)
+    internal static void Check(bool Condition, string Message)
     {
-        if (!condition)
+        if (!Condition)
         {
-            throw new InvalidOperationException(message);
+            throw new InvalidOperationException(Message);
         }
     }
 
     private static MySqlConnectionOptions ReadFixtureSettings()
     {
-        string host = Environment.GetEnvironmentVariable("SQLWORKBAY_TEST_HOST") ?? "localhost";
-        string user = Environment.GetEnvironmentVariable("SQLWORKBAY_TEST_USER")
+        string Host = Environment.GetEnvironmentVariable("SQLWORKBAY_TEST_HOST") ?? "localhost";
+        string User = Environment.GetEnvironmentVariable("SQLWORKBAY_TEST_USER")
             ?? throw new InvalidOperationException("Set SQLWORKBAY_TEST_USER for a disposable MySQL test account.");
-        string password = Environment.GetEnvironmentVariable("SQLWORKBAY_TEST_PASSWORD") ?? "";
-        ushort port = ushort.Parse(Environment.GetEnvironmentVariable("SQLWORKBAY_TEST_PORT") ?? "3306", CultureInfo.InvariantCulture);
-        return new MySqlConnectionOptions(host, port, user, password)
+        string Password = Environment.GetEnvironmentVariable("SQLWORKBAY_TEST_PASSWORD") ?? "";
+        ushort Port = ushort.Parse(Environment.GetEnvironmentVariable("SQLWORKBAY_TEST_PORT") ?? "3306", CultureInfo.InvariantCulture);
+        return new MySqlConnectionOptions(Host, Port, User, Password)
         {
             Database = Environment.GetEnvironmentVariable("SQLWORKBAY_TEST_DATABASE") ?? "",
             CaCertificateFile = Environment.GetEnvironmentVariable("SQLWORKBAY_TEST_CA_FILE") ?? ""

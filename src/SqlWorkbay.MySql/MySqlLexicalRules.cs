@@ -2,30 +2,30 @@ namespace SqlWorkbay.MySql;
 
 internal static class MySqlLexicalRules
 {
-    internal static bool IsIdentifierCharacter(char character) =>
-        char.IsAsciiLetterOrDigit(character) || character is '_' or '$' || character >= '\u0080';
+    internal static bool IsIdentifierCharacter(char Character) =>
+        char.IsAsciiLetterOrDigit(Character) || Character is '_' or '$' || Character >= '\u0080';
 
-    internal static bool IsLineComment(string sql, int index, int end) =>
-        sql[index] == '#' || (sql[index] == '-' && index + 1 < end && sql[index + 1] == '-' &&
-            (index + 2 == end || char.IsAscii(sql[index + 2]) &&
-                (char.IsWhiteSpace(sql[index + 2]) || char.IsControl(sql[index + 2]))));
+    internal static bool IsLineComment(string Sql, int Index, int End) =>
+        Sql[Index] == '#' || (Sql[Index] == '-' && Index + 1 < End && Sql[Index + 1] == '-' &&
+            (Index + 2 == End || (char.IsAscii(Sql[Index + 2]) &&
+                (char.IsWhiteSpace(Sql[Index + 2]) || char.IsControl(Sql[Index + 2])))));
 
-    internal static bool SkipQuoted(string sql, ref int index, int end, char quote, bool backslashEscapes)
+    internal static bool SkipQuoted(string Sql, ref int Index, int End, char Quote, bool BackslashEscapes)
     {
-        while (index < end)
+        while (Index < End)
         {
-            char current = sql[index++];
-            if (current == '\\' && backslashEscapes && index < end)
+            char Current = Sql[Index++];
+            if (Current == '\\' && BackslashEscapes && Index < End)
             {
-                index++;
+                Index++;
             }
-            else if (current == quote)
+            else if (Current == Quote)
             {
-                if (index == end || sql[index] != quote)
+                if (Index == End || Sql[Index] != Quote)
                 {
                     return true;
                 }
-                index++;
+                Index++;
             }
         }
 

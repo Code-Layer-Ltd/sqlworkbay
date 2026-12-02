@@ -4,10 +4,10 @@ namespace SqlWorkbay.App;
 
 public partial class QueryTabRenameDialog : Window
 {
-    internal QueryTabRenameDialog(string name)
+    internal QueryTabRenameDialog(string Name)
     {
         InitializeComponent();
-        NameInput.Text = name;
+        NameInput.Text = Name;
         Loaded += (_, _) =>
         {
             NameInput.Focus();
@@ -17,5 +17,5 @@ public partial class QueryTabRenameDialog : Window
 
     internal string TabName => NameInput.Text.Trim();
 
-    private void AcceptName(object sender, RoutedEventArgs e) => DialogResult = true;
+    private void AcceptName(object Sender, RoutedEventArgs E) => DialogResult = true;
 }

@@ -7,72 +7,72 @@ namespace SqlWorkbay.SmokeTests;
 
 internal static partial class WindowChecks
 {
-    private static async Task ClickRefreshAsync(MainWindow window, TreeViewItem node)
+    private static async Task ClickRefreshAsync(MainWindow Window, TreeViewItem Node)
     {
-        var row = GetNodeRow(window, node);
-        var menu = row.ContextMenu ?? throw new InvalidOperationException("The catalog node is missing its context menu.");
-        var refresh = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "_Refresh"));
-        await ClickContextActionAsync(window, row, menu, menu.Items.IndexOf(refresh));
+        var Row = GetNodeRow(Window, Node);
+        var Menu = Row.ContextMenu ?? throw new InvalidOperationException("The catalog node is missing its context menu.");
+        var Refresh = Menu.Items.OfType<MenuItem>().Single(Item => Equals(Item.Header, "_Refresh"));
+        await ClickContextActionAsync(Window, Row, Menu, Menu.Items.IndexOf(Refresh));
     }
 
-    private static async Task CheckExplorerBranchRefreshAsync(MainWindow window, QueryPane query, string database)
+    private static async Task CheckExplorerBranchRefreshAsync(MainWindow Window, QueryPane Query, string Database)
     {
-        var catalog = query.Server!;
-        var tree = Find<TreeView>(window, "ObjectTree");
-        var server = GetChildContainer(window, tree, tree.Items.IndexOf(catalog.Root));
-        var databases = GetChildContainer(window, server, 0);
-        var databaseItem = FindDatabase(window, databases, database);
-        var databaseNode = (ExplorerNode)databaseItem.DataContext;
-        databaseItem.SetCurrentValue(TreeViewItem.IsExpandedProperty, true);
-        await WaitUntilAsync(() => !databaseNode.NeedsLoad, "The database must load before refreshing its folders.");
+        var Catalog = Query.Server!;
+        var Tree = Find<TreeView>(Window, "ObjectTree");
+        var Server = GetChildContainer(Window, Tree, Tree.Items.IndexOf(Catalog.Root));
+        var Databases = GetChildContainer(Window, Server, 0);
+        var DatabaseItem = FindDatabase(Window, Databases, Database);
+        var DatabaseNode = (ExplorerNode)DatabaseItem.DataContext;
+        DatabaseItem.SetCurrentValue(TreeViewItem.IsExpandedProperty, true);
+        await WaitUntilAsync(() => !DatabaseNode.NeedsLoad, "The database must load before refreshing its folders.");
 
-        bool isSqlServer = catalog.Engine == DatabaseEngine.SqlServer;
-        var container = isSqlServer ? FindChildNode(databaseItem, node => node.Name == "dbo") : databaseItem;
-        container.SetCurrentValue(TreeViewItem.IsExpandedProperty, true);
-        var tables = FindChildNode(container, node => node.Kind == ExplorerNodeKind.TablesFolder);
-        var views = FindChildNode(container, node => node.Kind == ExplorerNodeKind.ViewsFolder);
-        var tablesNode = (ExplorerNode)tables.DataContext;
-        var viewsNode = (ExplorerNode)views.DataContext;
-        string suffix = Guid.NewGuid().ToString("N")[..8];
-        string tableName = $"refresh_table_{suffix}";
-        string viewName = $"refresh_view_{suffix}";
-        string schema = catalog.Quote(isSqlServer ? "dbo" : database);
-        string table = $"{schema}.{catalog.Quote(tableName)}";
-        string view = $"{schema}.{catalog.Quote(viewName)}";
-        string? activeDatabase = query.Database;
-        var session = query.Session;
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        var token = deadline.Token;
+        bool IsSqlServer = Catalog.Engine == DatabaseEngine.SqlServer;
+        var Container = IsSqlServer ? FindChildNode(DatabaseItem, Node => Node.Name == "dbo") : DatabaseItem;
+        Container.SetCurrentValue(TreeViewItem.IsExpandedProperty, true);
+        var Tables = FindChildNode(Container, Node => Node.Kind == ExplorerNodeKind.TablesFolder);
+        var Views = FindChildNode(Container, Node => Node.Kind == ExplorerNodeKind.ViewsFolder);
+        var TablesNode = (ExplorerNode)Tables.DataContext;
+        var ViewsNode = (ExplorerNode)Views.DataContext;
+        string Suffix = Guid.NewGuid().ToString("N")[..8];
+        string TableName = $"refresh_table_{Suffix}";
+        string ViewName = $"refresh_view_{Suffix}";
+        string Schema = Catalog.Quote(IsSqlServer ? "dbo" : Database);
+        string Table = $"{Schema}.{Catalog.Quote(TableName)}";
+        string View = $"{Schema}.{Catalog.Quote(ViewName)}";
+        string? ActiveDatabase = Query.Database;
+        var Session = Query.Session;
+        using var Deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var Token = Deadline.Token;
         try
         {
-            string partitioning = isSqlServer ? "" : " PARTITION BY HASH (id) PARTITIONS 2";
-            await DdlAsync($"CREATE TABLE {table} (id int NOT NULL PRIMARY KEY){partitioning};", token);
-            await ClickRefreshAsync(window, tables);
-            await WaitUntilAsync(() => query.Activity == "Refreshed Tables" && tablesNode.Children.Any(node => node.Name == tableName),
+            string Partitioning = IsSqlServer ? "" : " PARTITION BY HASH (id) PARTITIONS 2";
+            await DdlAsync($"CREATE TABLE {Table} (id int NOT NULL PRIMARY KEY){Partitioning};", Token);
+            await ClickRefreshAsync(Window, Tables);
+            await WaitUntilAsync(() => Query.Activity == "Refreshed Tables" && TablesNode.Children.Any(Node => Node.Name == TableName),
                 "Refreshing Tables must show a table created since the database was expanded.");
-            tables.SetCurrentValue(TreeViewItem.IsExpandedProperty, true);
-            var tableItem = FindChildNode(tables, node => node.Name == tableName);
-            tableItem.SetCurrentValue(TreeViewItem.IsExpandedProperty, true);
-            var columns = FindChildNode(tableItem, node => node.TablePart == CatalogPart.Columns);
-            columns.SetCurrentValue(TreeViewItem.IsExpandedProperty, true);
-            var columnsNode = (ExplorerNode)columns.DataContext;
-            await WaitUntilAsync(() => !columnsNode.NeedsLoad, "The Columns folder must load before refreshing it.");
-            await DdlAsync($"ALTER TABLE {table} ADD {catalog.Quote("extra_column")} int NULL;", token);
-            await ClickRefreshAsync(window, columns);
-            await WaitUntilAsync(() => query.Activity == "Refreshed Columns" &&
-                columnsNode.Children.Any(node => node.Member?.Name == "extra_column"), "Refresh must reload table members.");
+            Tables.SetCurrentValue(TreeViewItem.IsExpandedProperty, true);
+            var TableItem = FindChildNode(Tables, Node => Node.Name == TableName);
+            TableItem.SetCurrentValue(TreeViewItem.IsExpandedProperty, true);
+            var Columns = FindChildNode(TableItem, Node => Node.TablePart == CatalogPart.Columns);
+            Columns.SetCurrentValue(TreeViewItem.IsExpandedProperty, true);
+            var ColumnsNode = (ExplorerNode)Columns.DataContext;
+            await WaitUntilAsync(() => !ColumnsNode.NeedsLoad, "The Columns folder must load before refreshing it.");
+            await DdlAsync($"ALTER TABLE {Table} ADD {Catalog.Quote("extra_column")} int NULL;", Token);
+            await ClickRefreshAsync(Window, Columns);
+            await WaitUntilAsync(() => Query.Activity == "Refreshed Columns" &&
+                ColumnsNode.Children.Any(Node => Node.Member?.Name == "extra_column"), "Refresh must reload table members.");
 
-            string schemaBinding = isSqlServer ? " WITH SCHEMABINDING" : "";
-            await DdlAsync($"CREATE VIEW {view}{schemaBinding} AS SELECT id FROM {table};", token);
-            await ClickRefreshAsync(window, views);
-            await WaitUntilAsync(() => query.Activity == "Refreshed Views" && viewsNode.Children.Any(node => node.Name == viewName),
+            string SchemaBinding = IsSqlServer ? " WITH SCHEMABINDING" : "";
+            await DdlAsync($"CREATE VIEW {View}{SchemaBinding} AS SELECT id FROM {Table};", Token);
+            await ClickRefreshAsync(Window, Views);
+            await WaitUntilAsync(() => Query.Activity == "Refreshed Views" && ViewsNode.Children.Any(Node => Node.Name == ViewName),
                 "Refreshing Views must show a newly created view.");
-            views.SetCurrentValue(TreeViewItem.IsExpandedProperty, true);
-            var viewItem = FindChildNode(views, node => node.Name == viewName);
-            await DdlAsync($"INSERT INTO {table} (id, extra_column) VALUES (1, 10), (2, 20), (3, 30);", token);
-            string indexName = "ix_refresh_" + suffix;
-            await DdlAsync($"CREATE INDEX {catalog.Quote(indexName)} ON {table} (extra_column DESC, id ASC);", token);
-            if (isSqlServer)
+            Views.SetCurrentValue(TreeViewItem.IsExpandedProperty, true);
+            var ViewItem = FindChildNode(Views, Node => Node.Name == ViewName);
+            await DdlAsync($"INSERT INTO {Table} (id, extra_column) VALUES (1, 10), (2, 20), (3, 30);", Token);
+            string IndexName = "ix_refresh_" + Suffix;
+            await DdlAsync($"CREATE INDEX {Catalog.Quote(IndexName)} ON {Table} (extra_column DESC, id ASC);", Token);
+            if (IsSqlServer)
             {
                 await DdlAsync($"""
                     SET ANSI_NULLS ON;
@@ -82,46 +82,46 @@ internal static partial class WindowChecks
                     SET CONCAT_NULL_YIELDS_NULL ON;
                     SET QUOTED_IDENTIFIER ON;
                     SET NUMERIC_ROUNDABORT OFF;
-                    CREATE UNIQUE CLUSTERED INDEX [ix_view_storage] ON {view} (id);
-                    """, token);
+                    CREATE UNIQUE CLUSTERED INDEX [ix_view_storage] ON {View} (id);
+                    """, Token);
             }
             else
             {
-                await DdlAsync($"ANALYZE TABLE {table};", token);
+                await DdlAsync($"ANALYZE TABLE {Table};", Token);
             }
-            await CheckObjectPropertiesAsync(window, query, databaseItem, tableItem, viewItem, indexName, table, token);
-            await DdlAsync($"DROP VIEW {view};", token);
-            await ClickRefreshAsync(window, viewItem);
-            await WaitUntilAsync(() => query.Activity == "Refreshed Views" && viewsNode.Children.All(node => node.Name != viewName),
+            await CheckObjectPropertiesAsync(Window, Query, DatabaseItem, TableItem, ViewItem, IndexName, Table, Token);
+            await DdlAsync($"DROP VIEW {View};", Token);
+            await ClickRefreshAsync(Window, ViewItem);
+            await WaitUntilAsync(() => Query.Activity == "Refreshed Views" && ViewsNode.Children.All(Node => Node.Name != ViewName),
                 "Refreshing a stale view must remove it from the Views folder.");
-            Program.Check(tableItem.IsExpanded && columns.IsExpanded && query.Session == session && query.Database == activeDatabase &&
-                ReferenceEquals(tablesNode.Children.First(node => node.Name == tableName), tableItem.DataContext),
+            Program.Check(TableItem.IsExpanded && Columns.IsExpanded && Query.Session == Session && Query.Database == ActiveDatabase &&
+                ReferenceEquals(TablesNode.Children.First(Node => Node.Name == TableName), TableItem.DataContext),
                 "Refreshing a view must preserve the open table branches and active query session.");
 
-            if (isSqlServer)
+            if (IsSqlServer)
             {
-                await DdlAsync($"DROP TABLE {table};", token);
-                await ClickRefreshAsync(window, container);
-                await WaitUntilAsync(() => query.Activity == "Refreshed dbo" && tablesNode.Children.All(node => node.Name != tableName),
+                await DdlAsync($"DROP TABLE {Table};", Token);
+                await ClickRefreshAsync(Window, Container);
+                await WaitUntilAsync(() => Query.Activity == "Refreshed dbo" && TablesNode.Children.All(Node => Node.Name != TableName),
                     "Refreshing a schema must update its existing Tables and Views folders.");
             }
         }
         finally
         {
-            using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            await DdlAsync($"DROP VIEW IF EXISTS {view};", cleanup.Token);
-            await DdlAsync($"DROP TABLE IF EXISTS {table};", cleanup.Token);
+            using var Cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await DdlAsync($"DROP VIEW IF EXISTS {View};", Cleanup.Token);
+            await DdlAsync($"DROP TABLE IF EXISTS {Table};", Cleanup.Token);
         }
-        Console.WriteLine($"PASS {catalog.Name} Explorer folder and view refresh with an open query");
+        Console.WriteLine($"PASS {Catalog.Name} Explorer folder and view refresh with an open query");
 
-        TreeViewItem FindChildNode(ItemsControl parent, Func<ExplorerNode, bool> matches)
+        TreeViewItem FindChildNode(ItemsControl Parent, Func<ExplorerNode, bool> Matches)
         {
-            var node = parent.Items.OfType<ExplorerNode>().Single(matches);
-            return GetChildContainer(window, parent, parent.Items.IndexOf(node));
+            var Node = Parent.Items.OfType<ExplorerNode>().Single(Matches);
+            return GetChildContainer(Window, Parent, Parent.Items.IndexOf(Node));
         }
 
-        Task DdlAsync(string sql, CancellationToken cancellationToken) => catalog.SqlServer is { } sqlServer
-            ? sqlServer.ExecuteDdlAsync(database, sql, cancellationToken)
-            : catalog.MySql!.ExecuteDdlAsync(sql, cancellationToken);
+        Task DdlAsync(string Sql, CancellationToken Token) => Catalog.SqlServer is { } SqlServer
+            ? SqlServer.ExecuteDdlAsync(Database, Sql, Token)
+            : Catalog.MySql!.ExecuteDdlAsync(Sql, Token);
     }
 }

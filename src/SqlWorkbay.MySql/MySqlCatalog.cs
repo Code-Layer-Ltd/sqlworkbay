@@ -3,7 +3,7 @@ using SqlWorkbay.Core;
 
 namespace SqlWorkbay.MySql;
 
-public sealed partial class MySqlCatalog(MySqlConnectionOptions options)
+public sealed partial class MySqlCatalog(MySqlConnectionOptions Options)
 {
     private const string TableFilter = """
         WHERE TABLE_SCHEMA = ?schema AND TABLE_NAME = ?table
@@ -20,11 +20,11 @@ public sealed partial class MySqlCatalog(MySqlConnectionOptions options)
               AND CAST(LOWER(TABLE_NAME) AS BINARY) = CAST(LOWER(?table) AS BINARY)))
         """;
 
-    public Task<IReadOnlyList<string>> ListSchemasAsync(CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<string>> ListSchemasAsync(CancellationToken Token) =>
         ReadMetadataAsync("SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA ORDER BY SCHEMA_NAME",
-            configure: null, reader => reader.GetString(0), cancellationToken);
+            Configure: null, Reader => Reader.GetString(0), Token);
 
-    public Task<IReadOnlyList<DatabaseObject>> ListObjectsAsync(string schema, CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<DatabaseObject>> ListObjectsAsync(string Schema, CancellationToken Token) =>
         ReadMetadataAsync("""
             SELECT TABLE_NAME, TABLE_TYPE
             FROM INFORMATION_SCHEMA.TABLES
@@ -32,71 +32,71 @@ public sealed partial class MySqlCatalog(MySqlConnectionOptions options)
               AND CAST(TABLE_SCHEMA AS BINARY) = CAST(?schema AS BINARY)
             ORDER BY TABLE_NAME
             """,
-            command => command.Parameters.AddWithValue("schema", schema),
-            reader => new DatabaseObject(schema, reader.GetString(0),
-                reader.GetString(1) is "VIEW" or "SYSTEM VIEW" ? DatabaseObjectKind.View : DatabaseObjectKind.Table),
-            cancellationToken);
+            Command => Command.Parameters.AddWithValue("schema", Schema),
+            Reader => new DatabaseObject(Schema, Reader.GetString(0),
+                Reader.GetString(1) is "VIEW" or "SYSTEM VIEW" ? DatabaseObjectKind.View : DatabaseObjectKind.Table),
+            Token);
 
-    public async Task<string?> FindObjectNameAsync(DatabaseObject item, CancellationToken cancellationToken)
+    public async Task<string?> FindObjectNameAsync(DatabaseObject Item, CancellationToken Token)
     {
-        var names = await ReadMetadataAsync("""
+        var Names = await ReadMetadataAsync("""
             SELECT TABLE_NAME
             FROM INFORMATION_SCHEMA.TABLES
             WHERE TABLE_SCHEMA = ?schema AND CAST(TABLE_SCHEMA AS BINARY) = CAST(?schema AS BINARY)
               AND (CAST(TABLE_NAME AS BINARY) = CAST(?table AS BINARY)
                 OR (@@lower_case_table_names <> 0
                   AND CAST(LOWER(TABLE_NAME) AS BINARY) = CAST(LOWER(?table) AS BINARY)))
-            """, command =>
+            """, Command =>
         {
-            command.Parameters.AddWithValue("schema", item.Schema);
-            command.Parameters.AddWithValue("table", item.Name);
-        }, row => row.GetString(0), cancellationToken).ConfigureAwait(false);
-        return names.SingleOrDefault();
+            Command.Parameters.AddWithValue("schema", Item.Schema);
+            Command.Parameters.AddWithValue("table", Item.Name);
+        }, Row => Row.GetString(0), Token).ConfigureAwait(false);
+        return Names.SingleOrDefault();
     }
 
-    public Task<IReadOnlyList<MySqlProcess>> ListProcessesAsync(CancellationToken cancellationToken) =>
-        ReadMetadataAsync("SHOW FULL PROCESSLIST", configure: null, reader => new MySqlProcess(
-            reader.GetUInt64(0), reader.GetString(1), reader.GetString(2),
-            ReadOptionalString(reader, 3), reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetInt64(5),
-            ReadOptionalString(reader, 6), ReadOptionalString(reader, 7)),
-            cancellationToken, excludeListingSession: true);
+    public Task<IReadOnlyList<MySqlProcess>> ListProcessesAsync(CancellationToken Token) =>
+        ReadMetadataAsync("SHOW FULL PROCESSLIST", Configure: null, Reader => new MySqlProcess(
+            Reader.GetUInt64(0), Reader.GetString(1), Reader.GetString(2),
+            ReadOptionalString(Reader, 3), Reader.GetString(4), Reader.IsDBNull(5) ? null : Reader.GetInt64(5),
+            ReadOptionalString(Reader, 6), ReadOptionalString(Reader, 7)),
+            Token, ExcludeListingSession: true);
 
-    public Task<IReadOnlyList<MySqlColumnDefinition>> ListColumnsAsync(string schema, string table, CancellationToken cancellationToken) =>
-        ReadColumnsAsync(schema, table, TableFilter, cancellationToken);
+    public Task<IReadOnlyList<MySqlColumnDefinition>> ListColumnsAsync(string Schema, string Table, CancellationToken Token) =>
+        ReadColumnsAsync(Schema, Table, TableFilter, Token);
 
-    public async Task<IReadOnlyList<CatalogColumn>> ListCompletionColumnsAsync(string schema, string table, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<CatalogColumn>> ListCompletionColumnsAsync(string Schema, string Table, CancellationToken Token)
     {
-        var columns = await ReadColumnsAsync(schema, table, CompletionTableFilter, cancellationToken).ConfigureAwait(false);
-        return columns.Select(column => new CatalogColumn(column.Name, column.Definition)).ToArray();
+        var Columns = await ReadColumnsAsync(Schema, Table, CompletionTableFilter, Token).ConfigureAwait(false);
+        return Columns.Select(Column => new CatalogColumn(Column.Name, Column.Definition)).ToArray();
     }
 
-    private Task<IReadOnlyList<MySqlColumnDefinition>> ReadColumnsAsync(string schema, string table, string filter,
-        CancellationToken cancellationToken) =>
+    private Task<IReadOnlyList<MySqlColumnDefinition>> ReadColumnsAsync(string Schema, string Table, string Filter,
+        CancellationToken Token) =>
         ReadMetadataAsync($"""
             SELECT COLUMN_NAME, COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS
-            {filter}
+            {Filter}
             ORDER BY ORDINAL_POSITION
-            """, command =>
+            """, Command =>
         {
-            command.Parameters.AddWithValue("schema", schema);
-            command.Parameters.AddWithValue("table", table);
-        }, row => new MySqlColumnDefinition(row.GetString(0), row.GetString(1)), cancellationToken);
+            Command.Parameters.AddWithValue("schema", Schema);
+            Command.Parameters.AddWithValue("table", Table);
+        }, Row => new MySqlColumnDefinition(Row.GetString(0), Row.GetString(1)), Token);
 
     public async Task<IReadOnlyList<string>> ListTablePartsAsync(
-        DatabaseObject table, TablePartKind kind, CancellationToken cancellationToken) =>
-        (await ListTableMembersAsync(table, kind, cancellationToken).ConfigureAwait(false))
-            .Select(member => member.DisplayName).ToArray();
+        DatabaseObject Table, TablePartKind Kind, CancellationToken Token) =>
+        (await ListTableMembersAsync(Table, Kind, Token).ConfigureAwait(false))
+            .Select(Member => Member.DisplayName).ToArray();
 
     public async Task<IReadOnlyList<MySqlTableMember>> ListTableMembersAsync(
-        DatabaseObject table, TablePartKind kind, CancellationToken cancellationToken)
+        DatabaseObject Table, TablePartKind Kind, CancellationToken Token)
     {
-        if (kind == TablePartKind.Columns)
+        if (Kind == TablePartKind.Columns)
         {
-            var columns = await ListColumnsAsync(table.Schema, table.Name, cancellationToken).ConfigureAwait(false);
-            return columns.Select(column => new MySqlTableMember(column.Name, MySqlTableMemberKind.Column, column.Definition)).ToArray();
+            var Columns = await ListColumnsAsync(Table.Schema, Table.Name, Token).ConfigureAwait(false);
+            return Columns.Select(Column => new MySqlTableMember(Column.Name, MySqlTableMemberKind.Column, Column.Definition)).ToArray();
         }
 
-        (string Sql, Func<MySqlDataReader, MySqlTableMember> Read) query = kind switch
+        (string Sql, Func<MySqlDataReader, MySqlTableMember> Read) Query = Kind switch
         {
             TablePartKind.Keys => ($"""
                 SELECT CONSTRAINT_NAME, CONSTRAINT_TYPE FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
@@ -114,108 +114,109 @@ public sealed partial class MySqlCatalog(MySqlConnectionOptions options)
                   AND CAST(EVENT_OBJECT_SCHEMA AS BINARY) = CAST(?schema AS BINARY)
                   AND CAST(EVENT_OBJECT_TABLE AS BINARY) = CAST(?table AS BINARY)
                 ORDER BY TRIGGER_NAME
-                """, row => new MySqlTableMember(row.GetString(0), MySqlTableMemberKind.Trigger, $"{row.GetString(1)} {row.GetString(2)}")),
+                """, Row => new MySqlTableMember(Row.GetString(0), MySqlTableMemberKind.Trigger, $"{Row.GetString(1)} {Row.GetString(2)}")),
             TablePartKind.Indexes => ($"""
                 SELECT DISTINCT INDEX_NAME, INDEX_TYPE, NON_UNIQUE FROM INFORMATION_SCHEMA.STATISTICS
                 {TableFilter}
                 ORDER BY INDEX_NAME
-                """, row => new MySqlTableMember(row.GetString(0),
-                    row.GetString(0) == "PRIMARY" ? MySqlTableMemberKind.PrimaryKey : MySqlTableMemberKind.Index,
-                    $"{(row.GetInt32(2) == 0 ? "UNIQUE " : "")}{row.GetString(1)}")),
-            _ => throw new ArgumentOutOfRangeException(nameof(kind))
+                """, Row => new MySqlTableMember(Row.GetString(0),
+                    Row.GetString(0) == "PRIMARY" ? MySqlTableMemberKind.PrimaryKey : MySqlTableMemberKind.Index,
+                    $"{(Row.GetInt32(2) == 0 ? "UNIQUE " : "")}{Row.GetString(1)}")),
+            _ => throw new ArgumentOutOfRangeException(nameof(Kind))
         };
 
-        return await ReadMetadataAsync(query.Sql, command =>
+        return await ReadMetadataAsync(Query.Sql, Command =>
         {
-            command.Parameters.AddWithValue("schema", table.Schema);
-            command.Parameters.AddWithValue("table", table.Name);
-        }, query.Read, cancellationToken).ConfigureAwait(false);
+            Command.Parameters.AddWithValue("schema", Table.Schema);
+            Command.Parameters.AddWithValue("table", Table.Name);
+        }, Query.Read, Token).ConfigureAwait(false);
     }
 
-    private static MySqlTableMember ReadConstraint(MySqlDataReader row)
+    private static MySqlTableMember ReadConstraint(MySqlDataReader Row)
     {
-        string type = row.GetString(1);
-        return new MySqlTableMember(row.GetString(0), type switch
+        string Type = Row.GetString(1);
+        return new MySqlTableMember(Row.GetString(0), Type switch
         {
             "PRIMARY KEY" => MySqlTableMemberKind.PrimaryKey,
             "FOREIGN KEY" => MySqlTableMemberKind.ForeignKey,
             "UNIQUE" => MySqlTableMemberKind.Index,
             "CHECK" => MySqlTableMemberKind.CheckConstraint,
             _ => MySqlTableMemberKind.Unknown
-        }, type);
+        }, Type);
     }
 
-    public async Task ExecuteDdlAsync(string sql, CancellationToken cancellationToken)
+    public async Task ExecuteDdlAsync(string Sql, CancellationToken Token)
     {
-        await using var connection = MySqlSession.CreateConnection(options, database: null);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-        using var command = new MySqlCommand(sql, connection);
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        await using var Connection = MySqlSession.CreateConnection(Options, TargetDatabase: null);
+        await Connection.OpenAsync(Token).ConfigureAwait(false);
+        await using var Command = new MySqlCommand(Sql, Connection);
+        await Command.ExecuteNonQueryAsync(Token).ConfigureAwait(false);
     }
 
-    public async Task<MySqlTableDesign> ReadTableDesignAsync(DatabaseObject table, CancellationToken cancellationToken)
+    public async Task<MySqlTableDesign> ReadTableDesignAsync(DatabaseObject Table, CancellationToken Token)
     {
-        await using var connection = MySqlSession.CreateConnection(options, database: null);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-        string mode = await ReadSqlModeAsync(connection, cancellationToken).ConfigureAwait(false);
-        using var quoteCommand = new MySqlCommand("SET SESSION sql_quote_show_create = ON", connection) { CommandTimeout = 10 };
-        await quoteCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        using var createCommand = new MySqlCommand(
-            $"SHOW CREATE TABLE {MySqlStatements.QualifiedName(table.Schema, table.Name)}", connection) { CommandTimeout = 10 };
-        await using var reader = await createCommand.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        await using var Connection = MySqlSession.CreateConnection(Options, TargetDatabase: null);
+        await Connection.OpenAsync(Token).ConfigureAwait(false);
+        string Mode = await ReadSqlModeAsync(Connection, Token).ConfigureAwait(false);
+        await using var QuoteCommand = new MySqlCommand("SET SESSION sql_quote_show_create = ON", Connection) { CommandTimeout = 10 };
+        await QuoteCommand.ExecuteNonQueryAsync(Token).ConfigureAwait(false);
+        await using var CreateCommand = new MySqlCommand(
+            $"SHOW CREATE TABLE {MySqlStatements.QualifiedName(Table.Schema, Table.Name)}", Connection)
+        { CommandTimeout = 10 };
+        await using var Reader = await CreateCommand.ExecuteReaderAsync(Token).ConfigureAwait(false);
+        if (!await Reader.ReadAsync(Token).ConfigureAwait(false))
         {
             throw new InvalidOperationException("The table definition is unavailable.");
         }
 
-        return MySqlTableDesign.Parse(table, reader.GetString(1), mode);
+        return MySqlTableDesign.Parse(Table, Reader.GetString(1), Mode);
     }
 
-    public async Task<MySqlTableDesign> ReadNewTableDesignAsync(string schema, CancellationToken cancellationToken)
+    public async Task<MySqlTableDesign> ReadNewTableDesignAsync(string Schema, CancellationToken Token)
     {
-        await using var connection = MySqlSession.CreateConnection(options, database: null);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-        string mode = await ReadSqlModeAsync(connection, cancellationToken).ConfigureAwait(false);
-        return MySqlTableDesign.ForNewTable(schema, mode);
+        await using var Connection = MySqlSession.CreateConnection(Options, TargetDatabase: null);
+        await Connection.OpenAsync(Token).ConfigureAwait(false);
+        string Mode = await ReadSqlModeAsync(Connection, Token).ConfigureAwait(false);
+        return MySqlTableDesign.ForNewTable(Schema, Mode);
     }
 
-    private static async Task<string> ReadSqlModeAsync(MySqlConnection connection, CancellationToken cancellationToken)
+    private static async Task<string> ReadSqlModeAsync(MySqlConnection Connection, CancellationToken Token)
     {
-        using var command = new MySqlCommand("SELECT @@SESSION.sql_mode", connection) { CommandTimeout = 10 };
-        return (string)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+        await using var Command = new MySqlCommand("SELECT @@SESSION.sql_mode", Connection) { CommandTimeout = 10 };
+        return (string)(await Command.ExecuteScalarAsync(Token).ConfigureAwait(false))!;
     }
 
     private async Task<IReadOnlyList<T>> ReadMetadataAsync<T>(
-        string sql, Action<MySqlCommand>? configure, Func<MySqlDataReader, T> read, CancellationToken cancellationToken,
-        bool excludeListingSession = false, bool freshTableStatistics = false)
+        string Sql, Action<MySqlCommand>? Configure, Func<MySqlDataReader, T> Read, CancellationToken Token,
+        bool ExcludeListingSession = false, bool FreshTableStatistics = false)
     {
-        await using var connection = MySqlSession.CreateConnection(options, database: null);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var Connection = MySqlSession.CreateConnection(Options, TargetDatabase: null);
+        await Connection.OpenAsync(Token).ConfigureAwait(false);
 
-        if (freshTableStatistics)
+        if (FreshTableStatistics)
         {
-            using var setting = new MySqlCommand("SET SESSION information_schema_stats_expiry = 0", connection) { CommandTimeout = 10 };
-            await setting.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            await using var Setting = new MySqlCommand("SET SESSION information_schema_stats_expiry = 0", Connection) { CommandTimeout = 10 };
+            await Setting.ExecuteNonQueryAsync(Token).ConfigureAwait(false);
         }
 
-        using var command = new MySqlCommand(sql, connection) { CommandTimeout = 10 };
-        configure?.Invoke(command);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        await using var Command = new MySqlCommand(Sql, Connection) { CommandTimeout = 10 };
+        Configure?.Invoke(Command);
+        await using var Reader = await Command.ExecuteReaderAsync(Token).ConfigureAwait(false);
 
-        var items = new List<T>();
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        var Items = new List<T>();
+        while (await Reader.ReadAsync(Token).ConfigureAwait(false))
         {
-            if (!excludeListingSession || reader.GetUInt64(0) != (ulong)connection.ServerThread)
+            if (!ExcludeListingSession || Reader.GetUInt64(0) != (ulong)Connection.ServerThread)
             {
-                items.Add(read(reader));
+                Items.Add(Read(Reader));
             }
         }
 
-        return items;
+        return Items;
     }
 
-    private static string? ReadOptionalString(MySqlDataReader reader, int ordinal) =>
-        reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
+    private static string? ReadOptionalString(MySqlDataReader Reader, int Ordinal) =>
+        Reader.IsDBNull(Ordinal) ? null : Reader.GetString(Ordinal);
 }
 
 public sealed record MySqlProcess(

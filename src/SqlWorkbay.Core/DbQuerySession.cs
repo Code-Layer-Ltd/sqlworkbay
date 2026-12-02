@@ -6,343 +6,349 @@ using System.Globalization;
 namespace SqlWorkbay.Core;
 
 public sealed class DbQuerySession(
-    DbConnection connection, string database, Func<CancellationToken, Task<TransactionState>> readTransactionState,
-    string? serverVersion = null, bool useAsync = false, DbConnection? transactionObserver = null,
-    Action<DbCommand>? cancelCommand = null,
-    Func<string, CancellationToken, IEnumerable<string>>? splitStatements = null) : ITransactionSession
+    DbConnection Connection, string TargetDatabase, Func<CancellationToken, Task<TransactionState>> ReadTransactionState,
+    string? ServerVersionArgument = null, bool UseAsync = false, DbConnection? TransactionObserver = null,
+    Action<DbCommand>? CancelCommand = null,
+    Func<string, CancellationToken, IEnumerable<string>>? SplitStatements = null) : ITransactionSession
 {
     private const int ColumnLimit = 256;
     private const int TextLimit = 2_048;
     private const int BinaryLimit = 128;
     private const int RowsPerBatch = 64;
     private const int BytesPerBatch = 2 * 1024 * 1024;
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly string _database = database;
-    private bool _disposed;
+    private readonly SemaphoreSlim Gate = new(1, 1);
+    private readonly string Database = TargetDatabase;
+    private bool Disposed;
 
-    public string ServerVersion { get; } = serverVersion ?? connection.ServerVersion;
-    public string? CurrentDatabase => IsConnected ? _database : null;
-    public bool IsConnected => !Volatile.Read(ref _disposed) && (connection.State & ConnectionState.Open) != 0;
+    public string ServerVersion { get; } = ServerVersionArgument ?? Connection.ServerVersion;
+    public string? CurrentDatabase => IsConnected ? Database : null;
+    public bool IsConnected => !Volatile.Read(ref Disposed) && (Connection.State & ConnectionState.Open) != 0;
 
-    public Task ChangeDatabaseAsync(string database, CancellationToken cancellationToken)
+    public Task ChangeDatabaseAsync(string TargetDatabase, CancellationToken Token)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), this);
-        if (!string.Equals(database, _database, StringComparison.Ordinal))
+        Token.ThrowIfCancellationRequested();
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref Disposed), this);
+        if (!string.Equals(TargetDatabase, Database, StringComparison.Ordinal))
         {
             throw new InvalidOperationException("Choose the database when opening this connection.");
         }
         return Task.CompletedTask;
     }
 
-    public async Task<QuerySummary> ExecuteAsync(string sql, Func<QueryUpdate, ValueTask> publish,
-        CancellationToken cancellationToken, int? defaultSelectLimit = null)
+    public async Task<QuerySummary> ExecuteAsync(string Sql, Func<QueryUpdate, ValueTask> Publish,
+        CancellationToken Token, int? DefaultSelectLimit = null)
     {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await Gate.WaitAsync(Token).ConfigureAwait(false);
         try
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            return useAsync
-                ? await ExecuteStatementsAsync(sql, publish, cancellationToken, defaultSelectLimit).ConfigureAwait(false)
-                : await Task.Run(() => ExecuteStatementsAsync(sql, publish, cancellationToken, defaultSelectLimit), cancellationToken)
+            ObjectDisposedException.ThrowIf(Disposed, this);
+            return UseAsync
+                ? await ExecuteStatementsAsync(Sql, Publish, Token, DefaultSelectLimit).ConfigureAwait(false)
+                : await Task.Run(() => ExecuteStatementsAsync(Sql, Publish, Token, DefaultSelectLimit), Token)
                     .ConfigureAwait(false);
         }
         finally
         {
-            _gate.Release();
+            Gate.Release();
         }
     }
 
-    public async Task<TransactionState> ReadTransactionStateAsync(CancellationToken cancellationToken)
+    public async Task<TransactionState> ReadTransactionStateAsync(CancellationToken Token)
     {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await Gate.WaitAsync(Token).ConfigureAwait(false);
         try
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            return await readTransactionState(cancellationToken).ConfigureAwait(false);
+            ObjectDisposedException.ThrowIf(Disposed, this);
+            return await ReadTransactionState(Token).ConfigureAwait(false);
         }
         finally
         {
-            _gate.Release();
+            Gate.Release();
         }
     }
 
-    public Task EndTransactionAsync(bool commit, CancellationToken cancellationToken) =>
-        ExecuteAsync(commit ? "COMMIT;" : "ROLLBACK;", _ => ValueTask.CompletedTask, cancellationToken);
+    public Task EndTransactionAsync(bool Commit, CancellationToken Token) =>
+        ExecuteAsync(Commit ? "COMMIT;" : "ROLLBACK;", _ => ValueTask.CompletedTask, Token);
 
     public async ValueTask DisposeAsync()
     {
-        await _gate.WaitAsync().ConfigureAwait(false);
+        await Gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (_disposed)
+            if (Disposed)
             {
                 return;
             }
-            Volatile.Write(ref _disposed, true);
+            Volatile.Write(ref Disposed, true);
             try
             {
-                if (useAsync)
+                if (UseAsync)
                 {
-                    await connection.DisposeAsync().ConfigureAwait(false);
+                    await Connection.DisposeAsync().ConfigureAwait(false);
                 }
                 else
                 {
-                    await Task.Run(connection.Dispose).ConfigureAwait(false);
+                    await Task.Run(Connection.Dispose).ConfigureAwait(false);
                 }
             }
             finally
             {
-                if (transactionObserver is not null)
+                if (TransactionObserver is not null)
                 {
-                    await transactionObserver.DisposeAsync().ConfigureAwait(false);
+                    await TransactionObserver.DisposeAsync().ConfigureAwait(false);
                 }
             }
         }
         finally
         {
-            _gate.Release();
+            Gate.Release();
         }
     }
 
-    private async Task<QuerySummary> ExecuteStatementsAsync(string sql, Func<QueryUpdate, ValueTask> publish,
-        CancellationToken token, int? defaultSelectLimit)
+    private async Task<QuerySummary> ExecuteStatementsAsync(string Sql, Func<QueryUpdate, ValueTask> Publish,
+        CancellationToken Token, int? DefaultSelectLimit)
     {
-        long rows = 0;
-        long retained = 0;
-        long? affected = null;
-        int sets = 0;
-        bool shortened = false;
-        var buffer = new CellBuffer();
-        foreach (string statement in splitStatements?.Invoke(sql, token) ?? [sql])
+        long Rows = 0;
+        long Retained = 0;
+        long? Affected = null;
+        int Sets = 0;
+        bool Shortened = false;
+        var Buffer = new CellBuffer();
+        foreach (string Statement in SplitStatements?.Invoke(Sql, Token) ?? [Sql])
         {
-            token.ThrowIfCancellationRequested();
-            var result = await ExecuteCommandAsync(statement, publish, token, defaultSelectLimit, buffer).ConfigureAwait(false);
-            rows += result.RowsRead;
-            retained += result.RowsRetained ?? result.RowsRead;
-            if (result.RowsAffected is long changed)
+            Token.ThrowIfCancellationRequested();
+            var Result = await ExecuteCommandAsync(Statement, Publish, Token, DefaultSelectLimit, Buffer).ConfigureAwait(false);
+            Rows += Result.RowsRead;
+            Retained += Result.RowsRetained ?? Result.RowsRead;
+            if (Result.RowsAffected is long Changed)
             {
-                affected = (affected ?? 0) + changed;
+                Affected = (Affected ?? 0) + Changed;
             }
-            sets += result.ResultSetCount;
-            shortened |= result.PreviewLimited;
+            Sets += Result.ResultSetCount;
+            Shortened |= Result.PreviewLimited;
         }
-        return new QuerySummary(rows, sets, affected, shortened, retained < rows ? retained : null);
+        return new QuerySummary(Rows, Sets, Affected, Shortened, Retained < Rows ? Retained : null);
     }
 
-    private async Task<QuerySummary> ExecuteCommandAsync(string sql, Func<QueryUpdate, ValueTask> publish, CancellationToken token,
-        int? defaultSelectLimit, CellBuffer buffer)
+    private async Task<QuerySummary> ExecuteCommandAsync(string Sql, Func<QueryUpdate, ValueTask> Publish, CancellationToken Token,
+        int? DefaultSelectLimit, CellBuffer Buffer)
     {
-        await using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        using var cancellation = useAsync ? default : token.UnsafeRegister(_ => TryCancel(command), null);
-        token.ThrowIfCancellationRequested();
+        await using var Command = Connection.CreateCommand();
+        Command.CommandText = Sql;
+        await using var Cancellation = UseAsync ? default : Token.UnsafeRegister(_ => TryCancel(Command), null);
+        Token.ThrowIfCancellationRequested();
         try
         {
-            await using var reader = useAsync
-                ? await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, token).ConfigureAwait(false)
-                : command.ExecuteReader(CommandBehavior.SequentialAccess);
+#pragma warning disable CA1849 // The synchronous provider path runs on a worker thread.
+            await using var Reader = UseAsync
+                ? await Command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, Token).ConfigureAwait(false)
+                : Command.ExecuteReader(CommandBehavior.SequentialAccess);
+#pragma warning restore CA1849
             try
             {
-                long totalRows = 0;
-                long totalRetained = 0;
-                int sets = 0;
-                bool shortened = false;
+                long TotalRows = 0;
+                long TotalRetained = 0;
+                int Sets = 0;
+                bool Shortened = false;
                 do
                 {
-                    token.ThrowIfCancellationRequested();
-                    if (reader.FieldCount > 0)
+                    Token.ThrowIfCancellationRequested();
+                    if (Reader.FieldCount > 0)
                     {
-                        var result = await PublishResultAsync(reader, PublishAsync, buffer, defaultSelectLimit, token).ConfigureAwait(false);
-                        totalRows += result.RowsRead;
-                        totalRetained += result.RowsRetained ?? result.RowsRead;
-                        shortened |= result.PreviewLimited;
-                        sets++;
+                        var Result = await PublishResultAsync(Reader, PublishAsync, Buffer, DefaultSelectLimit, Token).ConfigureAwait(false);
+                        TotalRows += Result.RowsRead;
+                        TotalRetained += Result.RowsRetained ?? Result.RowsRead;
+                        Shortened |= Result.PreviewLimited;
+                        Sets++;
                     }
-                    token.ThrowIfCancellationRequested();
+                    Token.ThrowIfCancellationRequested();
                 }
-                while (useAsync ? await reader.NextResultAsync(token).ConfigureAwait(false) : reader.NextResult());
+#pragma warning disable CA1849 // The synchronous provider path runs on a worker thread.
+                while (UseAsync ? await Reader.NextResultAsync(Token).ConfigureAwait(false) : Reader.NextResult());
+#pragma warning restore CA1849
 
-                token.ThrowIfCancellationRequested();
-                int affected = reader.RecordsAffected;
-                return new QuerySummary(totalRows, sets, affected >= 0 ? affected : null, shortened,
-                    totalRetained < totalRows ? totalRetained : null);
+                Token.ThrowIfCancellationRequested();
+                int Affected = Reader.RecordsAffected;
+                return new QuerySummary(TotalRows, Sets, Affected >= 0 ? Affected : null, Shortened,
+                    TotalRetained < TotalRows ? TotalRetained : null);
             }
-            catch (OperationCanceledException) when (useAsync && token.IsCancellationRequested)
+            catch (OperationCanceledException) when (UseAsync && Token.IsCancellationRequested)
             {
                 // Cancellation between reads must also notify the server before disposing the reader.
-                TryCancel(command);
+                TryCancel(Command);
                 throw;
             }
         }
-        catch (DbException exception) when (token.IsCancellationRequested)
+        catch (DbException Exception) when (Token.IsCancellationRequested)
         {
-            throw new OperationCanceledException("Query cancelled.", exception, token);
+            throw new OperationCanceledException("Query cancelled.", Exception, Token);
         }
 
-        async ValueTask PublishAsync(QueryUpdate update)
+        async ValueTask PublishAsync(QueryUpdate Update)
         {
-            token.ThrowIfCancellationRequested();
+            Token.ThrowIfCancellationRequested();
             try
             {
-                await publish(update).ConfigureAwait(false);
+                await Publish(Update).ConfigureAwait(false);
             }
             catch
             {
-                TryCancel(command);
+                TryCancel(Command);
                 throw;
             }
         }
     }
 
-    private async Task<ResultFinished> PublishResultAsync(DbDataReader reader, Func<QueryUpdate, ValueTask> publish,
-        CellBuffer buffer, int? defaultSelectLimit, CancellationToken token)
+    private async Task<ResultFinished> PublishResultAsync(DbDataReader Reader, Func<QueryUpdate, ValueTask> Publish,
+        CellBuffer Buffer, int? DefaultSelectLimit, CancellationToken Token)
     {
-        int columns = Math.Min(reader.FieldCount, ColumnLimit);
-        var names = Enumerable.Range(0, columns).Select(reader.GetName).ToArray();
-        await publish(new ResultStarted(names)).ConfigureAwait(false);
+        int Columns = Math.Min(Reader.FieldCount, ColumnLimit);
+        var Names = Enumerable.Range(0, Columns).Select(Reader.GetName).ToArray();
+        await Publish(new ResultStarted(Names)).ConfigureAwait(false);
 
-        var batch = new List<ResultRow>(RowsPerBatch);
-        int batchBytes = 0;
-        long rows = 0;
-        long retained = 0;
-        bool shortened = columns < reader.FieldCount;
-        long lastPublish = Stopwatch.GetTimestamp();
+        var Batch = new List<ResultRow>(RowsPerBatch);
+        int BatchBytes = 0;
+        long Rows = 0;
+        long Retained = 0;
+        bool Shortened = Columns < Reader.FieldCount;
+        long LastPublish = Stopwatch.GetTimestamp();
         while (true)
         {
-            token.ThrowIfCancellationRequested();
-            if (!(useAsync ? await reader.ReadAsync(token).ConfigureAwait(false) : reader.Read()))
+            Token.ThrowIfCancellationRequested();
+#pragma warning disable CA1849 // The synchronous provider path runs on a worker thread.
+            if (!(UseAsync ? await Reader.ReadAsync(Token).ConfigureAwait(false) : Reader.Read()))
+#pragma warning restore CA1849
             {
                 break;
             }
-            rows++;
-            if (defaultSelectLimit is > 0 && retained >= defaultSelectLimit.Value)
+            Rows++;
+            if (DefaultSelectLimit is > 0 && Retained >= DefaultSelectLimit.Value)
             {
                 continue;
             }
 
-            var values = new string?[columns];
-            bool[]? truncated = null;
-            for (int column = 0; column < columns; column++)
+            var Values = new string?[Columns];
+            bool[]? Truncated = null;
+            for (int Column = 0; Column < Columns; Column++)
             {
-                token.ThrowIfCancellationRequested();
-                var cell = useAsync
-                    ? await ReadCellAsync(reader, column, buffer, token).ConfigureAwait(false)
-                    : FormatValue(reader.GetValue(column));
-                values[column] = cell.Text;
-                if (cell.Truncated)
+                Token.ThrowIfCancellationRequested();
+                var Cell = UseAsync
+                    ? await ReadCellAsync(Reader, Column, Buffer, Token).ConfigureAwait(false)
+                    : FormatValue(Reader.GetValue(Column));
+                Values[Column] = Cell.Text;
+                if (Cell.Truncated)
                 {
-                    (truncated ??= new bool[columns])[column] = true;
-                    shortened = true;
+                    (Truncated ??= new bool[Columns])[Column] = true;
+                    Shortened = true;
                 }
             }
 
-            var row = new ResultRow(values, truncated);
-            batch.Add(row);
-            batchBytes += row.EstimatedBytes;
-            retained++;
-            if (retained == 1 || batch.Count == RowsPerBatch || batchBytes >= BytesPerBatch ||
-                Stopwatch.GetElapsedTime(lastPublish).TotalMilliseconds >= 50)
+            var Row = new ResultRow(Values, Truncated);
+            Batch.Add(Row);
+            BatchBytes += Row.EstimatedBytes;
+            Retained++;
+            if (Retained == 1 || Batch.Count == RowsPerBatch || BatchBytes >= BytesPerBatch ||
+                Stopwatch.GetElapsedTime(LastPublish).TotalMilliseconds >= 50)
             {
-                await publish(new RowsReceived(batch.ToArray())).ConfigureAwait(false);
-                batch.Clear();
-                batchBytes = 0;
-                lastPublish = Stopwatch.GetTimestamp();
+                await Publish(new RowsReceived(Batch.ToArray())).ConfigureAwait(false);
+                Batch.Clear();
+                BatchBytes = 0;
+                LastPublish = Stopwatch.GetTimestamp();
             }
         }
-        if (batch.Count > 0)
+        if (Batch.Count > 0)
         {
-            await publish(new RowsReceived(batch.ToArray())).ConfigureAwait(false);
+            await Publish(new RowsReceived(Batch.ToArray())).ConfigureAwait(false);
         }
 
-        var finished = new ResultFinished(rows, shortened, retained < rows ? retained : null);
-        await publish(finished).ConfigureAwait(false);
-        return finished;
+        var Finished = new ResultFinished(Rows, Shortened, Retained < Rows ? Retained : null);
+        await Publish(Finished).ConfigureAwait(false);
+        return Finished;
     }
 
-    private static async ValueTask<Cell> ReadCellAsync(DbDataReader reader, int ordinal, CellBuffer buffer,
-        CancellationToken token)
+    private static async ValueTask<Cell> ReadCellAsync(DbDataReader Reader, int Ordinal, CellBuffer Buffer,
+        CancellationToken Token)
     {
-        if (await reader.IsDBNullAsync(ordinal, token).ConfigureAwait(false))
+        if (await Reader.IsDBNullAsync(Ordinal, Token).ConfigureAwait(false))
         {
             return default;
         }
-        var fieldType = reader.GetFieldType(ordinal);
-        if (fieldType == typeof(byte[]))
+        var FieldType = Reader.GetFieldType(Ordinal);
+        if (FieldType == typeof(byte[]))
         {
-            await using var stream = await reader.GetFieldValueAsync<Stream>(ordinal, token).ConfigureAwait(false);
-            int length = await stream.ReadAtLeastAsync(buffer.Binary, buffer.Binary.Length, throwOnEndOfStream: false, token)
+            await using var StreamValue = await Reader.GetFieldValueAsync<Stream>(Ordinal, Token).ConfigureAwait(false);
+            int Length = await StreamValue.ReadAtLeastAsync(Buffer.Binary, Buffer.Binary.Length, throwOnEndOfStream: false, Token)
                 .ConfigureAwait(false);
-            return FormatBinary(buffer.Binary.AsSpan(0, length));
+            return FormatBinary(Buffer.Binary.AsSpan(0, Length));
         }
-        if (fieldType == typeof(string))
+        if (FieldType == typeof(string))
         {
-            TextReader text;
+            TextReader Text;
             try
             {
-                text = await reader.GetFieldValueAsync<TextReader>(ordinal, token).ConfigureAwait(false);
+                Text = await Reader.GetFieldValueAsync<TextReader>(Ordinal, Token).ConfigureAwait(false);
             }
             catch (InvalidCastException)
             {
                 // A custom provider type can map to string without a streaming converter.
-                return FormatText(await reader.GetFieldValueAsync<string>(ordinal, token).ConfigureAwait(false));
+                return FormatText(await Reader.GetFieldValueAsync<string>(Ordinal, Token).ConfigureAwait(false));
             }
-            using (text)
+            using (Text)
             {
-                int length = await text.ReadBlockAsync(buffer.Text, token).ConfigureAwait(false);
-                return FormatText(buffer.Text.AsSpan(0, length));
+                int Length = await Text.ReadBlockAsync(Buffer.Text, Token).ConfigureAwait(false);
+                return FormatText(Buffer.Text.AsSpan(0, Length));
             }
         }
-        return FormatValue(await reader.GetFieldValueAsync<object>(ordinal, token).ConfigureAwait(false));
+        return FormatValue(await Reader.GetFieldValueAsync<object>(Ordinal, Token).ConfigureAwait(false));
     }
 
-    private void TryCancel(DbCommand command)
+    private void TryCancel(DbCommand Command)
     {
         try
         {
-            if (cancelCommand is null)
+            if (CancelCommand is null)
             {
-                command.Cancel();
+                Command.Cancel();
             }
             else
             {
-                cancelCommand(command);
+                CancelCommand(Command);
             }
         }
-        catch (Exception exception) when (exception is DbException or InvalidOperationException or NotSupportedException)
+        catch (Exception Error) when (Error is DbException or InvalidOperationException or NotSupportedException)
         {
             // A cancellation request can race reader or command cleanup.
         }
     }
 
-    private static Cell FormatValue(object? value) => value switch
+    private static Cell FormatValue(object? Value) => Value switch
     {
         null or DBNull => default,
-        byte[] binary => FormatBinary(binary),
-        DateTime date when date.Kind == DateTimeKind.Utc => new(date.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF'Z'", CultureInfo.InvariantCulture)),
-        DateTime date => new(date.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture)),
-        DateTimeOffset date => new(date.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF zzz", CultureInfo.InvariantCulture)),
-        DateOnly date => new(date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
-        TimeOnly time => new(time.ToString("HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture)),
-        IFormattable formatted => FormatText(formatted.ToString(null, CultureInfo.InvariantCulture)),
-        _ => FormatText(value.ToString())
+        byte[] Binary => FormatBinary(Binary),
+        DateTime Date when Date.Kind == DateTimeKind.Utc => new(Date.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF'Z'", CultureInfo.InvariantCulture)),
+        DateTime Date => new(Date.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture)),
+        DateTimeOffset Date => new(Date.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF zzz", CultureInfo.InvariantCulture)),
+        DateOnly Date => new(Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+        TimeOnly Time => new(Time.ToString("HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture)),
+        IFormattable Formatted => FormatText(Formatted.ToString(null, CultureInfo.InvariantCulture)),
+        _ => FormatText(Value.ToString())
     };
 
-    private static Cell FormatText(ReadOnlySpan<char> text)
+    private static Cell FormatText(ReadOnlySpan<char> Text)
     {
-        if (text.Length <= TextLimit)
+        if (Text.Length <= TextLimit)
         {
-            return new(text.ToString());
+            return new(Text.ToString());
         }
 
-        int length = char.IsHighSurrogate(text[TextLimit - 1]) ? TextLimit - 1 : TextLimit;
-        return new(string.Concat(text[..length], "…"), true);
+        int Length = char.IsHighSurrogate(Text[TextLimit - 1]) ? TextLimit - 1 : TextLimit;
+        return new(string.Concat(Text[..Length], "…"), true);
     }
 
-    private static Cell FormatBinary(ReadOnlySpan<byte> binary)
+    private static Cell FormatBinary(ReadOnlySpan<byte> Binary)
     {
-        bool shortened = binary.Length > BinaryLimit;
-        return new("0x" + Convert.ToHexString(binary[..Math.Min(binary.Length, BinaryLimit)]) + (shortened ? "…" : ""), shortened);
+        bool Shortened = Binary.Length > BinaryLimit;
+        return new("0x" + Convert.ToHexString(Binary[..Math.Min(Binary.Length, BinaryLimit)]) + (Shortened ? "…" : ""), Shortened);
     }
 
     private readonly record struct Cell(string? Text, bool Truncated = false);

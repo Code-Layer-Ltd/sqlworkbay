@@ -9,30 +9,30 @@ internal static class ScrollWheel
 {
     internal static void Register() =>
         EventManager.RegisterClassHandler(typeof(ScrollViewer), UIElement.PreviewMouseWheelEvent,
-            new MouseWheelEventHandler((_, e) => HandleShiftWheel(e, Keyboard.Modifiers)));
+            new MouseWheelEventHandler((_, E) => HandleShiftWheel(E, Keyboard.Modifiers)));
 
-    internal static void HandleShiftWheel(MouseWheelEventArgs e, ModifierKeys modifiers)
+    internal static void HandleShiftWheel(MouseWheelEventArgs E, ModifierKeys Modifiers)
     {
-        if ((modifiers & ModifierKeys.Shift) == 0 || e.Delta == 0)
+        if ((Modifiers & ModifierKeys.Shift) == 0 || E.Delta == 0)
         {
             return;
         }
 
         // Start at the pointer so a nested viewer with horizontal overflow gets the wheel first.
-        for (var element = e.OriginalSource as DependencyObject; element is not null;
-            element = element is Visual ? VisualTreeHelper.GetParent(element) : (element as FrameworkContentElement)?.Parent)
+        for (var Element = E.OriginalSource as DependencyObject; Element is not null;
+            Element = Element is Visual ? VisualTreeHelper.GetParent(Element) : (Element as FrameworkContentElement)?.Parent)
         {
-            if (element is ScrollViewer { IsEnabled: true, ScrollableWidth: > 0, HorizontalScrollBarVisibility: not ScrollBarVisibility.Disabled } viewer)
+            if (Element is ScrollViewer { IsEnabled: true, ScrollableWidth: > 0, HorizontalScrollBarVisibility: not ScrollBarVisibility.Disabled } Viewer)
             {
-                ScrollHorizontally(viewer, e);
+                ScrollHorizontally(Viewer, E);
                 return;
             }
         }
     }
 
-    internal static void ScrollHorizontally(ScrollViewer viewer, MouseWheelEventArgs e)
+    internal static void ScrollHorizontally(ScrollViewer Viewer, MouseWheelEventArgs E)
     {
-        viewer.ScrollToHorizontalOffset(viewer.HorizontalOffset - e.Delta);
-        e.Handled = true;
+        Viewer.ScrollToHorizontalOffset(Viewer.HorizontalOffset - E.Delta);
+        E.Handled = true;
     }
 }

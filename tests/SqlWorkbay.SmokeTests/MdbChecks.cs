@@ -10,106 +10,102 @@ internal static partial class Program
 {
     private static async Task CheckMdbAsync()
     {
-        string directory = Directory.CreateTempSubdirectory("SqlWorkbayMdb-").FullName;
+        string DirectoryPath = Directory.CreateTempSubdirectory("SqlWorkbayMdb-").FullName;
         try
         {
-            string path = WriteMdbFixture(directory);
-            byte[] original = await File.ReadAllBytesAsync(path);
-            var catalog = new MdbCatalog(path);
-            string database = (await catalog.ListDatabasesAsync(default)).Single();
-            var table = (await catalog.ListObjectsAsync(database, default)).Single();
-            var columns = await catalog.ListColumnsAsync(database, "inventory LIST", default);
-            Check(table.Name == "Inventory list" && table.DatabaseName == database &&
-                columns.Select(column => column.Name).SequenceEqual(["Item ID", "Label", "Created", "Notes", "Payload"]) &&
-                (await catalog.ListColumnsAsync(database, "missing", default)).Count == 0,
+            string FilePath = WriteMdbFixture(DirectoryPath);
+            byte[] Original = await File.ReadAllBytesAsync(FilePath);
+            var Catalog = new MdbCatalog(FilePath);
+            string Database = (await Catalog.ListDatabasesAsync(default)).Single();
+            var Table = (await Catalog.ListObjectsAsync(Database, default)).Single();
+            var Columns = await Catalog.ListColumnsAsync(Database, "inventory LIST", default);
+            Check(Table.Name == "Inventory list" && Table.DatabaseName == Database &&
+                Columns.Select(Column => Column.Name).SequenceEqual(["Item ID", "Label", "Created", "Notes", "Payload"]) &&
+                (await Catalog.ListColumnsAsync(Database, "missing", default)).Count == 0,
                 "MDB must expose local table names and typed columns without system or linked tables.");
 
-            await using var session = await catalog.ConnectAsync(database, default);
-            var (preview, _, rows, previewWarnings) = await ReadAsync(MdbStatements.SelectRows(table, 2));
-            Check(preview.RowsRead == 2 && preview.RowsRetained is null && preview.PreviewLimited && rows.Length == 2 &&
-                rows[0][1] == "Tea's blend" && rows[0][3] == "Short note" && rows[0][4]?.StartsWith("0x", StringComparison.Ordinal) == true &&
-                rows[0].IsTruncated(4) && rows[1][3]?.Length == 2048 && rows[1].IsTruncated(3) && previewWarnings.Length == 0,
+            await using var Session = await Catalog.ConnectAsync(Database, default);
+            var (Preview, _, Rows, PreviewWarnings) = await ReadAsync(MdbStatements.SelectRows(Table, 2));
+            Check(Preview.RowsRead == 2 && Preview.RowsRetained is null && Preview.PreviewLimited && Rows.Length == 2 &&
+                Rows[0][1] == "Tea's blend" && Rows[0][3] == "Short note" && Rows[0][4]?.StartsWith("0x", StringComparison.Ordinal) == true &&
+                Rows[0].IsTruncated(4) && Rows[1][3]?.Length == 2048 && Rows[1].IsTruncated(3) && PreviewWarnings.Length == 0,
                 "MDB preview must stream selected rows and correctly cap inline, single-page, and chained long values.");
 
-            var (_, headers, filtered, _) = await ReadAsync("""
+            var (_, Headers, Filtered, _) = await ReadAsync("""
                 SELECT TOP 2 i.[Item ID] AS [ID] FROM [Inventory list] AS i
                 WHERE i.Created >= #2026-01-01# AND i.Label IS NOT NULL ORDER BY i.[Item ID] DESC;
                 """);
-            Check(headers.SequenceEqual(["ID"]) && filtered.Select(row => row[0]).SequenceEqual(["2", "1"]),
+            Check(Headers.SequenceEqual(["ID"]) && Filtered.Select(Row => Row[0]).SequenceEqual(["2", "1"]),
                 "MDB SELECT must resolve aliases, compare dates, and order by a column.");
 
-            var (_, _, selected, _) = await ReadAsync("SELECT [Item ID] FROM [Inventory list] WHERE Label = 'tea''s blend';");
-            Check(selected.Single()[0] == "1", "MDB must unescape text literals and compare text case-insensitively.");
-            var (_, _, matched, warnings) = await ReadAsync("""
+            var (_, _, Selected, _) = await ReadAsync("SELECT [Item ID] FROM [Inventory list] WHERE Label = 'tea''s blend';");
+            Check(Selected.Single()[0] == "1", "MDB must unescape text literals and compare text case-insensitively.");
+            var (_, _, Matched, Warnings) = await ReadAsync("""
                 SELECT [Item ID] FROM [Inventory list] AS i
                 WHERE i.Label LIKE 'TEA''S%%bl_nd' AND i.Label NOT LIKE 'c%';
                 """);
-            Check(matched.Single()[0] == "1" && warnings is [{ Text: var warning }] &&
-                warning.Contains("C# pattern matcher", StringComparison.Ordinal),
+            Check(Matched.Single()[0] == "1" && Warnings is [{ Text: var Warning }] &&
+                Warning.Contains("C# pattern matcher", StringComparison.Ordinal),
                 "MDB LIKE must handle case, quoted text, both wildcards, and a single warning for the query.");
-            var (_, _, negated, _) = await ReadAsync("SELECT [Item ID] FROM [Inventory list] WHERE Label NOT LIKE 'T%';");
-            Check(negated.Select(row => row[0]).SequenceEqual(["2"]), "MDB NOT LIKE must exclude NULL values.");
-            var (_, _, absent, emptyWarnings) = await ReadAsync("SELECT [Item ID] FROM [Inventory list] WHERE Label LIKE 'e';");
-            Check(absent.Length == 0 && emptyWarnings.Length == 1, "MDB LIKE must match the whole value and warn even with no matches.");
-            var (_, _, fullMemo, _) = await ReadAsync("SELECT [Item ID] FROM [Inventory list] WHERE Notes LIKE '%end marker';");
-            Check(fullMemo.Single()[0] == "2", "MDB LIKE must match memo text beyond the result preview cutoff.");
-            var (_, _, sortedMatch, _) = await ReadAsync("""
+            var (_, _, Negated, _) = await ReadAsync("SELECT [Item ID] FROM [Inventory list] WHERE Label NOT LIKE 'T%';");
+            Check(Negated.Select(Row => Row[0]).SequenceEqual(["2"]), "MDB NOT LIKE must exclude NULL values.");
+            var (_, _, Absent, EmptyWarnings) = await ReadAsync("SELECT [Item ID] FROM [Inventory list] WHERE Label LIKE 'e';");
+            Check(Absent.Length == 0 && EmptyWarnings.Length == 1, "MDB LIKE must match the whole value and warn even with no matches.");
+            var (_, _, FullMemo, _) = await ReadAsync("SELECT [Item ID] FROM [Inventory list] WHERE Notes LIKE '%end marker';");
+            Check(FullMemo.Single()[0] == "2", "MDB LIKE must match memo text beyond the result preview cutoff.");
+            var (_, _, SortedMatch, _) = await ReadAsync("""
                 SELECT TOP 1 [Item ID] FROM [Inventory list] WHERE Label LIKE '%e%' ORDER BY [Item ID] DESC;
                 """);
-            Check(sortedMatch.Single()[0] == "2", "MDB LIKE must filter before sorting and applying TOP.");
-            var (limited, _, retained, _) = await ReadAsync("SELECT [Item ID] FROM [Inventory list] ORDER BY [Item ID] DESC;", 1);
-            Check(limited.RowsRead == 3 && limited.RowsRetained == 1 && retained.Single()[0] == "3",
+            Check(SortedMatch.Single()[0] == "2", "MDB LIKE must filter before sorting and applying TOP.");
+            var (Limited, _, Retained, _) = await ReadAsync("SELECT [Item ID] FROM [Inventory list] ORDER BY [Item ID] DESC;", 1);
+            Check(Limited.RowsRead == 3 && Limited.RowsRetained == 1 && Retained.Single()[0] == "3",
                 "MDB must enforce the configured preview limit after sorting the matching rows.");
 
             await ExpectAsync<NotSupportedException>(() => ReadAsync("DELETE FROM [Inventory list];"));
             await ExpectAsync<NotSupportedException>(() => ReadAsync("SELECT * FROM [Inventory list] WHERE [Item ID] LIKE '%';"));
             await ExpectAsync<NotSupportedException>(() => ReadAsync("SELECT * FROM [Inventory list] WHERE Label LIKE 3;"));
             await ExpectAsync<NotSupportedException>(() => ReadAsync("SELECT * FROM [Inventory list]; DELETE FROM [Inventory list];"));
-            using var cancel = new CancellationTokenSource();
-            await ExpectAsync<OperationCanceledException>(() => session.ExecuteAsync(
-                "SELECT * FROM [Inventory list]", _ =>
-                {
-                    cancel.Cancel();
-                    return ValueTask.CompletedTask;
-                }, cancel.Token));
-            Check((await File.ReadAllBytesAsync(path)).AsSpan().SequenceEqual(original),
+            using var Cancel = new CancellationTokenSource();
+            await ExpectAsync<OperationCanceledException>(() => Session.ExecuteAsync(
+                "SELECT * FROM [Inventory list]", _ => new ValueTask(Cancel.CancelAsync()), Cancel.Token));
+            Check((await File.ReadAllBytesAsync(FilePath)).AsSpan().SequenceEqual(Original),
                 "MDB catalog browsing and query execution must leave the database file unchanged.");
 
-            string unsupported = Path.Combine(directory, "unsupported.mdb");
-            original[0x14] = 1;
-            await File.WriteAllBytesAsync(unsupported, original);
-            await ExpectAsync<NotSupportedException>(() => new MdbCatalog(unsupported).ConnectAsync(null, default));
-            original[0x14] = 0;
-            original[0x55] ^= 1;
-            await File.WriteAllBytesAsync(unsupported, original);
-            await ExpectAsync<NotSupportedException>(() => new MdbCatalog(unsupported).ConnectAsync(null, default));
+            string Unsupported = Path.Combine(DirectoryPath, "unsupported.mdb");
+            Original[0x14] = 1;
+            await File.WriteAllBytesAsync(Unsupported, Original);
+            await ExpectAsync<NotSupportedException>(() => new MdbCatalog(Unsupported).ConnectAsync(null, default));
+            Original[0x14] = 0;
+            Original[0x55] ^= 1;
+            await File.WriteAllBytesAsync(Unsupported, Original);
+            await ExpectAsync<NotSupportedException>(() => new MdbCatalog(Unsupported).ConnectAsync(null, default));
             Console.WriteLine("PASS Access 97 catalog, read-only SELECT, LIKE warnings, long values, cancellation, and unsupported files");
 
             async Task<(QuerySummary Summary, IReadOnlyList<string> Columns, ResultRow[] Rows, QueryWarning[] Warnings)> ReadAsync(
-                string sql, int? limit = null)
+                string Sql, int? Limit = null)
             {
-                var updates = new List<QueryUpdate>();
-                var summary = await session.ExecuteAsync(sql, update =>
+                var Updates = new List<QueryUpdate>();
+                var Summary = await Session.ExecuteAsync(Sql, Update =>
                 {
-                    updates.Add(update);
+                    Updates.Add(Update);
                     return ValueTask.CompletedTask;
-                }, default, limit);
-                return (summary, updates.OfType<ResultStarted>().Single().Columns,
-                    updates.OfType<RowsReceived>().SelectMany(batch => batch.Rows).ToArray(), updates.OfType<QueryWarning>().ToArray());
+                }, default, Limit);
+                return (Summary, Updates.OfType<ResultStarted>().Single().Columns,
+                    Updates.OfType<RowsReceived>().SelectMany(Batch => Batch.Rows).ToArray(), Updates.OfType<QueryWarning>().ToArray());
             }
         }
         finally
         {
-            Directory.Delete(directory, recursive: true);
+            Directory.Delete(DirectoryPath, recursive: true);
         }
     }
 
-    internal static string WriteMdbFixture(string directory)
+    internal static string WriteMdbFixture(string Directory)
     {
-        const int pageSize = 2048;
-        var fixture = new byte[8 * pageSize];
-        "Standard Jet DB"u8.CopyTo(fixture.AsSpan(4));
-        Convert.FromHexString("EDC79F46FB8ABC4E86FBEC375D449CFAC65E28E613B68A6054947B36").CopyTo(fixture, 0x3a);
+        const int PageSize = 2048;
+        var Fixture = new byte[8 * PageSize];
+        "Standard Jet DB"u8.CopyTo(Fixture.AsSpan(4));
+        Convert.FromHexString("EDC79F46FB8ABC4E86FBEC375D449CFAC65E28E613B68A6054947B36").CopyTo(Fixture, 0x3a);
 
         WriteDataPage(1, 0, [0, 0, 0, 0, 0, 1 << 3], [0, 0, 0, 0, 0, 1 << 5]);
         WriteTable(2, 0x100, (0x03, "Type", true, 0, 2), (0x04, "Id", true, 2, 4),
@@ -124,104 +120,104 @@ internal static partial class Program
             InventoryRow(2, "Coffee", LongValue(0, 2300, 0x600), null),
             InventoryRow(3, null, null, null));
         WriteDataPage(6, 0x4c41564c, ChainRecord(0x700, 1900));
-        var memoTail = ChainRecord(0, 400);
-        "end marker"u8.CopyTo(memoTail.AsSpan(memoTail.Length - "end marker"u8.Length));
-        WriteDataPage(7, 0x4c41564c, memoTail, Enumerable.Repeat((byte)0xab, 140).ToArray());
+        var MemoTail = ChainRecord(0, 400);
+        "end marker"u8.CopyTo(MemoTail.AsSpan(MemoTail.Length - "end marker"u8.Length));
+        WriteDataPage(7, 0x4c41564c, MemoTail, Enumerable.Repeat((byte)0xab, 140).ToArray());
 
-        string path = Path.Combine(directory, "fixture.mdb");
-        File.WriteAllBytes(path, fixture);
-        return path;
+        string FilePath = Path.Combine(Directory, "fixture.mdb");
+        File.WriteAllBytes(FilePath, Fixture);
+        return FilePath;
 
-        void WriteTable(int number, int usageMap, params (byte Type, string Name, bool Fixed, short Offset, short Size)[] columns)
+        void WriteTable(int Number, int UsageMap, params (byte Type, string Name, bool Fixed, short Offset, short Size)[] Columns)
         {
-            var page = fixture.AsSpan(number * pageSize, pageSize);
-            page[0] = 2;
-            BinaryPrimitives.WriteInt16LittleEndian(page[23..], (short)columns.Count(column => !column.Fixed));
-            BinaryPrimitives.WriteInt16LittleEndian(page[25..], (short)columns.Length);
-            BinaryPrimitives.WriteInt32LittleEndian(page[35..], usageMap);
-            int namePosition = 43 + 18 * columns.Length;
-            for (int index = 0; index < columns.Length; index++)
+            var Page = Fixture.AsSpan(Number * PageSize, PageSize);
+            Page[0] = 2;
+            BinaryPrimitives.WriteInt16LittleEndian(Page[23..], (short)Columns.Count(Column => !Column.Fixed));
+            BinaryPrimitives.WriteInt16LittleEndian(Page[25..], (short)Columns.Length);
+            BinaryPrimitives.WriteInt32LittleEndian(Page[35..], UsageMap);
+            int NamePosition = 43 + (18 * Columns.Length);
+            for (int Index = 0; Index < Columns.Length; Index++)
             {
-                var column = columns[index];
-                var entry = page[(43 + 18 * index)..];
-                entry[0] = column.Type;
-                BinaryPrimitives.WriteInt16LittleEndian(entry[1..], (short)index);
-                entry[13] = column.Fixed ? (byte)1 : (byte)0;
-                BinaryPrimitives.WriteInt16LittleEndian(entry[(column.Fixed ? 14 : 3)..], column.Offset);
-                BinaryPrimitives.WriteInt16LittleEndian(entry[16..], column.Size);
-                page[namePosition++] = (byte)column.Name.Length;
-                namePosition += Encoding.ASCII.GetBytes(column.Name, page[namePosition..]);
+                var Column = Columns[Index];
+                var Entry = Page[(43 + (18 * Index))..];
+                Entry[0] = Column.Type;
+                BinaryPrimitives.WriteInt16LittleEndian(Entry[1..], (short)Index);
+                Entry[13] = Column.Fixed ? (byte)1 : (byte)0;
+                BinaryPrimitives.WriteInt16LittleEndian(Entry[(Column.Fixed ? 14 : 3)..], Column.Offset);
+                BinaryPrimitives.WriteInt16LittleEndian(Entry[16..], Column.Size);
+                Page[NamePosition++] = (byte)Column.Name.Length;
+                NamePosition += Encoding.ASCII.GetBytes(Column.Name, Page[NamePosition..]);
             }
-            BinaryPrimitives.WriteInt32LittleEndian(page[8..], namePosition - 8);
+            BinaryPrimitives.WriteInt32LittleEndian(Page[8..], NamePosition - 8);
         }
 
-        void WriteDataPage(int number, int owner, params byte[][] records)
+        void WriteDataPage(int Number, int Owner, params byte[][] Records)
         {
-            var page = fixture.AsSpan(number * pageSize, pageSize);
-            page[0] = 1;
-            BinaryPrimitives.WriteInt32LittleEndian(page[4..], owner);
-            BinaryPrimitives.WriteInt16LittleEndian(page[8..], (short)records.Length);
-            int end = pageSize;
-            for (int index = 0; index < records.Length; index++)
+            var Page = Fixture.AsSpan(Number * PageSize, PageSize);
+            Page[0] = 1;
+            BinaryPrimitives.WriteInt32LittleEndian(Page[4..], Owner);
+            BinaryPrimitives.WriteInt16LittleEndian(Page[8..], (short)Records.Length);
+            int End = PageSize;
+            for (int Index = 0; Index < Records.Length; Index++)
             {
-                end -= records[index].Length;
-                records[index].CopyTo(page[end..]);
-                BinaryPrimitives.WriteInt16LittleEndian(page[(10 + index * 2)..], (short)end);
+                End -= Records[Index].Length;
+                Records[Index].CopyTo(Page[End..]);
+                BinaryPrimitives.WriteInt16LittleEndian(Page[(10 + (Index * 2))..], (short)End);
             }
         }
 
-        static byte[] CatalogRow(short type, int id, int flags, string name)
+        static byte[] CatalogRow(short Type, int Id, int Flags, string Name)
         {
-            byte[] fields = new byte[10];
-            BinaryPrimitives.WriteInt16LittleEndian(fields, type);
-            BinaryPrimitives.WriteInt32LittleEndian(fields.AsSpan(2), id);
-            BinaryPrimitives.WriteInt32LittleEndian(fields.AsSpan(6), flags);
-            return Row(4, fields, 0b1111, Encoding.ASCII.GetBytes(name));
+            byte[] Fields = new byte[10];
+            BinaryPrimitives.WriteInt16LittleEndian(Fields, Type);
+            BinaryPrimitives.WriteInt32LittleEndian(Fields.AsSpan(2), Id);
+            BinaryPrimitives.WriteInt32LittleEndian(Fields.AsSpan(6), Flags);
+            return Row(4, Fields, 0b1111, Encoding.ASCII.GetBytes(Name));
         }
 
-        static byte[] InventoryRow(int id, string? label, byte[]? notes, byte[]? payload)
+        static byte[] InventoryRow(int Id, string? Label, byte[]? Notes, byte[]? Payload)
         {
-            byte[] fields = new byte[12];
-            BinaryPrimitives.WriteInt32LittleEndian(fields, id);
-            BinaryPrimitives.WriteDoubleLittleEndian(fields.AsSpan(4), new DateTime(2026, 1, id).ToOADate());
-            byte mask = (byte)(0b00101 | (label is null ? 0 : 0b00010) | (notes is null ? 0 : 0b01000) |
-                (payload is null ? 0 : 0b10000));
-            return Row(5, fields, mask, label is null ? null : Encoding.ASCII.GetBytes(label), notes, payload);
+            byte[] Fields = new byte[12];
+            BinaryPrimitives.WriteInt32LittleEndian(Fields, Id);
+            BinaryPrimitives.WriteDoubleLittleEndian(Fields.AsSpan(4), new DateTime(2026, 1, Id).ToOADate());
+            byte Mask = (byte)(0b00101 | (Label is null ? 0 : 0b00010) | (Notes is null ? 0 : 0b01000) |
+                (Payload is null ? 0 : 0b10000));
+            return Row(5, Fields, Mask, Label is null ? null : Encoding.ASCII.GetBytes(Label), Notes, Payload);
         }
 
-        static byte[] Row(byte columns, byte[] fixedFields, byte mask, params byte[]?[] variableFields)
+        static byte[] Row(byte Columns, byte[] FixedFields, byte Mask, params byte[]?[] VariableFields)
         {
-            var row = new List<byte> { columns };
-            row.AddRange(fixedFields);
-            var offsets = new List<byte>();
-            foreach (var field in variableFields)
+            var RowValue = new List<byte> { Columns };
+            RowValue.AddRange(FixedFields);
+            var Offsets = new List<byte>();
+            foreach (var Field in VariableFields)
             {
-                offsets.Add((byte)row.Count);
-                row.AddRange(field ?? []);
+                Offsets.Add((byte)RowValue.Count);
+                RowValue.AddRange(Field ?? []);
             }
-            offsets.Add((byte)row.Count);
-            offsets.Reverse();
-            row.AddRange(offsets);
-            row.Add((byte)variableFields.Length);
-            row.Add(mask);
-            return row.ToArray();
+            Offsets.Add((byte)RowValue.Count);
+            Offsets.Reverse();
+            RowValue.AddRange(Offsets);
+            RowValue.Add((byte)VariableFields.Length);
+            RowValue.Add(Mask);
+            return RowValue.ToArray();
         }
 
-        static byte[] LongValue(uint flags, uint length, uint pointer, byte[]? inline = null)
+        static byte[] LongValue(uint Flags, uint Length, uint Pointer, byte[]? Inline = null)
         {
-            var field = new byte[12 + (inline?.Length ?? 0)];
-            BinaryPrimitives.WriteUInt32LittleEndian(field, flags | length);
-            BinaryPrimitives.WriteUInt32LittleEndian(field.AsSpan(4), pointer);
-            inline?.CopyTo(field, 12);
-            return field;
+            var Field = new byte[12 + (Inline?.Length ?? 0)];
+            BinaryPrimitives.WriteUInt32LittleEndian(Field, Flags | Length);
+            BinaryPrimitives.WriteUInt32LittleEndian(Field.AsSpan(4), Pointer);
+            Inline?.CopyTo(Field, 12);
+            return Field;
         }
 
-        static byte[] ChainRecord(uint next, int length)
+        static byte[] ChainRecord(uint Next, int Length)
         {
-            var field = new byte[length + 4];
-            BinaryPrimitives.WriteUInt32LittleEndian(field, next);
-            field.AsSpan(4).Fill((byte)'m');
-            return field;
+            var Field = new byte[Length + 4];
+            BinaryPrimitives.WriteUInt32LittleEndian(Field, Next);
+            Field.AsSpan(4).Fill((byte)'m');
+            return Field;
         }
     }
 }

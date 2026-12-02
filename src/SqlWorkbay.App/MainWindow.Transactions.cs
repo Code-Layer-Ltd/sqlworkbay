@@ -13,84 +13,84 @@ public partial class MainWindow
     public static RoutedUICommand RollbackTransactionCommand { get; } =
         new("Rollback Transaction", nameof(RollbackTransactionCommand), typeof(MainWindow));
 
-    private readonly Func<bool, bool> _confirmEndTransaction;
+    private readonly Func<bool, bool> RequestEndTransactionConfirmation;
 
-    private bool CanEndTransaction(QueryPane query, bool commit) =>
-        WorkspaceIdle && query.Operation is null && query.Session is ITransactionSession { IsConnected: true } &&
-        (query.Transaction == TransactionState.Open || !commit && query.Transaction == TransactionState.RollbackOnly ||
-            query.Transaction == TransactionState.Unknown && query.Engine == DatabaseEngine.MySql);
+    private bool CanEndTransaction(QueryPane Query, bool Commit) =>
+        WorkspaceIdle && Query.Operation is null && Query.Session is ITransactionSession { IsConnected: true } &&
+        (Query.Transaction == TransactionState.Open || (!Commit && Query.Transaction == TransactionState.RollbackOnly) ||
+            (Query.Transaction == TransactionState.Unknown && Query.Engine == DatabaseEngine.MySql));
 
-    private void CanEndTransaction(object sender, CanExecuteRoutedEventArgs e) =>
-        e.CanExecute = ActiveQuery is { } query && CanEndTransaction(query, e.Command == CommitTransactionCommand);
+    private void CanEndTransaction(object Sender, CanExecuteRoutedEventArgs E) =>
+        E.CanExecute = ActiveQuery is { } Query && CanEndTransaction(Query, E.Command == CommitTransactionCommand);
 
-    private async void EndTransaction(object sender, ExecutedRoutedEventArgs e)
+    private async void EndTransactionAsync(object Sender, ExecutedRoutedEventArgs E)
     {
-        bool commit = e.Command == CommitTransactionCommand;
-        if (ActiveQuery is not { Session: ITransactionSession session } query || !CanEndTransaction(query, commit) ||
-            !_confirmEndTransaction(commit) || ActiveQuery != query || query.Session != session || !CanEndTransaction(query, commit))
+        bool Commit = E.Command == CommitTransactionCommand;
+        if (ActiveQuery is not { Session: ITransactionSession Session } Query || !CanEndTransaction(Query, Commit) ||
+            !RequestEndTransactionConfirmation(Commit) || ActiveQuery != Query || Query.Session != Session || !CanEndTransaction(Query, Commit))
         {
             return;
         }
 
-        await RunOperationAsync(query, commit ? "Committing transaction…" : "Rolling back transaction…", async token =>
+        await RunOperationAsync(Query, Commit ? "Committing transaction…" : "Rolling back transaction…", async Token =>
         {
             try
             {
-                await session.EndTransactionAsync(commit, token);
+                await Session.EndTransactionAsync(Commit, Token);
             }
-            catch (Exception exception) when (!session.IsConnected)
+            catch (Exception Error) when (!Session.IsConnected)
             {
-                throw new InvalidOperationException($"The transaction outcome is unknown. {exception.Message}", exception);
+                throw new InvalidOperationException($"The transaction outcome is unknown. {Error.Message}", Error);
             }
             finally
             {
-                if (!_closing)
+                if (!IsClosing)
                 {
-                    await RefreshTransactionAsync(query);
+                    await RefreshTransactionAsync(Query);
                 }
             }
-            string message = commit ? "Commit completed" : "Rollback completed";
-            SetActivity(query, message);
-            query.ShowMessage(AppendQueryMessages(query, message + (query.Transaction == TransactionState.Open
-                ? ". A transaction is still open in this tab." : ".")), selectMessages: false);
-        }, canCancel: false);
+            string Message = Commit ? "Commit completed" : "Rollback completed";
+            SetActivity(Query, Message);
+            Query.ShowMessage(AppendQueryMessages(Query, Message + (Query.Transaction == TransactionState.Open
+                ? ". A transaction is still open in this tab." : ".")), SelectMessages: false);
+        }, CanCancel: false);
     }
 
-    private bool ConfirmEndTransaction(bool commit) => MessageBox.Show(this,
-        commit ? "Commit the transaction in this query tab?" : "Roll back the transaction in this query tab and discard its uncommitted changes?",
-        commit ? "Commit Transaction" : "Rollback Transaction",
+    private bool ConfirmEndTransaction(bool Commit) => MessageBox.Show(this,
+        Commit ? "Commit the transaction in this query tab?" : "Roll back the transaction in this query tab and discard its uncommitted changes?",
+        Commit ? "Commit Transaction" : "Rollback Transaction",
         MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
 
-    private static async Task RefreshTransactionAsync(QueryPane query)
+    private static async Task RefreshTransactionAsync(QueryPane Query)
     {
-        if (query.Session is not ITransactionSession { IsConnected: true } session)
+        if (Query.Session is not ITransactionSession { IsConnected: true } Session)
         {
             return;
         }
 
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        using var Timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
         try
         {
-            query.Transaction = await session.ReadTransactionStateAsync(timeout.Token);
+            Query.Transaction = await Session.ReadTransactionStateAsync(Timeout.Token);
         }
-        catch (Exception exception) when (exception is DbException or InvalidOperationException or OperationCanceledException or TimeoutException)
+        catch (Exception Error) when (Error is DbException or InvalidOperationException or OperationCanceledException or TimeoutException)
         {
-            query.Transaction = TransactionState.Unknown;
+            Query.Transaction = TransactionState.Unknown;
         }
     }
 
-    private static void UpdateTransactionPanel(QueryPane query)
+    private static void UpdateTransactionPanel(QueryPane Query)
     {
-        bool connected = query.Session is ITransactionSession { IsConnected: true };
-        query.TransactionPanel.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
-        query.TransactionStatus.Text = query.Transaction switch
+        bool Connected = Query.Session is ITransactionSession { IsConnected: true };
+        Query.TransactionPanel.Visibility = Connected ? Visibility.Visible : Visibility.Collapsed;
+        Query.TransactionStatus.Text = Query.Transaction switch
         {
             TransactionState.None => "No open transaction",
             TransactionState.Open => "Transaction open",
             TransactionState.RollbackOnly => "Transaction requires rollback",
             _ => "Transaction status unavailable"
         };
-        query.TransactionStatus.SetResourceReference(TextBlock.ForegroundProperty,
-            query.Transaction is TransactionState.Open or TransactionState.RollbackOnly ? "Danger" : "SecondaryInk");
+        Query.TransactionStatus.SetResourceReference(TextBlock.ForegroundProperty,
+            Query.Transaction is TransactionState.Open or TransactionState.RollbackOnly ? "Danger" : "SecondaryInk");
     }
 }

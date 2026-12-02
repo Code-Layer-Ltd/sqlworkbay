@@ -7,33 +7,33 @@ namespace SqlWorkbay.SqlServer;
 
 public sealed partial class SqlServerCatalog
 {
-    public async Task<DiagnosticResult<WorkloadQuery>> ReadWorkloadAsync(string? database, int hours, WorkloadRanking ranking,
-        CancellationToken token)
+    public async Task<DiagnosticResult<WorkloadQuery>> ReadWorkloadAsync(string? Database, int Hours, WorkloadRanking Ranking,
+        CancellationToken Token)
     {
-        const string source = "SQL Server Query Store";
-        ValidateWorkloadWindow(hours);
-        if (string.IsNullOrEmpty(database))
+        const string Source = "SQL Server Query Store";
+        ValidateWorkloadWindow(Hours);
+        if (string.IsNullOrEmpty(Database))
         {
-            return new DiagnosticResult<WorkloadQuery>([], source, "Choose a database with Query Store enabled.");
+            return new DiagnosticResult<WorkloadQuery>([], Source, "Choose a database with Query Store enabled.");
         }
 
-        var state = await ReadDiagnosticsAsync(database, "SELECT actual_state_desc FROM sys.database_query_store_options;",
-            null, row => row.GetString(0), source, null, token, databaseScoped: true).ConfigureAwait(false);
-        if (state.Rows.FirstOrDefault() is not ("READ_WRITE" or "READ_ONLY"))
+        var State = await ReadDiagnosticsAsync(Database, "SELECT actual_state_desc FROM sys.database_query_store_options;",
+            null, Row => Row.GetString(0), Source, null, Token, DatabaseScoped: true).ConfigureAwait(false);
+        if (State.Rows is not ["READ_WRITE" or "READ_ONLY", ..])
         {
-            return new DiagnosticResult<WorkloadQuery>([], source, state.Note ?? "Query Store is unavailable or disabled on this database.");
+            return new DiagnosticResult<WorkloadQuery>([], Source, State.Note ?? "Query Store is unavailable or disabled on this database.");
         }
-        bool regressions = ranking == WorkloadRanking.Regressions;
-        string note = $"Uses whole Query Store intervals intersecting the last {hours} hours.";
-        if (regressions)
+        bool Regressions = Ranking == WorkloadRanking.Regressions;
+        string Note = $"Uses whole Query Store intervals intersecting the last {Hours} hours.";
+        if (Regressions)
         {
-            note += " Regressions compare execution-weighted averages for successful runs with the preceding window.";
+            Note += " Regressions compare execution-weighted averages for successful runs with the preceding window.";
         }
-        if (state.Rows[0] == "READ_ONLY")
+        if (State.Rows[0] == "READ_ONLY")
         {
-            note += " Query Store capture is read-only.";
+            Note += " Query Store capture is read-only.";
         }
-        return await ReadDiagnosticsAsync(database, """
+        return await ReadDiagnosticsAsync(Database, """
             DECLARE @now datetimeoffset = TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00');
             DECLARE @boundary datetimeoffset = DATEADD(hour, -@hours, @now);
             /* SQL Workbay Diagnostics */ WITH totals AS
@@ -68,20 +68,20 @@ public sealed partial class SqlServerCatalog
                 AND t.query_sql_text NOT LIKE N'/* OpenSQL Query Profiler */%'
             ORDER BY CASE WHEN @regressions = 1 THEN cur.successful_avg_ms / NULLIF(prev.successful_avg_ms, 0)
                     ELSE cur.total_ms END DESC, cur.query_id;
-            """, command =>
+            """, Command =>
             {
-                command.Parameters.Add("@hours", SqlDbType.Int).Value = hours;
-                command.Parameters.Add("@regressions", SqlDbType.Bit).Value = regressions;
-            }, row => new WorkloadQuery(row.GetInt64(0).ToString(CultureInfo.InvariantCulture), database, row.GetString(1),
-                (ulong)row.GetInt64(2), row.GetDouble(3), row.GetDouble(4), (ulong)row.GetInt64(5), CpuMs: row.GetDouble(6),
-                LogicalReads: row.GetDouble(7), PreviousAverageMs: row.IsDBNull(9) ? null : row.GetDouble(9), MaximumMs: row.GetDouble(8)),
-            $"{database} · {source}", note, token, databaseScoped: true).ConfigureAwait(false);
+                Command.Parameters.Add("@hours", SqlDbType.Int).Value = Hours;
+                Command.Parameters.Add("@regressions", SqlDbType.Bit).Value = Regressions;
+            }, Row => new WorkloadQuery(Row.GetInt64(0).ToString(CultureInfo.InvariantCulture), Database, Row.GetString(1),
+                (ulong)Row.GetInt64(2), Row.GetDouble(3), Row.GetDouble(4), (ulong)Row.GetInt64(5), CpuMs: Row.GetDouble(6),
+                LogicalReads: Row.GetDouble(7), PreviousAverageMs: Row.IsDBNull(9) ? null : Row.GetDouble(9), MaximumMs: Row.GetDouble(8)),
+            $"{Database} · {Source}", Note, Token, DatabaseScoped: true).ConfigureAwait(false);
     }
 
-    public async Task<QueryWorkloadDetail> ReadWorkloadDetailAsync(string database, long queryId, int hours, CancellationToken token)
+    public async Task<QueryWorkloadDetail> ReadWorkloadDetailAsync(string Database, long QueryId, int Hours, CancellationToken Token)
     {
-        ValidateWorkloadWindow(hours);
-        var intervals = await ReadDiagnosticsAsync(database, """
+        ValidateWorkloadWindow(Hours);
+        var Intervals = await ReadDiagnosticsAsync(Database, """
             SELECT i.start_time, i.end_time, SUM(r.count_executions),
                 SUM(r.avg_duration * r.count_executions) / (1000.0 * NULLIF(SUM(r.count_executions), 0)),
                 SUM(r.avg_duration * r.count_executions) / 1000.0,
@@ -92,10 +92,10 @@ public sealed partial class SqlServerCatalog
             WHERE p.query_id = @query AND i.end_time > DATEADD(hour, -@hours, SYSUTCDATETIME()) AND r.count_executions > 0
             GROUP BY i.start_time, i.end_time
             ORDER BY i.start_time DESC;
-            """, Configure, row => new QueryInterval(row.GetDateTimeOffset(0), row.GetDateTimeOffset(1),
-                (ulong)row.GetInt64(2), row.GetDouble(3), row.GetDouble(4), (ulong)row.GetInt64(5)),
-            "Query Store runtime intervals", null, token, databaseScoped: true).ConfigureAwait(false);
-        var waits = await ReadDiagnosticsAsync(database, """
+            """, Configure, Row => new QueryInterval(Row.GetDateTimeOffset(0), Row.GetDateTimeOffset(1),
+                (ulong)Row.GetInt64(2), Row.GetDouble(3), Row.GetDouble(4), (ulong)Row.GetInt64(5)),
+            "Query Store runtime intervals", null, Token, DatabaseScoped: true).ConfigureAwait(false);
+        var Waits = await ReadDiagnosticsAsync(Database, """
             SELECT w.wait_category_desc, SUM(CONVERT(float, w.total_query_wait_time_ms)) AS total_ms
             FROM sys.query_store_wait_stats AS w
             JOIN sys.query_store_plan AS p ON p.plan_id = w.plan_id
@@ -103,21 +103,21 @@ public sealed partial class SqlServerCatalog
             WHERE p.query_id = @query AND i.end_time > DATEADD(hour, -@hours, SYSUTCDATETIME())
             GROUP BY w.wait_category_desc
             ORDER BY total_ms DESC;
-            """, Configure, row => new QueryWaitCategory(row.GetString(0), row.GetDouble(1)),
-            "Query Store wait categories", null, token, databaseScoped: true).ConfigureAwait(false);
-        return new QueryWorkloadDetail(intervals.Rows, waits.Rows, intervals.Note ?? waits.Note ??
-            (waits.Rows.Count == 0 ? "No query waits were recorded in this window. Query Store wait capture may be disabled." : null));
+            """, Configure, Row => new QueryWaitCategory(Row.GetString(0), Row.GetDouble(1)),
+            "Query Store wait categories", null, Token, DatabaseScoped: true).ConfigureAwait(false);
+        return new QueryWorkloadDetail(Intervals.Rows, Waits.Rows, Intervals.Note ?? Waits.Note ??
+            (Waits.Rows.Count == 0 ? "No query waits were recorded in this window. Query Store wait capture may be disabled." : null));
 
-        void Configure(SqlCommand command)
+        void Configure(SqlCommand Command)
         {
-            command.Parameters.Add("@query", SqlDbType.BigInt).Value = queryId;
-            command.Parameters.Add("@hours", SqlDbType.Int).Value = hours;
+            Command.Parameters.Add("@query", SqlDbType.BigInt).Value = QueryId;
+            Command.Parameters.Add("@hours", SqlDbType.Int).Value = Hours;
         }
     }
 
-    private static void ValidateWorkloadWindow(int hours)
+    private static void ValidateWorkloadWindow(int Hours)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(hours, 1);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(hours, 168);
+        ArgumentOutOfRangeException.ThrowIfLessThan(Hours, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(Hours, 168);
     }
 }

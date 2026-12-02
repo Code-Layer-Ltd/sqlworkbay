@@ -13,241 +13,244 @@ public sealed class DriverSession : IDatabaseSession
     private const int BinaryLimit = 128;
     private const int RowsPerBatch = 64;
     private const int BytesPerBatch = 2 * 1024 * 1024;
-    private readonly DbConnection _connection;
-    private readonly string _database;
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private bool _disposed;
+    private readonly DbConnection Connection;
+    private readonly string Database;
+    private readonly SemaphoreSlim Gate = new(1, 1);
+    private bool Disposed;
 
-    private DriverSession(DbConnection connection)
+    private DriverSession(DbConnection ConnectionArgument)
     {
-        _connection = connection;
-        _database = DriverCatalog.GetDatabase(connection);
-        IdentifierQuoting = DriverCatalog.GetIdentifierQuoting(connection);
-        ServerVersion = ReadServerVersion(connection);
+        Connection = ConnectionArgument;
+        Database = DriverCatalog.GetDatabase(ConnectionArgument);
+        IdentifierQuoting = DriverCatalog.GetIdentifierQuoting(ConnectionArgument);
+        ServerVersion = ReadServerVersion(ConnectionArgument);
     }
 
     public string ServerVersion { get; }
     public DriverIdentifierQuoting IdentifierQuoting { get; }
-    public bool IsConnected => !Volatile.Read(ref _disposed) && (_connection.State & ConnectionState.Open) != 0;
-    public string? CurrentDatabase => IsConnected ? _database : null;
+    public bool IsConnected => !Volatile.Read(ref Disposed) && (Connection.State & ConnectionState.Open) != 0;
+    public string? CurrentDatabase => IsConnected ? Database : null;
 
-    public static Task<DriverSession> ConnectAsync(Func<DbConnection> create, string? database, CancellationToken token) =>
+    public static Task<DriverSession> ConnectAsync(Func<DbConnection> Create, string? Database, CancellationToken Token) =>
         Task.Run(() =>
         {
-            var connection = DriverConnections.Open(create, token);
+            var Connection = DriverConnections.Open(Create, Token);
             try
             {
-                var session = new DriverSession(connection);
-                session.ValidateDatabase(database);
-                token.ThrowIfCancellationRequested();
-                return session;
+                var Session = new DriverSession(Connection);
+                Session.ValidateDatabase(Database);
+                Token.ThrowIfCancellationRequested();
+                return Session;
             }
             catch
             {
-                connection.Dispose();
+                Connection.Dispose();
                 throw;
             }
-        }, token);
+        }, Token);
 
-    public Task ChangeDatabaseAsync(string database, CancellationToken cancellationToken)
+    public Task ChangeDatabaseAsync(string Database, CancellationToken Token)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), this);
-        ValidateDatabase(database);
+        Token.ThrowIfCancellationRequested();
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref Disposed), this);
+        ValidateDatabase(Database);
         return Task.CompletedTask;
     }
 
-    public async Task<QuerySummary> ExecuteAsync(string sql, Func<QueryUpdate, ValueTask> publish,
-        CancellationToken cancellationToken, int? defaultSelectLimit = null)
+    public async Task<QuerySummary> ExecuteAsync(string Sql, Func<QueryUpdate, ValueTask> Publish,
+        CancellationToken Token, int? DefaultSelectLimit = null)
     {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await Gate.WaitAsync(Token).ConfigureAwait(false);
         try
         {
-            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), this);
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref Disposed), this);
             // ODBC and OLE DB driver calls are synchronous, including the default ADO.NET async implementations.
-            return await Task.Run(() => ExecuteCoreAsync(sql, publish, cancellationToken, defaultSelectLimit), cancellationToken)
+            return await Task.Run(() => ExecuteCoreAsync(Sql, Publish, Token, DefaultSelectLimit), Token)
                 .ConfigureAwait(false);
         }
         finally
         {
-            _gate.Release();
+            Gate.Release();
         }
     }
 
     public async ValueTask DisposeAsync()
     {
-        await _gate.WaitAsync().ConfigureAwait(false);
+        await Gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (!_disposed)
+            if (!Disposed)
             {
-                Volatile.Write(ref _disposed, true);
-                await Task.Run(_connection.Dispose).ConfigureAwait(false);
+                Volatile.Write(ref Disposed, true);
+                await Task.Run(Connection.Dispose).ConfigureAwait(false);
             }
         }
         finally
         {
-            _gate.Release();
+            Gate.Release();
         }
     }
 
-    private async Task<QuerySummary> ExecuteCoreAsync(string sql, Func<QueryUpdate, ValueTask> publish, CancellationToken token,
-        int? defaultSelectLimit)
+#pragma warning disable CA1849, RCS1261 // ODBC and OLE DB run their synchronous ADO.NET calls on a worker thread.
+    private async Task<QuerySummary> ExecuteCoreAsync(string Sql, Func<QueryUpdate, ValueTask> Publish, CancellationToken Token,
+        int? DefaultSelectLimit)
     {
-        using var command = _connection.CreateCommand();
-        command.CommandText = sql;
-        using var cancellation = token.UnsafeRegister(static (state, _) => TryCancel((DbCommand)state!), command);
-        token.ThrowIfCancellationRequested();
+        using var Command = Connection.CreateCommand();
+        Command.CommandText = Sql;
+        using var Cancellation = Token.UnsafeRegister(static (State, _) => TryCancel((DbCommand)State!), Command);
+        Token.ThrowIfCancellationRequested();
         try
         {
-            using var reader = command.ExecuteReader(CommandBehavior.SequentialAccess);
-            long totalRows = 0;
-            long totalRetained = 0;
-            int sets = 0;
-            bool previewLimited = false;
+            using var Reader = Command.ExecuteReader(CommandBehavior.SequentialAccess);
+            long TotalRows = 0;
+            long TotalRetained = 0;
+            int Sets = 0;
+            bool PreviewLimited = false;
             do
             {
-                token.ThrowIfCancellationRequested();
-                int columns = Math.Min(reader.FieldCount, ColumnLimit);
-                if (columns == 0)
+                Token.ThrowIfCancellationRequested();
+                int Columns = Math.Min(Reader.FieldCount, ColumnLimit);
+                if (Columns == 0)
                 {
                     continue;
                 }
 
-                var names = Enumerable.Range(0, columns).Select(reader.GetName).ToArray();
-                await PublishAsync(new ResultStarted(names)).ConfigureAwait(false);
-                var batch = new List<ResultRow>(RowsPerBatch);
-                int bytes = 0;
-                long rows = 0;
-                long retained = 0;
-                bool shortened = columns < reader.FieldCount;
-                long lastPublish = Stopwatch.GetTimestamp();
+                var Names = Enumerable.Range(0, Columns).Select(Reader.GetName).ToArray();
+                await PublishAsync(new ResultStarted(Names)).ConfigureAwait(false);
+                var Batch = new List<ResultRow>(RowsPerBatch);
+                int Bytes = 0;
+                long Rows = 0;
+                long Retained = 0;
+                bool Shortened = Columns < Reader.FieldCount;
+                long LastPublish = Stopwatch.GetTimestamp();
 
-                while (reader.Read())
+                while (Reader.Read())
                 {
-                    token.ThrowIfCancellationRequested();
-                    rows++;
-                    if (defaultSelectLimit is > 0 && retained >= defaultSelectLimit.Value)
+                    Token.ThrowIfCancellationRequested();
+                    Rows++;
+                    if (DefaultSelectLimit is > 0 && Retained >= DefaultSelectLimit.Value)
                     {
                         continue;
                     }
 
-                    var values = new string?[columns];
-                    bool[]? truncated = null;
-                    for (int column = 0; column < columns; column++)
+                    var Values = new string?[Columns];
+                    bool[]? Truncated = null;
+                    for (int Column = 0; Column < Columns; Column++)
                     {
-                        values[column] = FormatValue(reader.GetValue(column), out bool partial);
-                        if (partial)
+                        Values[Column] = FormatValue(Reader.GetValue(Column), out bool Partial);
+                        if (Partial)
                         {
-                            (truncated ??= new bool[columns])[column] = true;
-                            shortened = true;
+                            (Truncated ??= new bool[Columns])[Column] = true;
+                            Shortened = true;
                         }
                     }
-                    var row = new ResultRow(values, truncated);
-                    batch.Add(row);
-                    bytes += row.EstimatedBytes;
-                    retained++;
-                    if (retained == 1 || batch.Count == RowsPerBatch || bytes >= BytesPerBatch ||
-                        Stopwatch.GetElapsedTime(lastPublish).TotalMilliseconds >= 50)
+                    var Row = new ResultRow(Values, Truncated);
+                    Batch.Add(Row);
+                    Bytes += Row.EstimatedBytes;
+                    Retained++;
+                    if (Retained == 1 || Batch.Count == RowsPerBatch || Bytes >= BytesPerBatch ||
+                        Stopwatch.GetElapsedTime(LastPublish).TotalMilliseconds >= 50)
                     {
-                        await PublishAsync(new RowsReceived(batch.ToArray())).ConfigureAwait(false);
-                        batch.Clear();
-                        bytes = 0;
-                        lastPublish = Stopwatch.GetTimestamp();
+                        await PublishAsync(new RowsReceived(Batch.ToArray())).ConfigureAwait(false);
+                        Batch.Clear();
+                        Bytes = 0;
+                        LastPublish = Stopwatch.GetTimestamp();
                     }
                 }
 
-                if (batch.Count > 0)
+                if (Batch.Count > 0)
                 {
-                    await PublishAsync(new RowsReceived(batch.ToArray())).ConfigureAwait(false);
+                    await PublishAsync(new RowsReceived(Batch.ToArray())).ConfigureAwait(false);
                 }
-                await PublishAsync(new ResultFinished(rows, shortened, retained < rows ? retained : null)).ConfigureAwait(false);
-                totalRows += rows;
-                totalRetained += retained;
-                previewLimited |= shortened;
-                sets++;
-                token.ThrowIfCancellationRequested();
+                await PublishAsync(new ResultFinished(Rows, Shortened, Retained < Rows ? Retained : null)).ConfigureAwait(false);
+                TotalRows += Rows;
+                TotalRetained += Retained;
+                PreviewLimited |= Shortened;
+                Sets++;
+                Token.ThrowIfCancellationRequested();
             }
-            while (reader.NextResult());
+            while (Reader.NextResult());
 
-            token.ThrowIfCancellationRequested();
-            int affected = reader.RecordsAffected;
-            return new QuerySummary(totalRows, sets, affected >= 0 ? affected : null, previewLimited,
-                totalRetained < totalRows ? totalRetained : null);
+            Token.ThrowIfCancellationRequested();
+            int Affected = Reader.RecordsAffected;
+            return new QuerySummary(TotalRows, Sets, Affected >= 0 ? Affected : null, PreviewLimited,
+                TotalRetained < TotalRows ? TotalRetained : null);
         }
-        catch (Exception exception) when (token.IsCancellationRequested && exception is DbException or InvalidOperationException)
+        catch (Exception Error) when (Token.IsCancellationRequested && Error is DbException or InvalidOperationException)
         {
-            throw new OperationCanceledException("Query cancelled.", exception, token);
+            throw new OperationCanceledException("Query cancelled.", Error, Token);
         }
 
-        async ValueTask PublishAsync(QueryUpdate update)
+        async ValueTask PublishAsync(QueryUpdate Update)
         {
-            token.ThrowIfCancellationRequested();
+            Token.ThrowIfCancellationRequested();
             try
             {
-                await publish(update).ConfigureAwait(false);
+                await Publish(Update).ConfigureAwait(false);
             }
             catch
             {
-                TryCancel(command);
+                TryCancel(Command);
                 throw;
             }
         }
     }
 
-    private void ValidateDatabase(string? database)
+#pragma warning restore CA1849, RCS1261
+
+    private void ValidateDatabase(string? TargetDatabase)
     {
-        if (!string.IsNullOrEmpty(database) && !string.Equals(database, _database, StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrEmpty(TargetDatabase) && !string.Equals(TargetDatabase, Database, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException("Choose the database in the driver connection string.");
         }
     }
 
-    private static string ReadServerVersion(DbConnection connection)
+    private static string ReadServerVersion(DbConnection Connection)
     {
         try
         {
-            return connection.ServerVersion;
+            return Connection.ServerVersion;
         }
-        catch (Exception exception) when (exception is DbException or InvalidOperationException or NotSupportedException)
+        catch (Exception Error) when (Error is DbException or InvalidOperationException or NotSupportedException)
         {
             return "";
         }
     }
 
-    private static void TryCancel(DbCommand command)
+    private static void TryCancel(DbCommand Command)
     {
         try
         {
-            command.Cancel();
+            Command.Cancel();
         }
-        catch (Exception exception) when (exception is DbException or InvalidOperationException or NotSupportedException)
+        catch (Exception Error) when (Error is DbException or InvalidOperationException or NotSupportedException)
         {
             // Some drivers cannot cancel an in-flight call. The token is checked when that call returns.
         }
     }
 
-    private static string? FormatValue(object value, out bool shortened)
+    private static string? FormatValue(object Value, out bool Shortened)
     {
-        shortened = false;
-        if (value is DBNull)
+        Shortened = false;
+        if (Value is DBNull)
         {
             return null;
         }
-        if (value is byte[] bytes)
+        if (Value is byte[] Bytes)
         {
-            shortened = bytes.Length > BinaryLimit;
-            return "0x" + Convert.ToHexString(bytes.AsSpan(0, Math.Min(bytes.Length, BinaryLimit))) + (shortened ? "…" : "");
+            Shortened = Bytes.Length > BinaryLimit;
+            return "0x" + Convert.ToHexString(Bytes.AsSpan(0, Math.Min(Bytes.Length, BinaryLimit))) + (Shortened ? "…" : "");
         }
 
-        string text = value switch
+        string Text = Value switch
         {
-            DateTime date => date.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture),
-            DateTimeOffset date => date.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF zzz", CultureInfo.InvariantCulture),
-            IFormattable formatted => formatted.ToString(null, CultureInfo.InvariantCulture),
-            _ => value.ToString() ?? ""
+            DateTime Date => Date.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture),
+            DateTimeOffset Date => Date.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF zzz", CultureInfo.InvariantCulture),
+            IFormattable Formatted => Formatted.ToString(null, CultureInfo.InvariantCulture),
+            _ => Value.ToString() ?? ""
         };
-        shortened = text.Length > TextLimit;
-        return shortened ? text[..(char.IsHighSurrogate(text[TextLimit - 1]) ? TextLimit - 1 : TextLimit)] + "…" : text;
+        Shortened = Text.Length > TextLimit;
+        return Shortened ? Text[..(char.IsHighSurrogate(Text[TextLimit - 1]) ? TextLimit - 1 : TextLimit)] + "…" : Text;
     }
 }

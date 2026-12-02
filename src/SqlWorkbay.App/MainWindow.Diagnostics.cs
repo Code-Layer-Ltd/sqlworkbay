@@ -4,32 +4,32 @@ namespace SqlWorkbay.App;
 
 public partial class MainWindow
 {
-    private void OpenServerDiagnosticsFromMenu(object sender, RoutedEventArgs e) =>
-        OpenServerDiagnostics(GetContextNode(sender)?.Server);
+    private void OpenServerDiagnosticsFromMenu(object Sender, RoutedEventArgs E) =>
+        OpenServerDiagnostics(GetContextNode(Sender)?.Server);
 
-    private void OpenServerDiagnostics(WorkbayServer? server)
+    private void OpenServerDiagnostics(WorkbayServer? Server)
     {
-        if (!WorkspaceIdle || server is null || !server.Supports(DatabaseFeatures.Diagnostics) || !_servers.Contains(server))
+        if (!WorkspaceIdle || Server?.Supports(DatabaseFeatures.Diagnostics) != true || !Servers.Contains(Server))
         {
             return;
         }
-        var existing = _workspaceTabs.OfType<WorkspaceTabItem>()
-            .FirstOrDefault(tab => tab.Server == server && tab.Content is ServerDiagnosticsPane);
-        if (existing is not null)
+        var Existing = WorkspaceTabs.OfType<WorkspaceTabItem>()
+            .FirstOrDefault(Tab => Tab.Server == Server && Tab.Content is ServerDiagnosticsPane);
+        if (Existing is not null)
         {
-            QueryTabs.SelectedItem = existing;
+            QueryTabs.SelectedItem = Existing;
             return;
         }
 
-        var pane = new ServerDiagnosticsPane(server);
-        pane.OpenQueryRequested += query =>
+        var Pane = new ServerDiagnosticsPane(Server);
+        Pane.OpenQueryRequested += Query =>
         {
-            if (WorkspaceIdle && _servers.Contains(server))
+            if (WorkspaceIdle && Servers.Contains(Server))
             {
-                AddQuery(query.Statement, query.Database, server: server).Editor.Focus();
+                AddQuery(Query.Statement, Query.Database, Server: Server).Editor.Focus();
             }
         };
-        var tab = AddWorkspaceTab("Server Diagnostics", pane, server: server);
-        tab.ToolTip = $"{server.Preferences.TargetName} · Server Diagnostics";
+        var Tab = AddWorkspaceTab("Server Diagnostics", Pane, TargetServer: Server);
+        Tab.ToolTip = $"{Server.Preferences.TargetName} · Server Diagnostics";
     }
 }

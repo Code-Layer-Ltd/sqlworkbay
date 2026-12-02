@@ -17,34 +17,34 @@ public partial class QueryPane : UserControl
     private const double MaxInitialResultColumnWidth = 200;
     private const double ResultColumnHorizontalPadding = 16;
     private const string NullResultLabel = "NULL";
-    private readonly List<TabItem> _resultTabs = [];
-    private bool _queryEnded;
-    private string _emptyCaption = "Run a query to see its results.";
-    private GridLength _editorHeight;
-    private GridLength _outputHeight;
-    private int _pageRequest;
-    private bool _loadingPage;
-    private long _pageFirstRow;
-    private int _pageRowCount;
-    private string? _database;
+    private readonly List<TabItem> ResultTabs = [];
+    private bool QueryEnded;
+    private string EmptyCaption = "Run a query to see its results.";
+    private GridLength EditorHeight;
+    private GridLength OutputHeight;
+    private int PageRequest;
+    private bool LoadingPage;
+    private long PageFirstRow;
+    private int PageRowCount;
+    private string? SelectedDatabase;
 
-    internal QueryPane(QueryDraft document, string? database)
+    internal QueryPane(QueryDraft Document, string? TargetDatabase)
     {
         InitializeComponent();
-        Editor.Text = document.Sql;
-        DocumentId = document.Id;
-        DocumentNumber = document.Number;
-        DocumentFile = document.File;
-        DocumentTitle = document.Title;
-        IsPinned = document.IsPinned;
-        _savedSql = document.IsDirty ? null : Editor.Text;
-        DocumentChangedSinceSave = document.IsDirty;
+        Editor.Text = Document.Sql;
+        DocumentId = Document.Id;
+        DocumentNumber = Document.Number;
+        DocumentFile = Document.File;
+        DocumentTitle = Document.Title;
+        IsPinned = Document.IsPinned;
+        SavedSql = Document.IsDirty ? null : Editor.Text;
+        DocumentChangedSinceSave = Document.IsDirty;
         Editor.TextChanged += (_, _) =>
         {
             DocumentChangedSinceSave = true;
             DocumentChanged?.Invoke();
         };
-        Database = database;
+        Database = TargetDatabase;
         OutputTabs.SelectedItem = ResultsTab;
         SetOutputVisible(false);
     }
@@ -61,12 +61,12 @@ public partial class QueryPane : UserControl
     internal TransactionState Transaction { get; set; }
     internal string? Database
     {
-        get => _database;
+        get => SelectedDatabase;
         set
         {
-            if (_database != value)
+            if (SelectedDatabase != value)
             {
-                _database = value;
+                SelectedDatabase = value;
                 Editor.ResetCompletion();
             }
         }
@@ -76,31 +76,31 @@ public partial class QueryPane : UserControl
     internal string Activity { get; set; } = "Ready";
     internal string SelectedSql => Editor.SelectionLength > 0 ? Editor.SelectedText : Editor.Text;
     internal int SelectedSqlFirstLine => Editor.SelectionLength == 0 ? 1 : GetSourceLine(Editor.Text.AsSpan(0, Editor.SelectionStart));
-    internal bool HasResults => _resultTabs.Count > 0;
+    internal bool HasResults => ResultTabs.Count > 0;
     internal bool IsOutputVisible => OutputArea.Visibility == Visibility.Visible;
     internal event Action? OutputVisibilityChanged;
     internal event Action<QueryPane, ResultView>? ExportRequested;
     private ResultView? SelectedResult => (OutputTabs.SelectedItem as TabItem)?.Tag as ResultView;
 
-    internal static int GetSourceLine(ReadOnlySpan<char> prefix)
+    internal static int GetSourceLine(ReadOnlySpan<char> Prefix)
     {
-        int line = 1;
-        for (int index = 0; index < prefix.Length; index++)
+        int Line = 1;
+        for (int Index = 0; Index < Prefix.Length; Index++)
         {
-            if (prefix[index] == '\r' || prefix[index] == '\n' && (index == 0 || prefix[index - 1] != '\r'))
+            if (Prefix[Index] == '\r' || (Prefix[Index] == '\n' && (Index == 0 || Prefix[Index - 1] != '\r')))
             {
-                line++;
+                Line++;
             }
         }
-        return line;
+        return Line;
     }
 
-    internal void InsertSql(string sql)
+    internal void InsertSql(string Sql)
     {
-        string separator = Editor.Text.Length == 0 ? "" : Environment.NewLine + Environment.NewLine;
+        string Separator = Editor.Text.Length == 0 ? "" : Environment.NewLine + Environment.NewLine;
         Editor.Select(Editor.Text.Length, 0);
-        Editor.SelectedText = separator + sql;
-        Editor.Select(Editor.Text.Length - sql.Length, sql.Length);
+        Editor.SelectedText = Separator + Sql;
+        Editor.Select(Editor.Text.Length - Sql.Length, Sql.Length);
         Editor.Focus();
     }
 
@@ -108,22 +108,22 @@ public partial class QueryPane : UserControl
 
     internal void RevealOutput() => SetOutputVisible(true);
 
-    private void SetOutputVisible(bool visible)
+    private void SetOutputVisible(bool Visible)
     {
-        if (IsOutputVisible == visible)
+        if (IsOutputVisible == Visible)
         {
             return;
         }
 
-        if (!visible)
+        if (!Visible)
         {
             if (OutputArea.IsKeyboardFocusWithin)
             {
                 Editor.Focus();
             }
 
-            _editorHeight = EditorRow.Height;
-            _outputHeight = OutputRow.Height;
+            EditorHeight = EditorRow.Height;
+            OutputHeight = OutputRow.Height;
             OutputArea.Visibility = Visibility.Collapsed;
             OutputSplitter.Visibility = Visibility.Collapsed;
             OutputRow.MinHeight = 0;
@@ -133,8 +133,8 @@ public partial class QueryPane : UserControl
         }
         else
         {
-            EditorRow.Height = _editorHeight;
-            OutputRow.Height = _outputHeight;
+            EditorRow.Height = EditorHeight;
+            OutputRow.Height = OutputHeight;
             OutputRow.MinHeight = ResultEditPanel.Visibility == Visibility.Visible ? 132 : 92;
             SplitterRow.Height = new GridLength(5);
             OutputSplitter.Visibility = Visibility.Visible;
@@ -143,21 +143,21 @@ public partial class QueryPane : UserControl
         OutputVisibilityChanged?.Invoke();
     }
 
-    internal void ClearOutput(string caption = "Run a query to see its results.")
+    internal void ClearOutput(string Caption = "Run a query to see its results.")
     {
-        _queryEnded = false;
-        _emptyCaption = caption;
+        QueryEnded = false;
+        EmptyCaption = Caption;
         ResultsTab.Visibility = Visibility.Visible;
         OutputTabs.SelectedItem = ResultsTab;
         ExecutionPlanTab.Visibility = Visibility.Collapsed;
         PlanHost.Content = null;
         ReleaseResultStorage();
-        foreach (var tab in _resultTabs)
+        foreach (var Tab in ResultTabs)
         {
-            OutputTabs.Items.Remove(tab);
+            OutputTabs.Items.Remove(Tab);
         }
 
-        _resultTabs.Clear();
+        ResultTabs.Clear();
         Messages.Clear();
         QueryWarnings.Text = "";
         QueryWarnings.Visibility = Visibility.Collapsed;
@@ -167,13 +167,13 @@ public partial class QueryPane : UserControl
     internal void ReleaseResultStorage()
     {
         CommitActiveEdit();
-        _pageRequest++;
-        _loadingPage = false;
-        foreach (var tab in _resultTabs)
+        PageRequest++;
+        LoadingPage = false;
+        foreach (var Tab in ResultTabs)
         {
             try
             {
-                ((ResultView)tab.Tag).Pages.Dispose();
+                ((ResultView)Tab.Tag).Pages.Dispose();
             }
             catch (IOException)
             {
@@ -184,24 +184,24 @@ public partial class QueryPane : UserControl
 
     internal void FinishQuery()
     {
-        _queryEnded = true;
-        _emptyCaption = "No result sets to display.";
+        QueryEnded = true;
+        EmptyCaption = "No result sets to display.";
         UpdateResultCaption();
     }
 
-    internal void ShowMessage(string text, bool selectMessages)
+    internal void ShowMessage(string Text, bool SelectMessages)
     {
-        Messages.Text = text;
-        if (selectMessages)
+        Messages.Text = Text;
+        if (SelectMessages)
         {
             OutputTabs.SelectedItem = MessagesTab;
         }
     }
 
-    internal void ShowPlan(ExecutionPlan plan)
+    internal void ShowPlan(ExecutionPlan Plan)
     {
-        PlanHost.Content = new ExecutionPlanPane(plan);
-        ExecutionPlanTab.Header = plan.IsActual ? "Actual Plan" : "Execution Plan";
+        PlanHost.Content = new ExecutionPlanPane(Plan);
+        ExecutionPlanTab.Header = Plan.IsActual ? "Actual Plan" : "Execution Plan";
         ExecutionPlanTab.Visibility = Visibility.Visible;
         OutputTabs.SelectedItem = ExecutionPlanTab;
         ResultsTab.Visibility = Visibility.Collapsed;
@@ -209,57 +209,57 @@ public partial class QueryPane : UserControl
 
     internal Func<QueryUpdate, ValueTask> CreateResultPublisher()
     {
-        ResultView? current = null;
-        var producingSession = Session;
-        return async update =>
+        ResultView? Current = null;
+        var ProducingSession = Session;
+        return async Update =>
         {
-            switch (update)
+            switch (Update)
             {
-                case QueryMessage message:
-                    await Dispatcher.InvokeAsync(() => Messages.AppendText(message.Text + Environment.NewLine), DispatcherPriority.Background);
+                case QueryMessage Message:
+                    await Dispatcher.InvokeAsync(() => Messages.AppendText(Message.Text + Environment.NewLine), DispatcherPriority.Background);
                     break;
-                case QueryWarning warning:
+                case QueryWarning Warning:
                     await Dispatcher.InvokeAsync(() =>
                     {
-                        string text = $"Warning: {warning.Text}";
-                        QueryWarnings.Text = QueryWarnings.Text.Length == 0 ? text : QueryWarnings.Text + Environment.NewLine + text;
+                        string Text = $"Warning: {Warning.Text}";
+                        QueryWarnings.Text = QueryWarnings.Text.Length == 0 ? Text : QueryWarnings.Text + Environment.NewLine + Text;
                         QueryWarnings.Visibility = Visibility.Visible;
-                        Messages.AppendText(text + Environment.NewLine);
+                        Messages.AppendText(Text + Environment.NewLine);
                     }, DispatcherPriority.Background);
                     break;
-                case ResultStarted started:
-                    var result = new ResultView(started.Columns) { Origins = started.Origins, Session = producingSession };
-                    current = result;
-                    await Dispatcher.InvokeAsync(() => AddResult(result), DispatcherPriority.Background);
+                case ResultStarted Started:
+                    var Result = new ResultView(Started.Columns) { Origins = Started.Origins, Session = ProducingSession };
+                    Current = Result;
+                    await Dispatcher.InvokeAsync(() => AddResult(Result), DispatcherPriority.Background);
                     break;
-                case RowsReceived received:
-                    var destination = current!;
-                    var write = destination.Pages.Append(received.Rows);
+                case RowsReceived Received:
+                    var Destination = Current!;
+                    var Write = Destination.Pages.Append(Received.Rows);
                     await Dispatcher.InvokeAsync(() =>
                     {
-                        for (int index = 0; index < write.FirstPageRows; index++)
+                        for (int Index = 0; Index < Write.FirstPageRows; Index++)
                         {
-                            destination.FirstPage.Add(new ResultGridRow(destination, received.Rows[index], destination.FirstPage.Count));
+                            Destination.FirstPage.Add(new ResultGridRow(Destination, Received.Rows[Index], Destination.FirstPage.Count));
                         }
-                        if (write.FirstPageRows > 0)
+                        if (Write.FirstPageRows > 0)
                         {
-                            GrowResultColumns(destination, received.Rows, write.FirstPageRows);
+                            GrowResultColumns(Destination, Received.Rows, Write.FirstPageRows);
                         }
-                        destination.PageCount = write.PageCount;
-                        destination.TotalRows = write.TotalRows;
-                        if (ReferenceEquals(destination, SelectedResult))
+                        Destination.PageCount = Write.PageCount;
+                        Destination.TotalRows = Write.TotalRows;
+                        if (ReferenceEquals(Destination, SelectedResult))
                         {
                             UpdateResultCaption();
                         }
                     }, DispatcherPriority.Background);
                     break;
-                case ResultFinished finished:
-                    var completed = current!;
-                    completed.Pages.Flush();
+                case ResultFinished Finished:
+                    var Completed = Current!;
+                    Completed.Pages.Flush();
                     await Dispatcher.InvokeAsync(() =>
                     {
-                        completed.Completion = finished;
-                        if (ReferenceEquals(completed, SelectedResult))
+                        Completed.Completion = Finished;
+                        if (ReferenceEquals(Completed, SelectedResult))
                         {
                             UpdateResultCaption();
                         }
@@ -269,84 +269,84 @@ public partial class QueryPane : UserControl
         };
     }
 
-    private void AddResult(ResultView result)
+    private void AddResult(ResultView Result)
     {
-        var measurer = CreateResultColumnMeasurer();
-        for (int ordinal = 0; ordinal < result.Columns.Count; ordinal++)
+        var Measurer = CreateResultColumnMeasurer();
+        for (int Ordinal = 0; Ordinal < Result.Columns.Count; Ordinal++)
         {
-            result.InitialColumnWidths[ordinal] = MeasureResultColumnWidth(measurer, result.Columns[ordinal]);
+            Result.InitialColumnWidths[Ordinal] = MeasureResultColumnWidth(Measurer, Result.Columns[Ordinal]);
         }
 
-        var tab = new TabItem { Header = $"Result {_resultTabs.Count + 1:N0}", Tag = result, Padding = new Thickness(10, 3, 10, 3) };
-        var export = new MenuItem { Header = "Export to _CSV…" };
-        tab.ContextMenu = new ContextMenu { Items = { export } };
-        tab.ContextMenu.Opened += (_, _) => export.IsEnabled = Operation is null;
-        export.Click += (_, _) => ExportRequested?.Invoke(this, result);
-        _resultTabs.Add(tab);
-        OutputTabs.Items.Insert(OutputTabs.Items.Count - 1, tab);
-        if (_resultTabs.Count == 1 && ReferenceEquals(OutputTabs.SelectedItem, ResultsTab))
+        var Tab = new TabItem { Header = $"Result {ResultTabs.Count + 1:N0}", Tag = Result, Padding = new Thickness(10, 3, 10, 3) };
+        var Export = new MenuItem { Header = "Export to _CSV…" };
+        Tab.ContextMenu = new ContextMenu { Items = { Export } };
+        Tab.ContextMenu.Opened += (_, _) => Export.IsEnabled = Operation is null;
+        Export.Click += (_, _) => ExportRequested?.Invoke(this, Result);
+        ResultTabs.Add(Tab);
+        OutputTabs.Items.Insert(OutputTabs.Items.Count - 1, Tab);
+        if (ResultTabs.Count == 1 && ReferenceEquals(OutputTabs.SelectedItem, ResultsTab))
         {
-            OutputTabs.SelectedItem = tab;
+            OutputTabs.SelectedItem = Tab;
         }
         ResultsTab.Visibility = Visibility.Collapsed;
     }
 
-    private void SelectContextCell(object sender, MouseButtonEventArgs e)
+    private void SelectContextCell(object Sender, MouseButtonEventArgs E)
     {
-        for (DependencyObject? element = e.OriginalSource as DependencyObject;
-             element is Visual && element != ResultsGrid;
-             element = VisualTreeHelper.GetParent(element))
+        for (DependencyObject? Element = E.OriginalSource as DependencyObject;
+             Element is Visual && Element != ResultsGrid;
+             Element = VisualTreeHelper.GetParent(Element))
         {
-            if (element is DataGridCell { DataContext: ResultGridRow row } cell)
+            if (Element is DataGridCell { DataContext: ResultGridRow Row } Cell)
             {
-                var selection = new DataGridCellInfo(row, cell.Column);
-                bool selected = ResultsGrid.SelectedCells.Contains(selection);
-                ResultsGrid.CurrentCell = selection;
-                if (!selected)
+                var Selection = new DataGridCellInfo(Row, Cell.Column);
+                bool Selected = ResultsGrid.SelectedCells.Contains(Selection);
+                ResultsGrid.CurrentCell = Selection;
+                if (!Selected)
                 {
                     ResultsGrid.SelectedCells.Clear();
-                    ResultsGrid.SelectedCells.Add(selection);
+                    ResultsGrid.SelectedCells.Add(Selection);
                 }
                 break;
             }
         }
     }
 
-    internal void MarkResultChanged(ResultView result)
+    internal void MarkResultChanged(ResultView Result)
     {
-        result.HasEdits = true;
+        Result.HasEdits = true;
         UpdateResultCaption();
     }
 
-    internal void ShowResultHint(ResultView result, string message)
+    internal void ShowResultHint(ResultView Result, string Message)
     {
-        if (ReferenceEquals(result, SelectedResult))
+        if (ReferenceEquals(Result, SelectedResult))
         {
-            ResultCaption.Text = message;
+            ResultCaption.Text = Message;
         }
     }
 
-    private async void ShowSelectedOutput(object sender, SelectionChangedEventArgs e)
+    private async void ShowSelectedOutputAsync(object Sender, SelectionChangedEventArgs E)
     {
-        if (!IsInitialized || !ReferenceEquals(e.Source, OutputTabs))
+        if (!IsInitialized || !ReferenceEquals(E.Source, OutputTabs))
         {
             return;
         }
 
-        _pageRequest++;
-        _loadingPage = false;
+        PageRequest++;
+        LoadingPage = false;
         CommitActiveEdit();
-        bool showMessages = ReferenceEquals(OutputTabs.SelectedItem, MessagesTab);
-        bool showPlan = ReferenceEquals(OutputTabs.SelectedItem, ExecutionPlanTab);
-        Messages.Visibility = showMessages ? Visibility.Visible : Visibility.Collapsed;
-        PlanHost.Visibility = showPlan ? Visibility.Visible : Visibility.Collapsed;
-        ResultPanel.Visibility = showMessages || showPlan ? Visibility.Collapsed : Visibility.Visible;
+        bool ShowMessages = ReferenceEquals(OutputTabs.SelectedItem, MessagesTab);
+        bool ShowPlan = ReferenceEquals(OutputTabs.SelectedItem, ExecutionPlanTab);
+        Messages.Visibility = ShowMessages ? Visibility.Visible : Visibility.Collapsed;
+        PlanHost.Visibility = ShowPlan ? Visibility.Visible : Visibility.Collapsed;
+        ResultPanel.Visibility = ShowMessages || ShowPlan ? Visibility.Collapsed : Visibility.Visible;
         ResultsGrid.ItemsSource = null;
         ResultsGrid.Columns.Clear();
-        if (SelectedResult is { } result)
+        if (SelectedResult is { } Result)
         {
-            AddResultColumns(result);
-            await ShowPageAsync(result, result.SelectedPage);
+            AddResultColumns(Result);
+            await ShowPageAsync(Result, Result.SelectedPage);
         }
         else
         {
@@ -355,54 +355,54 @@ public partial class QueryPane : UserControl
         }
     }
 
-    private void AddResultColumns(ResultView result)
+    private void AddResultColumns(ResultView Result)
     {
-        var columns = result.Columns;
-        for (int index = 0; index < columns.Count; index++)
+        var Columns = Result.Columns;
+        for (int Index = 0; Index < Columns.Count; Index++)
         {
-            string path = $"[{index.ToString(CultureInfo.InvariantCulture)}]";
-            var cellStyle = new Style(typeof(TextBlock));
-            cellStyle.Setters.Add(new Setter(TextBlock.MarginProperty, new Thickness(5, 0, 5, 0)));
-            cellStyle.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
-            var nullStyle = new DataTrigger { Binding = new Binding(path), Value = null };
-            nullStyle.Setters.Add(new Setter(TextBlock.FontStyleProperty, FontStyles.Italic));
-            cellStyle.Triggers.Add(nullStyle);
+            string Path = $"[{Index.ToString(CultureInfo.InvariantCulture)}]";
+            var CellStyle = new Style(typeof(TextBlock));
+            CellStyle.Setters.Add(new Setter(TextBlock.MarginProperty, new Thickness(5, 0, 5, 0)));
+            CellStyle.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
+            var NullStyle = new DataTrigger { Binding = new Binding(Path), Value = null };
+            NullStyle.Setters.Add(new Setter(TextBlock.FontStyleProperty, FontStyles.Italic));
+            CellStyle.Triggers.Add(NullStyle);
 
-            ResultsGrid.Columns.Add(new ResultValueColumn(path)
+            ResultsGrid.Columns.Add(new ResultValueColumn(Path)
             {
-                Header = columns[index],
-                IsReadOnly = result.Origins?[index] is null,
+                Header = Columns[Index],
+                IsReadOnly = Result.Origins?[Index] is null,
                 // A one-way column binding makes WPF's BeginEdit command unavailable.
-                Binding = new Binding(path) { Mode = BindingMode.TwoWay, TargetNullValue = NullResultLabel },
-                ElementStyle = cellStyle,
+                Binding = new Binding(Path) { Mode = BindingMode.TwoWay, TargetNullValue = NullResultLabel },
+                ElementStyle = CellStyle,
                 EditingElementStyle = (Style)FindResource("ResultCellEditor"),
-                Width = new DataGridLength(result.InitialColumnWidths[index])
+                Width = new DataGridLength(Result.InitialColumnWidths[Index])
             });
         }
     }
 
-    private void GrowResultColumns(ResultView result, IReadOnlyList<ResultRow> rows, int firstPageRows)
+    private void GrowResultColumns(ResultView Result, IReadOnlyList<ResultRow> Rows, int FirstPageRows)
     {
-        var measurer = CreateResultColumnMeasurer();
-        bool selected = ReferenceEquals(result, SelectedResult);
-        double[] widths = result.InitialColumnWidths;
-        for (int ordinal = 0; ordinal < widths.Length; ordinal++)
+        var Measurer = CreateResultColumnMeasurer();
+        bool Selected = ReferenceEquals(Result, SelectedResult);
+        double[] Widths = Result.InitialColumnWidths;
+        for (int Ordinal = 0; Ordinal < Widths.Length; Ordinal++)
         {
-            double previousWidth = widths[ordinal];
-            double width = previousWidth;
-            for (int index = 0; index < firstPageRows && width < MaxInitialResultColumnWidth; index++)
+            double PreviousWidth = Widths[Ordinal];
+            double Width = PreviousWidth;
+            for (int Index = 0; Index < FirstPageRows && Width < MaxInitialResultColumnWidth; Index++)
             {
-                string? value = rows[index][ordinal];
-                measurer.FontStyle = value is null ? FontStyles.Italic : ResultsGrid.FontStyle;
-                width = Math.Max(width, MeasureResultColumnWidth(measurer, value ?? NullResultLabel));
+                string? Value = Rows[Index][Ordinal];
+                Measurer.FontStyle = Value is null ? FontStyles.Italic : ResultsGrid.FontStyle;
+                Width = Math.Max(Width, MeasureResultColumnWidth(Measurer, Value ?? NullResultLabel));
             }
 
-            widths[ordinal] = width;
+            Widths[Ordinal] = Width;
             // A resize during streaming takes precedence over further autofitting.
-            if (selected && width > previousWidth && ResultsGrid.Columns[ordinal].Width.IsAbsolute &&
-                ResultsGrid.Columns[ordinal].Width.Value == previousWidth)
+            if (Selected && Width > PreviousWidth && ResultsGrid.Columns[Ordinal].Width.IsAbsolute &&
+                ResultsGrid.Columns[Ordinal].Width.Value == PreviousWidth)
             {
-                ResultsGrid.Columns[ordinal].Width = new DataGridLength(width);
+                ResultsGrid.Columns[Ordinal].Width = new DataGridLength(Width);
             }
         }
     }
@@ -418,90 +418,90 @@ public partial class QueryPane : UserControl
         Language = ResultsGrid.Language
     };
 
-    private static double MeasureResultColumnWidth(TextBlock measurer, string text)
+    private static double MeasureResultColumnWidth(TextBlock Measurer, string Text)
     {
-        measurer.Text = text;
-        measurer.Measure(new Size(MaxInitialResultColumnWidth - ResultColumnHorizontalPadding, double.PositiveInfinity));
-        return Math.Clamp(Math.Ceiling(measurer.DesiredSize.Width) + ResultColumnHorizontalPadding,
+        Measurer.Text = Text;
+        Measurer.Measure(new Size(MaxInitialResultColumnWidth - ResultColumnHorizontalPadding, double.PositiveInfinity));
+        return Math.Clamp(Math.Ceiling(Measurer.DesiredSize.Width) + ResultColumnHorizontalPadding,
             MinInitialResultColumnWidth, MaxInitialResultColumnWidth);
     }
 
-    private async void PreviousPage(object sender, RoutedEventArgs e)
+    private async void PreviousPageAsync(object Sender, RoutedEventArgs E)
     {
-        if (SelectedResult is { SelectedPage: > 0 } result)
+        if (SelectedResult is { SelectedPage: > 0 } Result)
         {
-            await ShowPageAsync(result, result.SelectedPage - 1);
+            await ShowPageAsync(Result, Result.SelectedPage - 1);
         }
     }
 
-    private async void NextPage(object sender, RoutedEventArgs e)
+    private async void NextPageAsync(object Sender, RoutedEventArgs E)
     {
-        if (SelectedResult is { } result && result.SelectedPage + 1 < result.PageCount)
+        if (SelectedResult is { } Result && Result.SelectedPage + 1 < Result.PageCount)
         {
-            await ShowPageAsync(result, result.SelectedPage + 1);
+            await ShowPageAsync(Result, Result.SelectedPage + 1);
         }
     }
 
-    private async void JumpToPage(object sender, KeyEventArgs e)
+    private async void JumpToPageAsync(object Sender, KeyEventArgs E)
     {
-        if (e.Key != Key.Enter || SelectedResult is not { } result)
+        if (E.Key != Key.Enter || SelectedResult is not { } Result)
         {
             return;
         }
 
-        e.Handled = true;
-        if (int.TryParse(PageNumberInput.Text, NumberStyles.None, CultureInfo.InvariantCulture, out int page) &&
-            page > 0 && page <= result.PageCount)
+        E.Handled = true;
+        if (int.TryParse(PageNumberInput.Text, NumberStyles.None, CultureInfo.InvariantCulture, out int Page) &&
+            Page > 0 && Page <= Result.PageCount)
         {
-            await ShowPageAsync(result, page - 1);
+            await ShowPageAsync(Result, Page - 1);
         }
         else
         {
-            PageNumberInput.Text = (result.SelectedPage + 1).ToString(CultureInfo.InvariantCulture);
+            PageNumberInput.Text = (Result.SelectedPage + 1).ToString(CultureInfo.InvariantCulture);
         }
     }
 
-    private async Task ShowPageAsync(ResultView result, int pageIndex)
+    private async Task ShowPageAsync(ResultView Result, int PageIndex)
     {
         CommitActiveEdit();
         UpdateEditPanel();
-        int request = ++_pageRequest;
-        if (pageIndex == 0)
+        int Request = ++PageRequest;
+        if (PageIndex == 0)
         {
-            ResultsGrid.ItemsSource = result.FirstPage;
-            result.SelectedPage = 0;
-            _loadingPage = false;
+            ResultsGrid.ItemsSource = Result.FirstPage;
+            Result.SelectedPage = 0;
+            LoadingPage = false;
             UpdateResultCaption();
             return;
         }
 
-        _loadingPage = true;
+        LoadingPage = true;
         UpdateResultCaption();
-        string? error = null;
+        string? Error = null;
         try
         {
-            var page = await Task.Run(() => result.Pages.ReadPage(pageIndex));
-            if (request == _pageRequest)
+            var Page = await Task.Run(() => Result.Pages.ReadPage(PageIndex));
+            if (Request == PageRequest)
             {
-                _pageFirstRow = page.FirstRow;
-                _pageRowCount = page.Rows.Count;
-                ResultsGrid.ItemsSource = page.Rows.Select((row, index) => new ResultGridRow(result, row, page.FirstRow + index)).ToArray();
-                result.SelectedPage = pageIndex;
+                PageFirstRow = Page.FirstRow;
+                PageRowCount = Page.Rows.Count;
+                ResultsGrid.ItemsSource = Page.Rows.Select((Row, Index) => new ResultGridRow(Result, Row, Page.FirstRow + Index)).ToArray();
+                Result.SelectedPage = PageIndex;
             }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ObjectDisposedException)
+        catch (Exception ExceptionValue) when (ExceptionValue is IOException or UnauthorizedAccessException or ObjectDisposedException)
         {
-            error = $"Could not load this result page. {exception.Message}";
+            Error = $"Could not load this result page. {ExceptionValue.Message}";
         }
         finally
         {
-            if (request == _pageRequest)
+            if (Request == PageRequest)
             {
-                _loadingPage = false;
+                LoadingPage = false;
                 UpdateResultCaption();
-                if (error is not null)
+                if (Error is not null)
                 {
-                    ResultCaption.Text = error;
+                    ResultCaption.Text = Error;
                 }
             }
         }
@@ -509,37 +509,37 @@ public partial class QueryPane : UserControl
 
     private void UpdateResultCaption()
     {
-        if (SelectedResult is not { } result)
+        if (SelectedResult is not { } Result)
         {
             PageNavigation.Visibility = Visibility.Collapsed;
-            ResultCaption.Text = _emptyCaption;
+            ResultCaption.Text = EmptyCaption;
             return;
         }
 
-        bool multiplePages = result.PageCount > 1;
-        PageNavigation.Visibility = multiplePages ? Visibility.Visible : Visibility.Collapsed;
-        PageNavigation.IsEnabled = !_loadingPage && (result.Completion is not null || _queryEnded);
-        PreviousPageButton.IsEnabled = result.SelectedPage > 0;
-        NextPageButton.IsEnabled = result.SelectedPage + 1 < result.PageCount;
-        PageNumberInput.Text = (result.SelectedPage + 1).ToString(CultureInfo.InvariantCulture);
-        PageTotal.Text = $"of {result.PageCount:N0}";
-        if (_loadingPage)
+        bool MultiplePages = Result.PageCount > 1;
+        PageNavigation.Visibility = MultiplePages ? Visibility.Visible : Visibility.Collapsed;
+        PageNavigation.IsEnabled = !LoadingPage && (Result.Completion is not null || QueryEnded);
+        PreviousPageButton.IsEnabled = Result.SelectedPage > 0;
+        NextPageButton.IsEnabled = Result.SelectedPage + 1 < Result.PageCount;
+        PageNumberInput.Text = (Result.SelectedPage + 1).ToString(CultureInfo.InvariantCulture);
+        PageTotal.Text = $"of {Result.PageCount:N0}";
+        if (LoadingPage)
         {
             ResultCaption.Text = "Loading result page…";
             return;
         }
 
-        long first = result.SelectedPage == 0 ? 0 : _pageFirstRow;
-        int count = result.SelectedPage == 0 ? result.FirstPage.Count : _pageRowCount;
-        string rowCount = multiplePages ? $"Rows {first + 1:N0}–{first + count:N0} of {result.TotalRows:N0}" : $"{result.TotalRows:N0} rows";
-        string progress = result.Completion is not null ? "" : _queryEnded ? "Partial results · " : "Reading results · ";
-        string preview = result.Completion?.PreviewLimited == true ? " · Some columns or cell values are truncated" : "";
-        if (result.Completion is { RowsRetained: { } retained } completion)
+        long First = Result.SelectedPage == 0 ? 0 : PageFirstRow;
+        int Count = Result.SelectedPage == 0 ? Result.FirstPage.Count : PageRowCount;
+        string RowCount = MultiplePages ? $"Rows {First + 1:N0}–{First + Count:N0} of {Result.TotalRows:N0}" : $"{Result.TotalRows:N0} rows";
+        string Progress = Result.Completion is not null ? "" : QueryEnded ? "Partial results · " : "Reading results · ";
+        string Preview = Result.Completion?.PreviewLimited == true ? " · Some columns or cell values are truncated" : "";
+        if (Result.Completion is { RowsRetained: { } Retained } Completion)
         {
-            preview += $" · Preview retained {retained:N0} of {completion.RowsRead:N0} rows";
+            Preview += $" · Preview retained {Retained:N0} of {Completion.RowsRead:N0} rows";
         }
-        string edited = result.HasEdits ? " · Data updated" : "";
-        ResultCaption.Text = progress + rowCount + preview + edited;
+        string Edited = Result.HasEdits ? " · Data updated" : "";
+        ResultCaption.Text = Progress + RowCount + Preview + Edited;
     }
 
 }

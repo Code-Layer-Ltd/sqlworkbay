@@ -6,73 +6,73 @@ namespace SqlWorkbay.App;
 
 internal static class ResultCsv
 {
-    internal static async Task ExportAsync(string path, ResultView result, IReadOnlyList<ResultRow> firstPage,
-        CancellationToken cancellationToken)
+    internal static async Task ExportAsync(string FilePath, ResultView Result, IReadOnlyList<ResultRow> FirstPage,
+        CancellationToken Token)
     {
-        string temporaryPath = Path.Combine(Path.GetDirectoryName(path)!, $".sqlworkbay-{Guid.NewGuid():N}.csv.tmp");
+        string TemporaryPath = Path.Combine(Path.GetDirectoryName(FilePath)!, $".sqlworkbay-{Guid.NewGuid():N}.csv.tmp");
         try
         {
-            await using (var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+            await using (var Stream = new FileStream(TemporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None,
                 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
-            await using (var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true)) { NewLine = "\r\n" })
+            await using (var Writer = new StreamWriter(Stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true)) { NewLine = "\r\n" })
             {
-                var line = new StringBuilder();
-                foreach (string column in result.Columns)
+                var Line = new StringBuilder();
+                foreach (string Column in Result.Columns)
                 {
-                    AppendField(line, column);
-                    line.Append(',');
+                    AppendField(Line, Column);
+                    Line.Append(',');
                 }
-                line.Length--;
-                await writer.WriteLineAsync(line, cancellationToken).ConfigureAwait(false);
+                Line.Length--;
+                await Writer.WriteLineAsync(Line, Token).ConfigureAwait(false);
 
-                long rowIndex = 0;
-                for (int page = 0; page < result.PageCount; page++)
+                long RowIndex = 0;
+                for (int Page = 0; Page < Result.PageCount; Page++)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var rows = page == 0 ? firstPage : result.Pages.ReadPage(page).Rows;
-                    foreach (var original in rows)
+                    Token.ThrowIfCancellationRequested();
+                    var Rows = Page == 0 ? FirstPage : Result.Pages.ReadPage(Page).Rows;
+                    foreach (var Original in Rows)
                     {
-                        var row = result.GetStoredRow(original, rowIndex++);
-                        line.Clear();
-                        for (int index = 0; index < result.Columns.Count; index++)
+                        var Row = Result.GetStoredRow(Original, RowIndex++);
+                        Line.Clear();
+                        for (int Index = 0; Index < Result.Columns.Count; Index++)
                         {
-                            AppendField(line, row[index]);
-                            line.Append(',');
+                            AppendField(Line, Row[Index]);
+                            Line.Append(',');
                         }
-                        line.Length--;
-                        await writer.WriteLineAsync(line, cancellationToken).ConfigureAwait(false);
+                        Line.Length--;
+                        await Writer.WriteLineAsync(Line, Token).ConfigureAwait(false);
                     }
                 }
             }
-            cancellationToken.ThrowIfCancellationRequested();
-            File.Move(temporaryPath, path, overwrite: true);
+            Token.ThrowIfCancellationRequested();
+            File.Move(TemporaryPath, FilePath, overwrite: true);
         }
         finally
         {
             try
             {
-                File.Delete(temporaryPath);
+                File.Delete(TemporaryPath);
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception Error) when (Error is IOException or UnauthorizedAccessException)
             {
                 // Preserve the export error.
             }
         }
     }
 
-    private static void AppendField(StringBuilder line, string? value)
+    private static void AppendField(StringBuilder Line, string? Value)
     {
-        if (value is null)
+        if (Value is null)
         {
             return;
         }
-        if (value.Length == 0 || value.AsSpan().ContainsAny(',', '"', '\r') || value.Contains('\n'))
+        if (Value.Length == 0 || Value.AsSpan().ContainsAny(',', '"', '\r') || Value.Contains('\n'))
         {
-            line.Append('"').Append(value.Replace("\"", "\"\"", StringComparison.Ordinal)).Append('"');
+            Line.Append('"').Append(Value.Replace("\"", "\"\"", StringComparison.Ordinal)).Append('"');
         }
         else
         {
-            line.Append(value);
+            Line.Append(Value);
         }
     }
 }

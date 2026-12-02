@@ -6,33 +6,33 @@ namespace SqlWorkbay.App;
 
 public partial class SettingsPane : UserControl
 {
-    private WorkbaySettings _settings;
-    private bool _ready;
+    private WorkbaySettings Settings;
+    private bool Ready;
 
-    internal SettingsPane(WorkbaySettings settings)
+    internal SettingsPane(WorkbaySettings SettingsArgument)
     {
-        _settings = settings;
+        Settings = SettingsArgument;
         InitializeComponent();
-        RowLimitInput.Text = settings.DefaultSelectLimit.ToString(CultureInfo.InvariantCulture);
-        SafeUpdatesInput.IsChecked = settings.ConfirmUnsafeUpdates;
-        RecordHistoryInput.IsChecked = settings.RecordQueryHistory;
-        WordWrapInput.IsChecked = settings.QueryWordWrap;
-        WrapWorkspaceTabsInput.IsChecked = settings.WrapWorkspaceTabs;
-        ToolbarIconsOnlyInput.IsChecked = settings.ToolbarIconsOnly;
-        ThemeInput.SelectedValue = Enum.IsDefined(settings.Theme) ? settings.Theme : WorkbayThemes.DefaultTheme;
-        ToolbarCommandsList.ItemsSource = _toolbarOptions;
-        LoadToolbarOptions(settings.ToolbarButtons);
+        RowLimitInput.Text = SettingsArgument.DefaultSelectLimit.ToString(CultureInfo.InvariantCulture);
+        SafeUpdatesInput.IsChecked = SettingsArgument.ConfirmUnsafeUpdates;
+        RecordHistoryInput.IsChecked = SettingsArgument.RecordQueryHistory;
+        WordWrapInput.IsChecked = SettingsArgument.QueryWordWrap;
+        WrapWorkspaceTabsInput.IsChecked = SettingsArgument.WrapWorkspaceTabs;
+        ToolbarIconsOnlyInput.IsChecked = SettingsArgument.ToolbarIconsOnly;
+        ThemeInput.SelectedValue = Enum.IsDefined(SettingsArgument.Theme) ? SettingsArgument.Theme : WorkbayThemes.DefaultTheme;
+        ToolbarCommandsList.ItemsSource = ToolbarOptions;
+        LoadToolbarOptions(SettingsArgument.ToolbarButtons);
         UpdateToolbarMoveButtons();
         Categories.SelectedIndex = 0;
-        _ready = true;
+        Ready = true;
     }
 
     internal event Action<WorkbaySettings>? SettingsChanged;
 
-    internal void ShowSaveStatus(string? error = null) =>
-        SaveStatus.Text = error ?? "Changes are saved automatically.";
+    internal void ShowSaveStatus(string? Error = null) =>
+        SaveStatus.Text = Error ?? "Changes are saved automatically.";
 
-    private void SelectCategory(object sender, SelectionChangedEventArgs e)
+    private void SelectCategory(object Sender, SelectionChangedEventArgs E)
     {
         AppearancePage.Visibility = Categories.SelectedIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
         ExecutionPage.Visibility = Categories.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
@@ -41,36 +41,36 @@ public partial class SettingsPane : UserControl
         ToolbarPage.Visibility = Categories.SelectedItem == ToolbarCategory ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void ChangeSetting(object sender, RoutedEventArgs e)
+    private void ChangeSetting(object Sender, RoutedEventArgs E)
     {
-        if (!_ready)
+        if (!Ready)
         {
             return;
         }
 
-        bool validLimit = int.TryParse(RowLimitInput.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int limit) &&
-            limit > 0;
-        ValidationText.Text = validLimit ? "" : "Enter a whole number between 1 and 2,147,483,647.";
-        ValidationText.Visibility = validLimit ? Visibility.Collapsed : Visibility.Visible;
-        var settings = _settings with
+        bool ValidLimit = int.TryParse(RowLimitInput.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int Limit) &&
+            Limit > 0;
+        ValidationText.Text = ValidLimit ? "" : "Enter a whole number between 1 and 2,147,483,647.";
+        ValidationText.Visibility = ValidLimit ? Visibility.Collapsed : Visibility.Visible;
+        var SettingsValue = Settings with
         {
-            DefaultSelectLimit = validLimit ? limit : _settings.DefaultSelectLimit,
+            DefaultSelectLimit = ValidLimit ? Limit : Settings.DefaultSelectLimit,
             ConfirmUnsafeUpdates = SafeUpdatesInput.IsChecked == true,
-            Theme = ThemeInput.SelectedValue is WorkbayThemeName theme ? theme : _settings.Theme,
+            Theme = ThemeInput.SelectedValue is WorkbayThemeName ThemeValue ? ThemeValue : Settings.Theme,
             RecordQueryHistory = RecordHistoryInput.IsChecked == true,
             QueryWordWrap = WordWrapInput.IsChecked == true,
             WrapWorkspaceTabs = WrapWorkspaceTabsInput.IsChecked == true,
             ToolbarIconsOnly = ToolbarIconsOnlyInput.IsChecked == true
         };
-        PublishSettings(settings);
+        PublishSettings(SettingsValue);
     }
 
-    private void PublishSettings(WorkbaySettings settings)
+    private void PublishSettings(WorkbaySettings SettingsArgument)
     {
-        if (settings != _settings)
+        if (SettingsArgument != Settings)
         {
-            _settings = settings;
-            SettingsChanged?.Invoke(settings);
+            Settings = SettingsArgument;
+            SettingsChanged?.Invoke(SettingsArgument);
         }
     }
 }

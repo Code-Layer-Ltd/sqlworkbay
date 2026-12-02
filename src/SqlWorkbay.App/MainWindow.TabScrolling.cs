@@ -20,7 +20,7 @@ public partial class MainWindow
 
     private void RevealSelectedWorkspaceTab()
     {
-        if (WrapWorkspaceTabs || QueryTabs.SelectedItem is not TabItem tab)
+        if (WrapWorkspaceTabs || QueryTabs.SelectedItem is not TabItem Tab)
         {
             return;
         }
@@ -28,40 +28,40 @@ public partial class MainWindow
         // A newly selected header may still be waiting for its first layout pass.
         Dispatcher.InvokeAsync(() =>
         {
-            if (!WrapWorkspaceTabs && tab.IsLoaded && ReferenceEquals(QueryTabs.SelectedItem, tab))
+            if (!WrapWorkspaceTabs && Tab.IsLoaded && ReferenceEquals(QueryTabs.SelectedItem, Tab))
             {
-                tab.BringIntoView();
+                Tab.BringIntoView();
             }
         }, DispatcherPriority.Loaded);
     }
 
-    private void WorkspaceTabScrollChanged(object sender, ScrollChangedEventArgs e)
+    private void WorkspaceTabScrollChanged(object Sender, ScrollChangedEventArgs E)
     {
-        if (!ReferenceEquals(e.OriginalSource, sender))
+        if (!ReferenceEquals(E.OriginalSource, Sender))
         {
             return;
         }
 
-        if (e.ViewportWidthChange != 0)
+        if (E.ViewportWidthChange != 0)
         {
             RevealSelectedWorkspaceTab();
         }
-        if (e.HorizontalChange != 0 && _tabBeingDragged is { } dragged && _workspaceTabStrip is { } strip &&
-            _tabDragPosition is { } pointer)
+        if (E.HorizontalChange != 0 && TabBeingDragged is { } Dragged && WorkspaceTabStrip is { } Strip &&
+            TabDragPosition is { } Pointer)
         {
-            UpdateTabDropIndicator(dragged, strip, GetTabDropTarget(strip, pointer));
+            UpdateTabDropIndicator(Dragged, Strip, GetTabDropTarget(Strip, Pointer));
         }
     }
 
-    private void ScrollWorkspaceTabWheel(object sender, MouseWheelEventArgs e)
+    private void ScrollWorkspaceTabWheel(object Sender, MouseWheelEventArgs E)
     {
-        if (sender is ScrollViewer { ScrollableWidth: > 0 } scroller)
+        if (Sender is ScrollViewer { ScrollableWidth: > 0 } Scroller)
         {
-            ScrollWheel.ScrollHorizontally(scroller, e);
+            ScrollWheel.ScrollHorizontally(Scroller, E);
         }
     }
 
-    private Rect GetWorkspaceTabViewport(FrameworkElement strip) => WorkspaceTabScroller is { ScrollableWidth: > 0 } scroller
-        ? new Rect(scroller.TranslatePoint(new Point(), strip), new Size(scroller.ViewportWidth, scroller.ViewportHeight))
-        : new Rect(strip.RenderSize);
+    private Rect GetWorkspaceTabViewport(FrameworkElement Strip) => WorkspaceTabScroller is { ScrollableWidth: > 0 } Scroller
+        ? new Rect(Scroller.TranslatePoint(new Point(), Strip), new Size(Scroller.ViewportWidth, Scroller.ViewportHeight))
+        : new Rect(Strip.RenderSize);
 }

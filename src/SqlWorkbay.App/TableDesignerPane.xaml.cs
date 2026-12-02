@@ -7,48 +7,48 @@ namespace SqlWorkbay.App;
 
 public partial class TableDesignerPane : UserControl
 {
-    private readonly ITableDesign _design;
-    private readonly ObservableCollection<ColumnDraft> _columns;
-    private readonly ObservableCollection<IndexDraft> _indexes;
+    private readonly ITableDesign Design;
+    private readonly ObservableCollection<ColumnDraft> Columns;
+    private readonly ObservableCollection<IndexDraft> Indexes;
 
-    internal TableDesignerPane(ITableDesign design)
+    internal TableDesignerPane(ITableDesign DesignArgument)
     {
-        _design = design;
-        _columns = new(design.Columns.Select(column => new ColumnDraft(column, design.ReadColumnParts(column))));
-        _indexes = new(design.Indexes.Select(index => new IndexDraft(index)));
+        Design = DesignArgument;
+        Columns = new(DesignArgument.Columns.Select(Column => new ColumnDraft(Column, DesignArgument.ReadColumnParts(Column))));
+        Indexes = new(DesignArgument.Indexes.Select(Index => new IndexDraft(Index)));
         InitializeComponent();
-        ApplyEngineFields(design);
-        TableTitle.Text = design.IsNewTable ? $"Create table in {design.Table.Schema}" : $"{design.Table.Schema}.{design.Table.Name}";
-        if (design.IsNewTable)
+        ApplyEngineFields(DesignArgument);
+        TableTitle.Text = DesignArgument.IsNewTable ? $"Create table in {DesignArgument.Table.Schema}" : $"{DesignArgument.Table.Schema}.{DesignArgument.Table.Name}";
+        if (DesignArgument.IsNewTable)
         {
             TableNameEntry.Visibility = Visibility.Visible;
             PrimaryKeyColumn.Visibility = Visibility.Visible;
             SqlPreviewGroup.Header = "Proposed CREATE TABLE";
-            _columns.Add(new ColumnDraft());
+            Columns.Add(new ColumnDraft());
         }
-        ColumnsGrid.ItemsSource = _columns;
-        ColumnTypeColumn.ItemsSource = design.ColumnTypes.Concat(_columns.Select(column => column.Type))
+        ColumnsGrid.ItemsSource = Columns;
+        ColumnTypeColumn.ItemsSource = DesignArgument.ColumnTypes.Concat(Columns.Select(Column => Column.Type))
             .Distinct(StringComparer.Ordinal).ToArray();
-        IndexesGrid.ItemsSource = _indexes;
-        PrimaryKeyText.Text = design.IsNewTable ? "Choose primary key columns on the Columns tab." : design.PrimaryKey ?? "No primary key";
+        IndexesGrid.ItemsSource = Indexes;
+        PrimaryKeyText.Text = DesignArgument.IsNewTable ? "Choose primary key columns on the Columns tab." : DesignArgument.PrimaryKey ?? "No primary key";
         UpdateActionLabels();
     }
 
-    private void ApplyEngineFields(ITableDesign design)
+    private void ApplyEngineFields(ITableDesign Design)
     {
-        bool sqlServer = design.Table.Database is not null;
-        TableNameInput.MaxLength = sqlServer ? 128 : 64;
-        ColumnTypeColumn.Header = sqlServer ? "SQL Server type" : "MySQL type";
+        bool SqlServer = Design.Table.Database is not null;
+        TableNameInput.MaxLength = SqlServer ? 128 : 64;
+        ColumnTypeColumn.Header = SqlServer ? "SQL Server type" : "MySQL type";
     }
 
     internal event Action<string>? OpenQueryRequested;
-    internal DatabaseObject Table => _design.Table;
+    internal DatabaseObject Table => Design.Table;
     private bool EditingColumns => DesignTabs.SelectedItem == ColumnsTab;
     private DataGrid CurrentGrid => EditingColumns ? ColumnsGrid : IndexesGrid;
 
-    private void UpdateActions(object sender, SelectionChangedEventArgs e)
+    private void UpdateActions(object Sender, SelectionChangedEventArgs E)
     {
-        if (ReferenceEquals(e.Source, DesignTabs) && IsInitialized)
+        if (ReferenceEquals(E.Source, DesignTabs) && IsInitialized)
         {
             UpdateActionLabels();
         }
@@ -57,66 +57,66 @@ public partial class TableDesignerPane : UserControl
     private void UpdateActionLabels()
     {
         AddButton.Content = EditingColumns ? "Add Column" : "Add Index";
-        DefinitionHint.Text = _design.Table.Database is not null
+        DefinitionHint.Text = Design.Table.Database is not null
             ? EditingColumns ? "Size accepts length or precision and scale. Use Attributes for identity, defaults, and collation." :
                 "Enter a key list such as ([LastName]) or a key list with INCLUDE and WHERE."
             : EditingColumns ? "Size accepts length, precision and scale, or ENUM and SET values." :
             "Example: (\u0060last_name\u0060, \u0060first_name\u0060)";
     }
 
-    private void AddDraft(object sender, RoutedEventArgs e)
+    private void AddDraft(object Sender, RoutedEventArgs E)
     {
         if (!CommitEdits())
         {
             return;
         }
 
-        object draft;
+        object Draft;
         if (EditingColumns)
         {
-            var column = new ColumnDraft();
-            _columns.Add(column);
-            draft = column;
+            var Column = new ColumnDraft();
+            Columns.Add(Column);
+            Draft = Column;
         }
         else
         {
-            var index = new IndexDraft(null);
-            _indexes.Add(index);
-            draft = index;
+            var Index = new IndexDraft(null);
+            Indexes.Add(Index);
+            Draft = Index;
         }
-        var grid = CurrentGrid;
-        grid.SelectedItem = draft;
-        grid.ScrollIntoView(draft);
-        grid.Focus();
-        grid.CurrentCell = new DataGridCellInfo(draft, grid.Columns[0]);
-        grid.BeginEdit();
+        var Grid = CurrentGrid;
+        Grid.SelectedItem = Draft;
+        Grid.ScrollIntoView(Draft);
+        Grid.Focus();
+        Grid.CurrentCell = new DataGridCellInfo(Draft, Grid.Columns[0]);
+        Grid.BeginEdit();
     }
 
-    private void RemoveDraft(object sender, RoutedEventArgs e)
+    private void RemoveDraft(object Sender, RoutedEventArgs E)
     {
         if (!CommitEdits())
         {
             return;
         }
 
-        if (CurrentGrid.SelectedItem is ColumnDraft column)
+        if (CurrentGrid.SelectedItem is ColumnDraft Column)
         {
-            _columns.Remove(column);
+            Columns.Remove(Column);
         }
-        else if (CurrentGrid.SelectedItem is IndexDraft index)
+        else if (CurrentGrid.SelectedItem is IndexDraft Index)
         {
-            _indexes.Remove(index);
+            Indexes.Remove(Index);
         }
         SqlPreview.Clear();
     }
 
-    private void ReviewSql(object sender, RoutedEventArgs e) => BuildPreview();
+    private void ReviewSql(object Sender, RoutedEventArgs E) => BuildPreview();
 
-    private void OpenQuery(object sender, RoutedEventArgs e)
+    private void OpenQuery(object Sender, RoutedEventArgs E)
     {
-        if (BuildPreview() is { Length: > 0 } sql)
+        if (BuildPreview() is { Length: > 0 } Sql)
         {
-            OpenQueryRequested?.Invoke(sql);
+            OpenQueryRequested?.Invoke(Sql);
         }
     }
 
@@ -130,59 +130,59 @@ public partial class TableDesignerPane : UserControl
 
         try
         {
-            string sql = _design.IsNewTable
-                ? _design.BuildCreate(TableNameInput.Text.Trim(), _columns.Select(column => column.BuildDefinition(_design)),
-                    _columns.Where(column => column.IsPrimaryKey).Select(column => column.Name), _indexes.Select(index => index.DefinitionModel))
+            string Sql = Design.IsNewTable
+                ? Design.BuildCreate(TableNameInput.Text.Trim(), Columns.Select(Column => Column.BuildDefinition(Design)),
+                    Columns.Where(Column => Column.IsPrimaryKey).Select(Column => Column.Name), Indexes.Select(Index => Index.DefinitionModel))
                 : BuildAlter();
-            ValidationText.Text = sql.Length == 0 ? "There are no pending changes." : "";
-            SqlPreview.Text = sql;
-            return sql;
+            ValidationText.Text = Sql.Length == 0 ? "There are no pending changes." : "";
+            SqlPreview.Text = Sql;
+            return Sql;
         }
-        catch (InvalidOperationException exception)
+        catch (InvalidOperationException Exception)
         {
-            ValidationText.Text = exception.Message;
+            ValidationText.Text = Exception.Message;
             return null;
         }
     }
 
     private string BuildAlter()
     {
-        var columns = _columns.Select(column => (column.Original, (DesignColumn?)column.BuildDefinition(_design)))
-            .Concat(_design.Columns.Where(original => !_columns.Any(draft => draft.Original == original))
-                .Select(original => ((DesignColumn?)original, (DesignColumn?)null)));
-        var indexes = _indexes.Select(index => (index.Original, (DesignIndex?)index.DefinitionModel))
-            .Concat(_design.Indexes.Where(original => !_indexes.Any(draft => draft.Original == original))
-                .Select(original => ((DesignIndex?)original, (DesignIndex?)null)));
-        return _design.BuildAlter(columns, indexes);
+        var ColumnsValue = Columns.Select(Column => (Column.Original, (DesignColumn?)Column.BuildDefinition(Design)))
+            .Concat(Design.Columns.Where(Original => !Columns.Any(Draft => Draft.Original == Original))
+                .Select(Original => ((DesignColumn?)Original, (DesignColumn?)null)));
+        var IndexesValue = Indexes.Select(Index => (Index.Original, (DesignIndex?)Index.DefinitionModel))
+            .Concat(Design.Indexes.Where(Original => !Indexes.Any(Draft => Draft.Original == Original))
+                .Select(Original => ((DesignIndex?)Original, (DesignIndex?)null)));
+        return Design.BuildAlter(ColumnsValue, IndexesValue);
     }
 
     private bool CommitEdits() =>
         ColumnsGrid.CommitEdit(DataGridEditingUnit.Cell, true) && ColumnsGrid.CommitEdit(DataGridEditingUnit.Row, true) &&
         IndexesGrid.CommitEdit(DataGridEditingUnit.Cell, true) && IndexesGrid.CommitEdit(DataGridEditingUnit.Row, true);
 
-    private sealed class ColumnDraft(DesignColumn? original = null, DesignColumnParts? parts = null)
+    private sealed class ColumnDraft(DesignColumn? OriginalArgument = null, DesignColumnParts? Parts = null)
     {
-        internal DesignColumn? Original { get; } = original;
-        public string Name { get; set; } = original?.Name ?? "";
-        public string Type { get; set; } = parts?.Type ?? "INT";
-        public string Size { get; set; } = parts?.Size ?? "";
-        public bool IsNotNull { get; set; } = parts?.IsNotNull ?? false;
-        public string Attributes { get; set; } = parts?.Attributes ?? "";
+        internal DesignColumn? Original { get; } = OriginalArgument;
+        public string Name { get; set; } = OriginalArgument?.Name ?? "";
+        public string Type { get; set; } = Parts?.Type ?? "INT";
+        public string Size { get; set; } = Parts?.Size ?? "";
+        public bool IsNotNull { get; set; } = Parts?.IsNotNull ?? false;
+        public string Attributes { get; set; } = Parts?.Attributes ?? "";
         public bool IsPrimaryKey { get; set; }
 
-        internal DesignColumn BuildDefinition(ITableDesign design)
+        internal DesignColumn BuildDefinition(ITableDesign Design)
         {
-            var current = new DesignColumnParts(Type, Size, IsNotNull, Attributes);
-            return Original is not null && parts == current ? new(Name, Original.Definition) : design.BuildColumn(Name, current);
+            var Current = new DesignColumnParts(Type, Size, IsNotNull, Attributes);
+            return Original is not null && Parts == Current ? new(Name, Original.Definition) : Design.BuildColumn(Name, Current);
         }
     }
 
-    private sealed class IndexDraft(DesignIndex? original)
+    private sealed class IndexDraft(DesignIndex? OriginalArgument)
     {
-        internal DesignIndex? Original { get; } = original;
-        public string Name { get; set; } = original?.Name ?? "";
-        public string Kind { get; set; } = original?.Kind ?? "INDEX";
-        public string Definition { get; set; } = original?.Definition ?? "";
+        internal DesignIndex? Original { get; } = OriginalArgument;
+        public string Name { get; set; } = OriginalArgument?.Name ?? "";
+        public string Kind { get; set; } = OriginalArgument?.Kind ?? "INDEX";
+        public string Definition { get; set; } = OriginalArgument?.Definition ?? "";
         internal DesignIndex DefinitionModel => new(Name, Kind, Definition.Trim());
     }
 }

@@ -7,25 +7,25 @@ public sealed partial class SqlQueryEditor
 {
     internal (int Start, int Length)? SearchMatch { get; private set; }
 
-    internal void SetSearchMatch(int start, int length, bool reveal)
+    internal void SetSearchMatch(int Start, int Length, bool Reveal)
     {
-        SearchMatch = (start, length);
-        if (reveal)
+        SearchMatch = (Start, Length);
+        if (Reveal)
         {
             ResetCompletion();
-            int line = GetLineIndexFromCharacterIndex(start);
-            if (line >= 0)
+            int Line = GetLineIndexFromCharacterIndex(Start);
+            if (Line >= 0)
             {
-                ScrollToLine(line);
+                ScrollToLine(Line);
             }
-            if (TextWrapping == TextWrapping.NoWrap && Template.FindName("PART_ContentHost", this) is ScrollViewer scroll)
+            if (TextWrapping == TextWrapping.NoWrap && Template.FindName("PART_ContentHost", this) is ScrollViewer Scroll)
             {
-                Rect matchStart = GetRectFromCharacterIndex(start);
-                Rect matchEnd = GetRectFromCharacterIndex(start + length - 1, trailingEdge: true);
-                if (!matchStart.IsEmpty && !matchEnd.IsEmpty &&
-                    (matchStart.Left < Padding.Left || matchEnd.Right > Padding.Left + scroll.ViewportWidth))
+                Rect MatchStart = GetRectFromCharacterIndex(Start);
+                Rect MatchEnd = GetRectFromCharacterIndex(Start + Length - 1, trailingEdge: true);
+                if (!MatchStart.IsEmpty && !MatchEnd.IsEmpty &&
+                    (MatchStart.Left < Padding.Left || MatchEnd.Right > Padding.Left + Scroll.ViewportWidth))
                 {
-                    ScrollToHorizontalOffset(Math.Max(0, HorizontalOffset + matchStart.Left - Padding.Left));
+                    ScrollToHorizontalOffset(Math.Max(0, HorizontalOffset + MatchStart.Left - Padding.Left));
                 }
             }
         }

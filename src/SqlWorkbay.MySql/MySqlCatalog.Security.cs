@@ -6,72 +6,72 @@ namespace SqlWorkbay.MySql;
 
 public sealed partial class MySqlCatalog
 {
-    public async Task<SecurityPrincipals> ListSecurityPrincipalsAsync(CancellationToken token)
+    public async Task<SecurityPrincipals> ListSecurityPrincipalsAsync(CancellationToken Token)
     {
-        IReadOnlyList<SecurityPrincipal> accounts;
+        IReadOnlyList<SecurityPrincipal> Accounts;
         try
         {
-            accounts = await ReadMetadataAsync("""
+            Accounts = await ReadMetadataAsync("""
                 SELECT User, Host, plugin, account_locked,
                     CAST(CURRENT_USER() AS BINARY) = CAST(CONCAT(User, '@', Host) AS BINARY)
                 FROM mysql.user ORDER BY User, Host;
-                """, null, row =>
+                """, null, Row =>
             {
-                string user = row.GetString(0);
-                string host = row.GetString(1);
-                bool system = host == "localhost" && user is "mysql.infoschema" or "mysql.session" or "mysql.sys";
-                return new SecurityPrincipal(user, SecurityPrincipalKind.Account, host, "Account", row.GetString(2),
-                    row.GetString(3) == "Y", system || row.GetBoolean(4));
-            }, token).ConfigureAwait(false);
+                string User = Row.GetString(0);
+                string Host = Row.GetString(1);
+                bool System = Host == "localhost" && User is "mysql.infoschema" or "mysql.session" or "mysql.sys";
+                return new SecurityPrincipal(User, SecurityPrincipalKind.Account, Host, "Account", Row.GetString(2),
+                    Row.GetString(3) == "Y", System || Row.GetBoolean(4));
+            }, Token).ConfigureAwait(false);
         }
-        catch (MySqlException exception) when (IsAccessDenied(exception))
+        catch (MySqlException Exception) when (IsAccessDenied(Exception))
         {
-            var current = await ReadMetadataAsync("SELECT CURRENT_USER();", null,
-                row => new SecurityPrincipal(row.GetString(0), SecurityPrincipalKind.Account, Type: "Connected account", Protected: true),
-                token).ConfigureAwait(false);
-            return new SecurityPrincipals(current, "Only the connected account is visible. Listing other accounts requires access to mysql.user.");
+            var Current = await ReadMetadataAsync("SELECT CURRENT_USER();", null,
+                Row => new SecurityPrincipal(Row.GetString(0), SecurityPrincipalKind.Account, Type: "Connected account", Protected: true),
+                Token).ConfigureAwait(false);
+            return new SecurityPrincipals(Current, "Only the connected account is visible. Listing other accounts requires access to mysql.user.");
         }
 
-        const string note = "MySQL stores users and roles as accounts. Accounts currently granted as roles are marked Assigned role.";
+        const string Note = "MySQL stores users and roles as accounts. Accounts currently granted as roles are marked Assigned role.";
         try
         {
-            var assignments = await ReadMetadataAsync("SELECT DISTINCT FROM_USER, FROM_HOST FROM mysql.role_edges;", null,
-                row => (Name: row.GetString(0), Host: row.GetString(1)), token).ConfigureAwait(false);
-            var roles = assignments.ToHashSet();
-            return new SecurityPrincipals(accounts.Select(account => roles.Contains((account.Name, account.Host!))
-                ? account with { Type = "Assigned role" } : account).ToArray(), note);
+            var Assignments = await ReadMetadataAsync("SELECT DISTINCT FROM_USER, FROM_HOST FROM mysql.role_edges;", null,
+                Row => (Name: Row.GetString(0), Host: Row.GetString(1)), Token).ConfigureAwait(false);
+            var Roles = Assignments.ToHashSet();
+            return new SecurityPrincipals(Accounts.Select(Account => Roles.Contains((Account.Name, Account.Host!))
+                ? Account with { Type = "Assigned role" } : Account).ToArray(), Note);
         }
-        catch (MySqlException exception) when (IsAccessDenied(exception))
+        catch (MySqlException Exception) when (IsAccessDenied(Exception))
         {
-            return new SecurityPrincipals(accounts, "Role assignments require visibility of mysql.role_edges.");
+            return new SecurityPrincipals(Accounts, "Role assignments require visibility of mysql.role_edges.");
         }
     }
 
-    public async Task<SecurityDetails> ReadSecurityDetailsAsync(SecurityPrincipal principal, CancellationToken token)
+    public async Task<SecurityDetails> ReadSecurityDetailsAsync(SecurityPrincipal Principal, CancellationToken Token)
     {
-        const string direct = "Shows explicit grant statements. Active or mandatory roles may add effective access.";
-        if (principal.Host is null)
+        const string Direct = "Shows explicit grant statements. Active or mandatory roles may add effective access.";
+        if (Principal.Host is null)
         {
-            var own = await ReadMetadataAsync("SHOW GRANTS;", null, row => new SecurityGrant(row.GetString(0)), token).ConfigureAwait(false);
-            return new SecurityDetails([], own, $"The role catalog is unavailable. {direct}");
+            var Own = await ReadMetadataAsync("SHOW GRANTS;", null, Row => new SecurityGrant(Row.GetString(0)), Token).ConfigureAwait(false);
+            return new SecurityDetails([], Own, $"The role catalog is unavailable. {Direct}");
         }
 
-        IReadOnlyList<SecurityGrant> grants = [];
-        IReadOnlyList<SecurityMembership> memberships = [];
-        string note = direct;
+        IReadOnlyList<SecurityGrant> Grants = [];
+        IReadOnlyList<SecurityMembership> Memberships = [];
+        string Note = Direct;
         try
         {
-            grants = await ReadMetadataAsync($"SHOW GRANTS FOR {AccountName(principal)};", null,
-                row => new SecurityGrant(row.GetString(0)), token).ConfigureAwait(false);
+            Grants = await ReadMetadataAsync($"SHOW GRANTS FOR {AccountName(Principal)};", null,
+                Row => new SecurityGrant(Row.GetString(0)), Token).ConfigureAwait(false);
         }
-        catch (MySqlException exception) when (IsAccessDenied(exception))
+        catch (MySqlException Exception) when (IsAccessDenied(Exception))
         {
-            note += " The server withheld grant statements for this account.";
+            Note += " The server withheld grant statements for this account.";
         }
 
         try
         {
-            memberships = await ReadMetadataAsync("""
+            Memberships = await ReadMetadataAsync("""
                 SELECT e.FROM_USER, e.FROM_HOST, e.TO_USER, e.TO_HOST,
                     e.WITH_ADMIN_OPTION, d.DEFAULT_ROLE_USER IS NOT NULL
                 FROM mysql.role_edges AS e
@@ -80,36 +80,36 @@ public sealed partial class MySqlCatalog
                 WHERE (CAST(e.TO_USER AS BINARY) = UNHEX(?user) AND CAST(e.TO_HOST AS BINARY) = UNHEX(?host))
                     OR (CAST(e.FROM_USER AS BINARY) = UNHEX(?user) AND CAST(e.FROM_HOST AS BINARY) = UNHEX(?host))
                 ORDER BY e.FROM_USER, e.FROM_HOST, e.TO_USER, e.TO_HOST;
-                """, command =>
+                """, Command =>
             {
-                command.Parameters.AddWithValue("user", Convert.ToHexString(Encoding.UTF8.GetBytes(principal.Name)));
-                command.Parameters.AddWithValue("host", Convert.ToHexString(Encoding.UTF8.GetBytes(principal.Host)));
-            }, row =>
+                Command.Parameters.AddWithValue("user", Convert.ToHexString(Encoding.UTF8.GetBytes(Principal.Name)));
+                Command.Parameters.AddWithValue("host", Convert.ToHexString(Encoding.UTF8.GetBytes(Principal.Host)));
+            }, Row =>
             {
-                string role = AccountName(row.GetString(0), row.GetString(1));
-                string member = AccountName(row.GetString(2), row.GetString(3));
-                string? membership = (row.GetBoolean(5), row.GetString(4) == "Y") switch
+                string Role = AccountName(Row.GetString(0), Row.GetString(1));
+                string Member = AccountName(Row.GetString(2), Row.GetString(3));
+                string? Membership = (Row.GetBoolean(5), Row.GetString(4) == "Y") switch
                 {
                     (true, true) => "Default · Admin option",
                     (true, false) => "Default",
                     (false, true) => "Admin option",
                     _ => null
                 };
-                return new SecurityMembership(role, member, membership);
-            }, token).ConfigureAwait(false);
+                return new SecurityMembership(Role, Member, Membership);
+            }, Token).ConfigureAwait(false);
         }
-        catch (MySqlException exception) when (IsAccessDenied(exception))
+        catch (MySqlException Exception) when (IsAccessDenied(Exception))
         {
-            note += " Role memberships require visibility of mysql.role_edges and mysql.default_roles.";
+            Note += " Role memberships require visibility of mysql.role_edges and mysql.default_roles.";
         }
-        return new SecurityDetails(memberships, grants, note);
+        return new SecurityDetails(Memberships, Grants, Note);
     }
 
-    public async Task<IReadOnlyList<string>> ListPermissionChoicesAsync(SecurityPermissionScope scope, CancellationToken token)
+    public async Task<IReadOnlyList<string>> ListPermissionChoicesAsync(SecurityPermissionScope Scope, CancellationToken Token)
     {
-        if (scope != SecurityPermissionScope.Server)
+        if (Scope != SecurityPermissionScope.Server)
         {
-            return scope switch
+            return Scope switch
             {
                 SecurityPermissionScope.Database => ["ALTER", "ALTER ROUTINE", "CREATE", "CREATE ROUTINE",
                     "CREATE TEMPORARY TABLES", "CREATE VIEW", "DELETE", "DROP", "EVENT", "EXECUTE", "INDEX",
@@ -121,65 +121,65 @@ public sealed partial class MySqlCatalog
                 _ => throw new InvalidOperationException("Choose a supported MySQL privilege scope.")
             };
         }
-        var choices = await ReadMetadataAsync("SHOW PRIVILEGES;", null, row => row.GetString(0).ToUpperInvariant(), token)
+        var Choices = await ReadMetadataAsync("SHOW PRIVILEGES;", null, Row => Row.GetString(0).ToUpperInvariant(), Token)
             .ConfigureAwait(false);
-        return choices.Where(choice => choice is not ("GRANT OPTION" or "PROXY" or "USAGE") &&
-            choice.All(character => char.IsAsciiLetterUpper(character) || char.IsAsciiDigit(character) || character is ' ' or '_'))
+        return Choices.Where(Choice => Choice is not ("GRANT OPTION" or "PROXY" or "USAGE") &&
+            Choice.All(Character => char.IsAsciiLetterUpper(Character) || char.IsAsciiDigit(Character) || Character is ' ' or '_'))
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
     }
 
-    public async Task<SecurityStatement> BuildSecurityStatementAsync(SecurityChange change, CancellationToken token)
+    public async Task<SecurityStatement> BuildSecurityStatementAsync(SecurityChange Change, CancellationToken Token)
     {
-        var principal = change.Principal;
-        string account = AccountName(principal);
-        if (change.Action is SecurityAction.CreateAccount or SecurityAction.CreateRole &&
-            (string.IsNullOrWhiteSpace(principal.Name) || principal.Name.Length > 32 || principal.Host!.Length > 255))
+        var Principal = Change.Principal;
+        string Account = AccountName(Principal);
+        if (Change.Action is SecurityAction.CreateAccount or SecurityAction.CreateRole &&
+            (string.IsNullOrWhiteSpace(Principal.Name) || Principal.Name.Length > 32 || Principal.Host!.Length > 255))
         {
             throw new InvalidOperationException("Enter a user or role name of 1–32 characters and a host of up to 255 characters.");
         }
 
-        switch (change.Action)
+        switch (Change.Action)
         {
             case SecurityAction.CreateAccount:
-                return new SecurityStatement($"CREATE USER {account} IDENTIFIED BY ", NeedsPassword: true);
+                return new SecurityStatement($"CREATE USER {Account} IDENTIFIED BY ", NeedsPassword: true);
             case SecurityAction.CreateRole:
-                return new SecurityStatement($"CREATE ROLE {account}");
-            case SecurityAction.DropPrincipal when !principal.Protected:
-                return new SecurityStatement($"DROP USER {account}");
-            case SecurityAction.Disable when !principal.Protected:
-                return new SecurityStatement($"ALTER USER {account} ACCOUNT LOCK");
-            case SecurityAction.Enable when !principal.Protected:
-                return new SecurityStatement($"ALTER USER {account} ACCOUNT UNLOCK");
-            case SecurityAction.SetPassword when !principal.Protected && principal.Details is
+                return new SecurityStatement($"CREATE ROLE {Account}");
+            case SecurityAction.DropPrincipal when !Principal.Protected:
+                return new SecurityStatement($"DROP USER {Account}");
+            case SecurityAction.Disable when !Principal.Protected:
+                return new SecurityStatement($"ALTER USER {Account} ACCOUNT LOCK");
+            case SecurityAction.Enable when !Principal.Protected:
+                return new SecurityStatement($"ALTER USER {Account} ACCOUNT UNLOCK");
+            case SecurityAction.SetPassword when !Principal.Protected && Principal.Details is
                 "caching_sha2_password" or "mysql_native_password" or "sha256_password":
-                return new SecurityStatement($"SET PASSWORD FOR {account} = ", NeedsPassword: true);
-            case SecurityAction.AddRole or SecurityAction.RemoveRole when change.Related is { } role:
-                string roleName = AccountName(role);
-                if (roleName == account)
+                return new SecurityStatement($"SET PASSWORD FOR {Account} = ", NeedsPassword: true);
+            case SecurityAction.AddRole or SecurityAction.RemoveRole when Change.Related is { } Role:
+                string RoleName = AccountName(Role);
+                if (RoleName == Account)
                 {
                     throw new InvalidOperationException("Choose a different account as the role.");
                 }
-                return change.Action == SecurityAction.AddRole
-                    ? new SecurityStatement($"GRANT {roleName} TO {account}{(change.WithOption ? " WITH ADMIN OPTION" : "")}")
-                    : new SecurityStatement($"REVOKE {roleName} FROM {account}");
+                return Change.Action == SecurityAction.AddRole
+                    ? new SecurityStatement($"GRANT {RoleName} TO {Account}{(Change.WithOption ? " WITH ADMIN OPTION" : "")}")
+                    : new SecurityStatement($"REVOKE {RoleName} FROM {Account}");
             case SecurityAction.DefaultAllRoles:
-                return new SecurityStatement($"SET DEFAULT ROLE ALL TO {account}");
+                return new SecurityStatement($"SET DEFAULT ROLE ALL TO {Account}");
             case SecurityAction.ClearDefaultRoles:
-                return new SecurityStatement($"SET DEFAULT ROLE NONE TO {account}");
-            case SecurityAction.Grant or SecurityAction.Revoke when change.Target is { } target:
-                var choices = await ListPermissionChoicesAsync(target.Scope, token).ConfigureAwait(false);
-                if (change.Permission is not { } permission || !choices.Contains(permission, StringComparer.Ordinal))
+                return new SecurityStatement($"SET DEFAULT ROLE NONE TO {Account}");
+            case SecurityAction.Grant or SecurityAction.Revoke when Change.Target is { } Target:
+                var Choices = await ListPermissionChoicesAsync(Target.Scope, Token).ConfigureAwait(false);
+                if (Change.Permission is not { } Permission || !Choices.Contains(Permission, StringComparer.Ordinal))
                 {
                     throw new InvalidOperationException("Choose a privilege supported for this target.");
                 }
-                bool? partialRevokes = target.Scope == SecurityPermissionScope.Database
-                    ? await ReadPartialRevokesAsync(token).ConfigureAwait(false) : null;
-                var (privilege, resource) = MySqlPermissionTarget(target, permission, partialRevokes == true);
-                bool grant = change.Action == SecurityAction.Grant;
-                string sql = grant
-                    ? $"GRANT {privilege} ON {resource} TO {account}{(change.WithOption ? " WITH GRANT OPTION" : "")}"
-                    : $"REVOKE {privilege} ON {resource} FROM {account}";
-                return new SecurityStatement(sql, PartialRevokes: partialRevokes, Note: !grant && partialRevokes == true
+                bool? PartialRevokes = Target.Scope == SecurityPermissionScope.Database
+                    ? await ReadPartialRevokesAsync(Token).ConfigureAwait(false) : null;
+                var (Privilege, Resource) = MySqlPermissionTarget(Target, Permission, PartialRevokes == true);
+                bool Grant = Change.Action == SecurityAction.Grant;
+                string Sql = Grant
+                    ? $"GRANT {Privilege} ON {Resource} TO {Account}{(Change.WithOption ? " WITH GRANT OPTION" : "")}"
+                    : $"REVOKE {Privilege} ON {Resource} FROM {Account}";
+                return new SecurityStatement(Sql, PartialRevokes: PartialRevokes, Note: !Grant && PartialRevokes == true
                     ? "This server uses partial revokes. A database-level revoke can restrict a global grant in this database."
                     : null);
             default:
@@ -187,92 +187,92 @@ public sealed partial class MySqlCatalog
         }
     }
 
-    public async Task ExecuteSecurityStatementAsync(SecurityStatement statement, string? password, CancellationToken token)
+    public async Task ExecuteSecurityStatementAsync(SecurityStatement Statement, string? Password, CancellationToken Token)
     {
-        if (statement.NeedsPassword && (string.IsNullOrEmpty(password) || password.Contains('\0')))
+        if (Statement.NeedsPassword && (string.IsNullOrEmpty(Password) || Password.Contains('\0')))
         {
             throw new InvalidOperationException("Enter a password.");
         }
-        await using var connection = MySqlSession.CreateConnection(options, database: null, noBackslashEscapes: statement.NeedsPassword);
-        await connection.OpenAsync(token).ConfigureAwait(false);
-        if (statement.PartialRevokes is { } expected)
+        await using var Connection = MySqlSession.CreateConnection(Options, TargetDatabase: null, NoBackslashEscapesArgument: Statement.NeedsPassword);
+        await Connection.OpenAsync(Token).ConfigureAwait(false);
+        if (Statement.PartialRevokes is { } Expected)
         {
-            using var check = new MySqlCommand("SELECT @@GLOBAL.partial_revokes;", connection) { CommandTimeout = 10 };
-            if (Convert.ToInt32(await check.ExecuteScalarAsync(token).ConfigureAwait(false)) != (expected ? 1 : 0))
+            await using var Check = new MySqlCommand("SELECT @@GLOBAL.partial_revokes;", Connection) { CommandTimeout = 10 };
+            if (Convert.ToInt32(await Check.ExecuteScalarAsync(Token).ConfigureAwait(false)) != (Expected ? 1 : 0))
             {
                 throw new InvalidOperationException("The server's partial_revokes setting changed. Review the privilege statement again.");
             }
         }
 
-        string sql = statement.Sql;
-        if (statement.NeedsPassword)
+        string Sql = Statement.Sql;
+        if (Statement.NeedsPassword)
         {
-            using var mode = new MySqlCommand("SET SESSION sql_mode = 'NO_BACKSLASH_ESCAPES';", connection) { CommandTimeout = 10 };
-            await mode.ExecuteNonQueryAsync(token).ConfigureAwait(false);
-            sql += "?password";
+            await using var Mode = new MySqlCommand("SET SESSION sql_mode = 'NO_BACKSLASH_ESCAPES';", Connection) { CommandTimeout = 10 };
+            await Mode.ExecuteNonQueryAsync(Token).ConfigureAwait(false);
+            Sql += "?password";
         }
-        using var command = new MySqlCommand(sql + ";", connection) { CommandTimeout = 30 };
-        if (statement.NeedsPassword)
+        await using var Command = new MySqlCommand(Sql + ";", Connection) { CommandTimeout = 30 };
+        if (Statement.NeedsPassword)
         {
-            command.Parameters.AddWithValue("password", password);
+            Command.Parameters.AddWithValue("password", Password);
         }
         try
         {
-            await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+            await Command.ExecuteNonQueryAsync(Token).ConfigureAwait(false);
         }
-        catch (MySqlException) when (statement.NeedsPassword && token.IsCancellationRequested)
+        catch (MySqlException) when (Statement.NeedsPassword && Token.IsCancellationRequested)
         {
-            throw new OperationCanceledException(token);
+            throw new OperationCanceledException(Token);
         }
-        catch (MySqlException exception) when (statement.NeedsPassword)
+        catch (MySqlException Exception) when (Statement.NeedsPassword)
         {
-            throw new InvalidOperationException(exception.Number switch
+            throw new InvalidOperationException(Exception.Number switch
             {
                 1819 => "MySQL rejected the password under its password policy.",
                 1396 => "MySQL rejected the account change. Check whether the account already exists or was removed.",
-                _ => $"The password change could not be confirmed. MySQL error {exception.Number}. Refresh the list before retrying."
+                _ => $"The password change could not be confirmed. MySQL error {Exception.Number}. Refresh the list before retrying."
             });
         }
     }
 
-    private async Task<bool> ReadPartialRevokesAsync(CancellationToken token)
+    private async Task<bool> ReadPartialRevokesAsync(CancellationToken Token)
     {
-        var values = await ReadMetadataAsync("SELECT @@GLOBAL.partial_revokes;", null, row => row.GetBoolean(0), token).ConfigureAwait(false);
-        return values.Single();
+        var Values = await ReadMetadataAsync("SELECT @@GLOBAL.partial_revokes;", null, Row => Row.GetBoolean(0), Token).ConfigureAwait(false);
+        return Values.Single();
     }
 
-    private static (string Privilege, string Resource) MySqlPermissionTarget(SecurityPermissionTarget target, string permission,
-        bool partialRevokes)
+    private static (string Privilege, string Resource) MySqlPermissionTarget(SecurityPermissionTarget Target, string Permission,
+        bool PartialRevokes)
     {
-        var item = target.Object;
-        switch (target.Scope)
+        var Item = Target.Object;
+        switch (Target.Scope)
         {
             case SecurityPermissionScope.Server:
-                return (permission, "*.*");
-            case SecurityPermissionScope.Database when target.Database is { Length: > 0 } database:
-                string literal = partialRevokes ? database : database.Replace("%", "\\%", StringComparison.Ordinal)
+                return (Permission, "*.*");
+            case SecurityPermissionScope.Database when Target.Database is { Length: > 0 } Database:
+                string Literal = PartialRevokes ? Database : Database.Replace("%", "\\%", StringComparison.Ordinal)
                     .Replace("_", "\\_", StringComparison.Ordinal);
-                return (permission, $"{MySqlStatements.QuoteIdentifier(literal)}.*");
-            case SecurityPermissionScope.Object when item is { Kind: DatabaseObjectKind.Table or DatabaseObjectKind.View }:
-                return (permission, MySqlStatements.QualifiedName(item.Schema, item.Name));
-            case SecurityPermissionScope.Column when item is { Kind: DatabaseObjectKind.Table or DatabaseObjectKind.View } &&
-                                                     target.Column is { Length: > 0 } column:
-                return ($"{permission} ({MySqlStatements.QuoteIdentifier(column)})", MySqlStatements.QualifiedName(item.Schema, item.Name));
-            case SecurityPermissionScope.Procedure when item is { Kind: DatabaseObjectKind.Procedure }:
-            case SecurityPermissionScope.Function when item is { Kind: DatabaseObjectKind.Function }:
-                return (permission, $"{MySqlStatements.ObjectKeyword(item.Kind)} {MySqlStatements.QualifiedName(item.Schema, item.Name)}");
+                return (Permission, $"{MySqlStatements.QuoteIdentifier(Literal)}.*");
+            case SecurityPermissionScope.Object when Item is { Kind: DatabaseObjectKind.Table or DatabaseObjectKind.View }:
+                return (Permission, MySqlStatements.QualifiedName(Item.Schema, Item.Name));
+            case SecurityPermissionScope.Column when Item is { Kind: DatabaseObjectKind.Table or DatabaseObjectKind.View } &&
+                                                     Target.Column is { Length: > 0 } Column:
+                return ($"{Permission} ({MySqlStatements.QuoteIdentifier(Column)})", MySqlStatements.QualifiedName(Item.Schema, Item.Name));
+            case SecurityPermissionScope.Procedure when Item is { Kind: DatabaseObjectKind.Procedure }:
+            case SecurityPermissionScope.Function when Item is { Kind: DatabaseObjectKind.Function }:
+                return (Permission, $"{MySqlStatements.ObjectKeyword(Item.Kind)} {MySqlStatements.QualifiedName(Item.Schema, Item.Name)}");
             default:
                 throw new InvalidOperationException("Choose a valid MySQL privilege target.");
         }
     }
 
-    private static bool IsAccessDenied(MySqlException exception) => exception.Number is 1044 or 1045 or 1142 or 1143 or 1227;
+    private static bool IsAccessDenied(MySqlException Exception) => Exception.Number is 1044 or 1045 or 1142 or 1143 or 1227;
 
-    private static string AccountName(SecurityPrincipal principal) =>
-        principal is { Kind: SecurityPrincipalKind.Account, Host: { Length: > 0 } host } &&
-        !principal.Name.Contains('\0') && !host.Contains('\0')
-            ? AccountName(principal.Name, host) : throw new InvalidOperationException("Choose a MySQL account with a host.");
+    private static string AccountName(SecurityPrincipal Principal) =>
+        Principal is { Kind: SecurityPrincipalKind.Account, Host: { Length: > 0 } Host } &&
+        !Principal.Name.Contains('\0') && !Host.Contains('\0')
+            ? AccountName(Principal.Name, Host) : throw new InvalidOperationException("Choose a MySQL account with a host.");
 
-    private static string AccountName(string name, string host) =>
-        $"{(name.Length == 0 ? "''" : MySqlStatements.QuoteIdentifier(name))}@{MySqlStatements.QuoteIdentifier(host)}";
+    private static string AccountName(string Name, string Host) =>
+        $"{(Name.Length == 0 ? "''" : MySqlStatements.QuoteIdentifier(Name))}@{MySqlStatements.QuoteIdentifier(Host)}";
 }

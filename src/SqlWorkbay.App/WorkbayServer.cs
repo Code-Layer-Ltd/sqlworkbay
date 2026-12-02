@@ -14,11 +14,11 @@ internal sealed partial class WorkbayServer
 {
     internal DatabaseConnection Connection { get; }
     internal DatabaseProvider Provider { get; }
-    internal WorkbayServer(ConnectionRequest request)
+    internal WorkbayServer(ConnectionRequest Request)
     {
-        Preferences = request.Preferences;
+        Preferences = Request.Preferences;
         Provider = DatabaseProviders.Get(Preferences.Engine);
-        Connection = Provider.CreateConnection(request);
+        Connection = Provider.CreateConnection(Request);
     }
 
     internal ConnectionPreferences Preferences { get; }
@@ -26,8 +26,8 @@ internal sealed partial class WorkbayServer
     internal string Name => Provider.Name;
     internal string Version { get; set; } = "";
     internal string? Database { get; set; }
-    internal string TargetName => Provider.UsesConnectionString && Preferences.Name is null && Database is { Length: > 0 } database
-        ? database : Preferences.TargetName;
+    internal string TargetName => Provider.UsesConnectionString && Preferences.Name is null && Database is { Length: > 0 } TargetDatabase
+        ? TargetDatabase : Preferences.TargetName;
     internal string ConnectionLabel => Provider.UsesConnectionString ? TargetName :
         Preferences.ConnectionLabel(Preferences.IntegratedSecurity ? Environment.UserName : Preferences.User);
     internal MySqlCatalog? MySql => (Connection as MySqlDatabaseConnection)?.Catalog;
@@ -40,35 +40,35 @@ internal sealed partial class WorkbayServer
     internal TabItem? ProfilerTab { get; set; }
     internal Dictionary<DatabaseObject, TabItem> DesignerTabs { get; } = [];
 
-    internal bool Supports(DatabaseFeatures features) => Provider.Supports(features);
+    internal bool Supports(DatabaseFeatures Features) => Provider.Supports(Features);
 
-    internal Task<IDatabaseSession> ConnectAsync(string? database, CancellationToken token) =>
-        Connection.ConnectAsync(database ?? Database, token);
+    internal Task<IDatabaseSession> ConnectAsync(string? TargetDatabase, CancellationToken Token) =>
+        Connection.ConnectAsync(TargetDatabase ?? Database, Token);
 
-    internal Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken token) =>
-        Connection.ListDatabasesAsync(token);
+    internal Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken Token) =>
+        Connection.ListDatabasesAsync(Token);
 
-    internal Task<IReadOnlyList<DatabaseObject>> ListObjectsAsync(string database, CancellationToken token) =>
-        Connection.ListObjectsAsync(database, token);
+    internal Task<IReadOnlyList<DatabaseObject>> ListObjectsAsync(string Database, CancellationToken Token) =>
+        Connection.ListObjectsAsync(Database, Token);
 
-    internal Task<IReadOnlyList<DatabaseObject>> ListRoutinesAsync(string database, string schema, DatabaseObjectKind kind,
-        CancellationToken token) =>
-        MySql?.ListRoutinesAsync(schema, kind, token) ?? SqlServer!.ListRoutinesAsync(database, schema, kind, token);
+    internal Task<IReadOnlyList<DatabaseObject>> ListRoutinesAsync(string Database, string Schema, DatabaseObjectKind Kind,
+        CancellationToken Token) =>
+        MySql?.ListRoutinesAsync(Schema, Kind, Token) ?? SqlServer!.ListRoutinesAsync(Database, Schema, Kind, Token);
 
-    internal Task<RoutineDefinition> ReadRoutineDefinitionAsync(DatabaseObject routine, bool scriptChanges, CancellationToken token) =>
-        MySql?.ReadRoutineDefinitionAsync(routine, scriptChanges, token) ??
-        SqlServer!.ReadRoutineDefinitionAsync(routine, scriptChanges, token);
+    internal Task<RoutineDefinition> ReadRoutineDefinitionAsync(DatabaseObject Routine, bool ScriptChanges, CancellationToken Token) =>
+        MySql?.ReadRoutineDefinitionAsync(Routine, ScriptChanges, Token) ??
+        SqlServer!.ReadRoutineDefinitionAsync(Routine, ScriptChanges, Token);
 
-    internal Task<RoutineDependencies> ReadRoutineDependenciesAsync(DatabaseObject routine, CancellationToken token) =>
-        MySql?.ReadRoutineDependenciesAsync(routine, token) ?? SqlServer!.ReadRoutineDependenciesAsync(routine, token);
+    internal Task<RoutineDependencies> ReadRoutineDependenciesAsync(DatabaseObject Routine, CancellationToken Token) =>
+        MySql?.ReadRoutineDependenciesAsync(Routine, Token) ?? SqlServer!.ReadRoutineDependenciesAsync(Routine, Token);
 
-    internal Task<IReadOnlyList<CatalogMember>> ListTableMembersAsync(DatabaseObject table, CatalogPart part, CancellationToken token) =>
-        table.Kind == DatabaseObjectKind.View && part == CatalogPart.Columns ? Connection.ListColumnMembersAsync(table, token) :
-            Connection.ListTableMembersAsync(table, part, token);
+    internal Task<IReadOnlyList<CatalogMember>> ListTableMembersAsync(DatabaseObject Table, CatalogPart Part, CancellationToken Token) =>
+        Table.Kind == DatabaseObjectKind.View && Part == CatalogPart.Columns ? Connection.ListColumnMembersAsync(Table, Token) :
+            Connection.ListTableMembersAsync(Table, Part, Token);
 
-    internal IReadOnlyList<CatalogPart> TableParts(DatabaseObjectKind kind)
+    internal IReadOnlyList<CatalogPart> TableParts(DatabaseObjectKind Kind)
     {
-        if (kind == DatabaseObjectKind.View)
+        if (Kind == DatabaseObjectKind.View)
         {
             return [CatalogPart.Columns];
         }
@@ -76,38 +76,38 @@ internal sealed partial class WorkbayServer
             Supports(DatabaseFeatures.Indexes) ? [CatalogPart.Columns, CatalogPart.Indexes] : [CatalogPart.Columns];
     }
 
-    internal async Task<ProcessSnapshot> ListProcessesAsync(CancellationToken token)
+    internal async Task<ProcessSnapshot> ListProcessesAsync(CancellationToken Token)
     {
-        if (MySql is { } mysql)
+        if (MySql is { } Mysql)
         {
-            var processes = await mysql.ListProcessesAsync(token).ConfigureAwait(false);
-            return new ProcessSnapshot(processes.Select(process => new ServerProcess(process.Id, process.User,
-                process.Host, process.Database, process.Command, process.Seconds, process.State, process.Statement)).ToArray());
+            var Processes = await Mysql.ListProcessesAsync(Token).ConfigureAwait(false);
+            return new ProcessSnapshot(Processes.Select(Process => new ServerProcess(Process.Id, Process.User,
+                Process.Host, Process.Database, Process.Command, Process.Seconds, Process.State, Process.Statement)).ToArray());
         }
-        return await SqlServer!.ListProcessesAsync(token).ConfigureAwait(false);
+        return await SqlServer!.ListProcessesAsync(Token).ConfigureAwait(false);
     }
 
     internal Func<ProfileMode, string?, CancellationToken, Task<ProfileSnapshot>> CreateProfiler()
     {
-        if (Connection is MySqlDatabaseConnection mysql)
+        if (Connection is MySqlDatabaseConnection Mysql)
         {
-            var profiler = new MySqlQueryProfiler(mysql.Options);
-            return async (mode, _, token) =>
+            var Profiler = new MySqlQueryProfiler(Mysql.Options);
+            return async (Mode, _, Token) =>
             {
-                var snapshot = await profiler.ReadAsync((MySqlProfilerMode)mode, token).ConfigureAwait(false);
-                return new ProfileSnapshot(snapshot.Rows.Select(row => new ProfileRow(row.Key, row.Database,
-                    row.Statement, row.ThreadId, row.Executions, row.TotalMilliseconds, row.AverageMilliseconds,
-                    row.RowsExamined, row.RowsSent, row.RowsAffected, row.Errors, row.ErrorMessage)).ToArray(),
-                    snapshot.Source, snapshot.UnavailableReason);
+                var Snapshot = await Profiler.ReadAsync((MySqlProfilerMode)Mode, Token).ConfigureAwait(false);
+                return new ProfileSnapshot(Snapshot.Rows.Select(Row => new ProfileRow(Row.Key, Row.Database,
+                    Row.Statement, Row.ThreadId, Row.Executions, Row.TotalMilliseconds, Row.AverageMilliseconds,
+                    Row.RowsExamined, Row.RowsSent, Row.RowsAffected, Row.Errors, Row.ErrorMessage)).ToArray(),
+                    Snapshot.Source, Snapshot.UnavailableReason);
             };
         }
-        return Connection is SqlServerDatabaseConnection sqlServer ? new SqlServerProfiler(sqlServer.Options).ReadAsync :
+        return Connection is SqlServerDatabaseConnection SqlServer ? new SqlServerProfiler(SqlServer.Options).ReadAsync :
             throw new NotSupportedException($"{Name} does not expose a query profiler.");
     }
 
-    internal string Quote(string part) => Connection.QuoteIdentifier(part) ?? Provider.Dialect.Quote(part);
+    internal string Quote(string Part) => Connection.QuoteIdentifier(Part) ?? Provider.Dialect.Quote(Part);
 
-    internal string QualifiedName(DatabaseObject item) => Connection.QualifiedName(item) ?? Provider.Dialect.QualifiedName(item);
+    internal string QualifiedName(DatabaseObject Item) => Connection.QualifiedName(Item) ?? Provider.Dialect.QualifiedName(Item);
 
-    internal string Preview(DatabaseObject item) => Provider.Dialect.Preview?.Invoke(item) ?? $"SELECT * FROM {QualifiedName(item)};";
+    internal string Preview(DatabaseObject Item) => Provider.Dialect.Preview?.Invoke(Item) ?? $"SELECT * FROM {QualifiedName(Item)};";
 }

@@ -5,11 +5,11 @@ namespace SqlWorkbay.Mdb;
 
 public static class MdbStatements
 {
-    public static string QuoteIdentifier(string value) => "[" + value.Replace("]", "]]", StringComparison.Ordinal) + "]";
+    public static string QuoteIdentifier(string Value) => "[" + Value.Replace("]", "]]", StringComparison.Ordinal) + "]";
 
-    public static string SelectRows(DatabaseObject table, int rowLimit)
+    public static string SelectRows(DatabaseObject Table, int RowLimit)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rowLimit);
-        return $"SELECT TOP {rowLimit.ToString(CultureInfo.InvariantCulture)} * FROM {QuoteIdentifier(table.Name)};";
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(RowLimit);
+        return $"SELECT TOP {RowLimit.ToString(CultureInfo.InvariantCulture)} * FROM {QuoteIdentifier(Table.Name)};";
     }
 }

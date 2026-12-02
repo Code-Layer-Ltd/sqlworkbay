@@ -14,7 +14,7 @@ internal static partial class Program
 {
     private static void CheckPostgreSqlConfirmation()
     {
-        string[] guarded =
+        string[] Guarded =
         [
             "DELETE FROM ONLY t USING u;",
             "WITH c AS (SELECT * FROM t WHERE k = 1) DELETE FROM t;",
@@ -24,7 +24,7 @@ internal static partial class Program
             "EXPLAIN ANALYZE UPDATE t SET k = 1;",
             "EXPLAIN (VERBOSE, ANALYZE) DELETE FROM t;",
         ];
-        string[] allowed =
+        string[] Allowed =
         [
             "DELETE FROM ONLY t USING u WHERE u.k = t.k RETURNING t.k;",
             "WITH c AS MATERIALIZED (SELECT 1) DELETE FROM t WHERE k = 1;",
@@ -33,305 +33,305 @@ internal static partial class Program
             "/* DELETE FROM t; */ SELECT $$DROP TABLE ignored$$;",
             "EXPLAIN (ANALYZE FALSE) DELETE FROM t;",
         ];
-        foreach (string sql in guarded)
+        foreach (string Sql in Guarded)
         {
-            Check(PostgreSqlEditorLanguage.RequiresConfirmation(sql), $"A destructive PostgreSQL statement escaped confirmation: {sql}");
+            Check(PostgreSqlEditorLanguage.RequiresConfirmation(Sql), $"A destructive PostgreSQL statement escaped confirmation: {Sql}");
         }
-        foreach (string sql in allowed)
+        foreach (string Sql in Allowed)
         {
-            Check(!PostgreSqlEditorLanguage.RequiresConfirmation(sql), $"An unrelated or filtered PostgreSQL statement triggered confirmation: {sql}");
+            Check(!PostgreSqlEditorLanguage.RequiresConfirmation(Sql), $"An unrelated or filtered PostgreSQL statement triggered confirmation: {Sql}");
         }
         Console.WriteLine("PASS PostgreSQL SAFE UPDATES SQL analysis");
     }
 
     private static async Task CheckPostgreSqlAsync()
     {
-        string connectionString = Environment.GetEnvironmentVariable("SQLWORKBAY_POSTGRESQL_TEST_CONNECTION_STRING")
+        string ConnectionString = Environment.GetEnvironmentVariable("SQLWORKBAY_POSTGRESQL_TEST_CONNECTION_STRING")
             ?? throw new InvalidOperationException("Set SQLWORKBAY_POSTGRESQL_TEST_CONNECTION_STRING to a disposable PostgreSQL fixture.");
-        var fixture = new NpgsqlConnectionStringBuilder(connectionString);
-        string? otherDatabase = Environment.GetEnvironmentVariable("SQLWORKBAY_POSTGRESQL_TEST_OTHER_DATABASE");
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(timeout.Token);
-        string schema = "sqlworkbay_smoke_" + Guid.NewGuid().ToString("N");
-        await using (var setup = connection.CreateCommand())
+        var Fixture = new NpgsqlConnectionStringBuilder(ConnectionString);
+        string? OtherDatabase = Environment.GetEnvironmentVariable("SQLWORKBAY_POSTGRESQL_TEST_OTHER_DATABASE");
+        using var Timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        await using var Connection = new NpgsqlConnection(ConnectionString);
+        await Connection.OpenAsync(Timeout.Token);
+        string Schema = "sqlworkbay_smoke_" + Guid.NewGuid().ToString("N");
+        await using (var Setup = Connection.CreateCommand())
         {
-            setup.CommandText = $"""
-                CREATE SCHEMA "{schema}";
-                CREATE TABLE "{schema}"."Order Items" ("Item ID" bigint, label text);
-                CREATE INDEX "Workbay idx label" ON "{schema}"."Order Items" (label);
-                INSERT INTO "{schema}"."Order Items" VALUES (42, 'first');
-                CREATE VIEW "{schema}"."Recent Orders" AS SELECT label FROM "{schema}"."Order Items";
+            Setup.CommandText = $"""
+                CREATE SCHEMA "{Schema}";
+                CREATE TABLE "{Schema}"."Order Items" ("Item ID" bigint, label text);
+                CREATE INDEX "Workbay idx label" ON "{Schema}"."Order Items" (label);
+                INSERT INTO "{Schema}"."Order Items" VALUES (42, 'first');
+                CREATE VIEW "{Schema}"."Recent Orders" AS SELECT label FROM "{Schema}"."Order Items";
                 """;
-            await setup.ExecuteNonQueryAsync(timeout.Token);
+            await Setup.ExecuteNonQueryAsync(Timeout.Token);
         }
 
         try
         {
-            fixture.Database = connection.Database;
-            await WindowChecks.CheckPostgreSqlWindowAsync(fixture, schema, otherDatabase);
+            Fixture.Database = Connection.Database;
+            await WindowChecks.CheckPostgreSqlWindowAsync(Fixture, Schema, OtherDatabase);
         }
         finally
         {
-            await using var cleanup = connection.CreateCommand();
-            cleanup.CommandText = $"""DROP SCHEMA IF EXISTS "{schema}" CASCADE;""";
-            await cleanup.ExecuteNonQueryAsync(CancellationToken.None);
+            await using var Cleanup = Connection.CreateCommand();
+            Cleanup.CommandText = $"""DROP SCHEMA IF EXISTS "{Schema}" CASCADE;""";
+            await Cleanup.ExecuteNonQueryAsync(CancellationToken.None);
         }
     }
 }
 
 internal static partial class WindowChecks
 {
-    private static async Task CheckSqliteWindowAsync(string directory)
+    private static async Task CheckSqliteWindowAsync(string DirectoryPath)
     {
-        string workspace = Directory.CreateDirectory(Path.Combine(directory, "sqlite-window")).FullName;
-        string path = Program.WriteSqliteFixture(workspace);
-        string invalidPath = Path.Combine(workspace, "invalid.db");
-        await File.WriteAllTextAsync(invalidPath, "This file does not contain a SQLite database.");
-        string settingsPath = Path.Combine(workspace, "connection.json");
-        int confirmations = 0;
-        bool approveSql = false;
-        bool approveTransaction = false;
-        var window = CreateWindow(settingsPath, () =>
+        string Workspace = Directory.CreateDirectory(Path.Combine(DirectoryPath, "sqlite-window")).FullName;
+        string FilePath = Program.WriteSqliteFixture(Workspace);
+        string InvalidPath = Path.Combine(Workspace, "invalid.db");
+        await File.WriteAllTextAsync(InvalidPath, "This file does not contain a SQLite database.");
+        string SettingsPath = Path.Combine(Workspace, "connection.json");
+        int Confirmations = 0;
+        bool ApproveSql = false;
+        bool ApproveTransaction = false;
+        var Window = CreateWindow(SettingsPath, () =>
         {
-            confirmations++;
-            return approveSql;
-        }, confirmEndTransaction: _ => approveTransaction);
+            Confirmations++;
+            return ApproveSql;
+        }, ConfirmEndTransaction: _ => ApproveTransaction);
         try
         {
-            window.Show();
-            await OpenConnectDialogAsync(window, async dialog =>
+            Window.Show();
+            await OpenConnectDialogAsync(Window, async Dialog =>
             {
-                dialog.EngineInput.SelectedItem = DatabaseProviders.Get(DatabaseEngine.Sqlite);
-                Program.Check(dialog.FileInput.IsVisible && !dialog.HostInput.IsVisible, "SQLite should open through the file picker.");
-                dialog.FileInput.Text = invalidPath;
-                Click(dialog.SubmitButton);
-                await WaitUntilAsync(() => !dialog.IsVisible || dialog.SubmitButton.IsEnabled, "The invalid SQLite file did not finish opening.");
-                Program.Check(dialog.IsVisible && dialog.ValidationText.IsVisible &&
-                    dialog.ValidationText.Text.Contains("not a database", StringComparison.OrdinalIgnoreCase) &&
-                    dialog.FileInput.Text == invalidPath && dialog.FileInput.IsEnabled && !File.Exists(settingsPath),
+                Dialog.EngineInput.SelectedItem = DatabaseProviders.Get(DatabaseEngine.Sqlite);
+                Program.Check(Dialog.FileInput.IsVisible && !Dialog.HostInput.IsVisible, "SQLite should open through the file picker.");
+                Dialog.FileInput.Text = InvalidPath;
+                Click(Dialog.SubmitButton);
+                await WaitUntilAsync(() => !Dialog.IsVisible || Dialog.SubmitButton.IsEnabled, "The invalid SQLite file did not finish opening.");
+                Program.Check(Dialog.IsVisible && Dialog.ValidationText.IsVisible &&
+                    Dialog.ValidationText.Text.Contains("not a database", StringComparison.OrdinalIgnoreCase) &&
+                    Dialog.FileInput.Text == InvalidPath && Dialog.FileInput.IsEnabled && !File.Exists(SettingsPath),
                     "A failed connection should display the database error, retain the input, and allow retrying in the same dialog.");
-                dialog.FileInput.Text = path;
-                Click(dialog.SubmitButton);
+                Dialog.FileInput.Text = FilePath;
+                Click(Dialog.SubmitButton);
             });
-            var query = GetActiveQuery(window);
-            await WaitUntilAsync(() => query.Server?.Engine == DatabaseEngine.Sqlite &&
-                MainWindow.ExecuteQueryCommand.CanExecute(null, window), "The SQLite file did not open.");
-            await CheckExplorerSearchAsync(window, query, path);
-            var tree = Find<TreeView>(window, "ObjectTree");
-            var root = GetChildContainer(window, tree, 0);
-            var databases = GetChildContainer(window, root, 0);
-            var database = GetChildContainer(window, databases, 0);
-            database.IsExpanded = true;
-            await WaitUntilAsync(() => database.DataContext is ExplorerNode { NeedsLoad: false }, "SQLite objects did not load.");
-            Program.Check(database.Items.OfType<ExplorerNode>().Select(node => node.Kind).SequenceEqual(
+            var Query = GetActiveQuery(Window);
+            await WaitUntilAsync(() => Query.Server?.Engine == DatabaseEngine.Sqlite &&
+                MainWindow.ExecuteQueryCommand.CanExecute(null, Window), "The SQLite file did not open.");
+            await CheckExplorerSearchAsync(Window, Query, FilePath);
+            var Tree = Find<TreeView>(Window, "ObjectTree");
+            var Root = GetChildContainer(Window, Tree, 0);
+            var Databases = GetChildContainer(Window, Root, 0);
+            var Database = GetChildContainer(Window, Databases, 0);
+            Database.IsExpanded = true;
+            await WaitUntilAsync(() => Database.DataContext is ExplorerNode { NeedsLoad: false }, "SQLite objects did not load.");
+            Program.Check(Database.Items.OfType<ExplorerNode>().Select(Node => Node.Kind).SequenceEqual(
                 [ExplorerNodeKind.TablesFolder, ExplorerNodeKind.ViewsFolder]), "SQLite should list tables and views under its file.");
-            var tables = GetChildContainer(window, database, 0);
-            tables.IsExpanded = true;
-            var table = GetChildContainer(window, tables, 0);
-            var row = GetNodeRow(window, table);
-            var menu = row.ContextMenu!;
-            var action = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Tag, "TablePreview"));
-            await ClickContextActionAsync(window, row, menu, menu.Items.IndexOf(action));
-            var preview = GetActiveQuery(window);
-            await WaitUntilAsync(() => preview.Operation is null && preview.HasResults, "SQLite preview did not reach the grid.");
-            var result = (ResultView)GetResultTabs(preview).Single().Tag;
-            Program.Check(preview != query && preview.Editor.Text == "SELECT * FROM \"main\".\"Order \"\"Items\" LIMIT 100;" &&
-                result.FirstPage.Count == 2, "SQLite should preview the selected table with the correct identifier quoting and limit.");
+            var Tables = GetChildContainer(Window, Database, 0);
+            Tables.IsExpanded = true;
+            var Table = GetChildContainer(Window, Tables, 0);
+            var Row = GetNodeRow(Window, Table);
+            var Menu = Row.ContextMenu!;
+            var Action = Menu.Items.OfType<MenuItem>().Single(Item => Equals(Item.Tag, "TablePreview"));
+            await ClickContextActionAsync(Window, Row, Menu, Menu.Items.IndexOf(Action));
+            var Preview = GetActiveQuery(Window);
+            await WaitUntilAsync(() => Preview.Operation is null && Preview.HasResults, "SQLite preview did not reach the grid.");
+            var Result = (ResultView)GetResultTabs(Preview).Single().Tag;
+            Program.Check(Preview != Query && Preview.Editor.Text == "SELECT * FROM \"main\".\"Order \"\"Items\" LIMIT 100;" &&
+                Result.FirstPage.Count == 2, "SQLite should preview the selected table with the correct identifier quoting and limit.");
 
-            preview.Editor.Text = "SELECT * FROM main.\"Order \"\"Items\" WHERE ";
-            preview.Editor.CaretIndex = preview.Editor.Text.Length;
-            await preview.Editor.RequestCompletionAsync();
-            Program.Check(preview.Editor.Suggestions.Any(item => item.InsertText == "\"Label\""),
+            Preview.Editor.Text = "SELECT * FROM main.\"Order \"\"Items\" WHERE ";
+            Preview.Editor.CaretIndex = Preview.Editor.Text.Length;
+            await Preview.Editor.RequestCompletionAsync();
+            Program.Check(Preview.Editor.Suggestions.Any(Item => Item.InsertText == "\"Label\""),
                 "SQLite should complete columns for a table qualified with main.");
-            preview.Editor.ResetCompletion();
+            Preview.Editor.ResetCompletion();
 
-            const string script = "SELECT 'before; skipped';\nSELECT 42 AS current_statement;\nSELECT 'after; skipped';";
-            preview.Editor.Text = script;
-            preview.Editor.CaretIndex = script.IndexOf("42", StringComparison.Ordinal);
-            Program.Check(MainWindow.RunCurrentStatementCommand.CanExecute(null, window),
+            const string Script = "SELECT 'before; skipped';\nSELECT 42 AS current_statement;\nSELECT 'after; skipped';";
+            Preview.Editor.Text = Script;
+            Preview.Editor.CaretIndex = Script.IndexOf("42", StringComparison.Ordinal);
+            Program.Check(MainWindow.RunCurrentStatementCommand.CanExecute(null, Window),
                 "The connected SQLite tab should support Run Current Statement.");
-            MainWindow.RunCurrentStatementCommand.Execute(null, window);
-            await WaitUntilAsync(() => preview.Operation is null && GetResultTabs(preview) is [{ Tag: ResultView current }] &&
-                current != result && current.FirstPage.Count == 1, "The current statement did not finish in the grid.");
-            var statementResult = (ResultView)GetResultTabs(preview).Single().Tag;
-            Program.Check(statementResult.FirstPage[0][0] == "42",
+            MainWindow.RunCurrentStatementCommand.Execute(null, Window);
+            await WaitUntilAsync(() => Preview.Operation is null && GetResultTabs(Preview) is [{ Tag: ResultView Current }] &&
+                Current != Result && Current.FirstPage.Count == 1, "The current statement did not finish in the grid.");
+            var StatementResult = (ResultView)GetResultTabs(Preview).Single().Tag;
+            Program.Check(StatementResult.FirstPage[0][0] == "42",
                 "Run Current Statement should execute only the statement at the caret.");
 
-            await ExecuteAsync(window, preview, "CREATE TEMP TABLE guarded (id int); INSERT INTO guarded VALUES (1), (2);");
-            await ExecuteAsync(window, preview, "DELETE FROM `guarded` WHERE id = 1 RETURNING id;");
-            Program.Check(confirmations == 0, "A filtered SQLite DELETE should run directly.");
+            await ExecuteAsync(Window, Preview, "CREATE TEMP TABLE guarded (id int); INSERT INTO guarded VALUES (1), (2);");
+            await ExecuteAsync(Window, Preview, "DELETE FROM `guarded` WHERE id = 1 RETURNING id;");
+            Program.Check(Confirmations == 0, "A filtered SQLite DELETE should run directly.");
 
-            preview.Editor.Text = "SELECT 1; DELETE FROM `guarded`;";
-            preview.Editor.CaretIndex = preview.Editor.Text.IndexOf("DELETE", StringComparison.Ordinal);
-            MainWindow.RunCurrentStatementCommand.Execute(null, window);
-            await WaitUntilAsync(() => confirmations == 1 && preview.Activity == "Execution cancelled",
+            Preview.Editor.Text = "SELECT 1; DELETE FROM `guarded`;";
+            Preview.Editor.CaretIndex = Preview.Editor.Text.IndexOf("DELETE", StringComparison.Ordinal);
+            MainWindow.RunCurrentStatementCommand.Execute(null, Window);
+            await WaitUntilAsync(() => Confirmations == 1 && Preview.Activity == "Execution cancelled",
                 "Run Current Statement must ask before deleting all rows.");
 
-            preview.Editor.Text = "SELECT id FROM `guarded`; DROP TABLE `guarded`;";
-            preview.Editor.Select(0, "SELECT id FROM `guarded`;".Length);
-            MainWindow.ExecuteQueryCommand.Execute(null, window);
-            await WaitUntilAsync(() => preview.Operation is null && preview.Activity == "Completed",
+            Preview.Editor.Text = "SELECT id FROM `guarded`; DROP TABLE `guarded`;";
+            Preview.Editor.Select(0, "SELECT id FROM `guarded`;".Length);
+            MainWindow.ExecuteQueryCommand.Execute(null, Window);
+            await WaitUntilAsync(() => Preview.Operation is null && Preview.Activity == "Completed",
                 "Executing a selection must check only the submitted SQL.");
-            Program.Check(confirmations == 1 && ((ResultGridRow)preview.ResultsGrid.Items[0])[0] == "2",
+            Program.Check(Confirmations == 1 && ((ResultGridRow)Preview.ResultsGrid.Items[0])[0] == "2",
                 "Declining a DELETE must leave the row available to the selected SELECT.");
 
-            preview.Editor.Select(0, 0);
-            MainWindow.ExecuteQueryCommand.Execute(null, window);
-            await WaitUntilAsync(() => confirmations == 2 && preview.Activity == "Execution cancelled",
+            Preview.Editor.Select(0, 0);
+            MainWindow.ExecuteQueryCommand.Execute(null, Window);
+            await WaitUntilAsync(() => Confirmations == 2 && Preview.Activity == "Execution cancelled",
                 "A batch with a DROP after a backtick-quoted identifier must prompt before execution.");
-            await ExecuteAsync(window, preview, "SELECT COUNT(*) FROM guarded;");
-            Program.Check(((ResultGridRow)preview.ResultsGrid.Items[0])[0] == "1", "Declining DROP must preserve the table.");
+            await ExecuteAsync(Window, Preview, "SELECT COUNT(*) FROM guarded;");
+            Program.Check(((ResultGridRow)Preview.ResultsGrid.Items[0])[0] == "1", "Declining DROP must preserve the table.");
 
-            approveSql = true;
-            await ExecuteAsync(window, preview, "DROP TABLE guarded;");
-            await ExecuteAsync(window, preview, "SELECT COUNT(*) FROM sqlite_temp_master WHERE name = 'guarded';");
-            Program.Check(confirmations == 3 && ((ResultGridRow)preview.ResultsGrid.Items[0])[0] == "0",
+            ApproveSql = true;
+            await ExecuteAsync(Window, Preview, "DROP TABLE guarded;");
+            await ExecuteAsync(Window, Preview, "SELECT COUNT(*) FROM sqlite_temp_master WHERE name = 'guarded';");
+            Program.Check(Confirmations == 3 && ((ResultGridRow)Preview.ResultsGrid.Items[0])[0] == "0",
                 "Approving a DROP must let the statement execute.");
 
-            await ExecuteAsync(window, preview, "CREATE TEMP TABLE tx_test (id int); SAVEPOINT starting; INSERT INTO tx_test VALUES (1); SELECT id FROM tx_test;");
-            Program.Check(preview.TransactionStatus.Text == "Transaction open" &&
-                MainWindow.CommitTransactionCommand.CanExecute(null, window) && MainWindow.RollbackTransactionCommand.CanExecute(null, window),
+            await ExecuteAsync(Window, Preview, "CREATE TEMP TABLE tx_test (id int); SAVEPOINT starting; INSERT INTO tx_test VALUES (1); SELECT id FROM tx_test;");
+            Program.Check(Preview.TransactionStatus.Text == "Transaction open" &&
+                MainWindow.CommitTransactionCommand.CanExecute(null, Window) && MainWindow.RollbackTransactionCommand.CanExecute(null, Window),
                 "A SQLite savepoint must open a transaction and enable both actions.");
-            string sql = preview.Editor.Text;
-            var beforeRollback = GetResultTabs(preview).Single().Tag;
-            MainWindow.RollbackTransactionCommand.Execute(null, window);
-            Program.Check(preview.Transaction == TransactionState.Open, "Declining rollback must leave the transaction open.");
+            string Sql = Preview.Editor.Text;
+            var BeforeRollback = GetResultTabs(Preview).Single().Tag;
+            MainWindow.RollbackTransactionCommand.Execute(null, Window);
+            Program.Check(Preview.Transaction == TransactionState.Open, "Declining rollback must leave the transaction open.");
 
-            var tabs = Find<TabControl>(window, "QueryTabs");
-            tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => ReferenceEquals(tab.Content, query));
-            Program.Check(query.TransactionStatus.Text == "No open transaction" &&
-                !MainWindow.RollbackTransactionCommand.CanExecute(null, window), "The other tab must keep its own transaction state.");
-            tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => ReferenceEquals(tab.Content, preview));
+            var Tabs = Find<TabControl>(Window, "QueryTabs");
+            Tabs.SelectedItem = Tabs.Items.OfType<TabItem>().Single(Tab => ReferenceEquals(Tab.Content, Query));
+            Program.Check(Query.TransactionStatus.Text == "No open transaction" &&
+                !MainWindow.RollbackTransactionCommand.CanExecute(null, Window), "The other tab must keep its own transaction state.");
+            Tabs.SelectedItem = Tabs.Items.OfType<TabItem>().Single(Tab => ReferenceEquals(Tab.Content, Preview));
 
-            approveTransaction = true;
-            MainWindow.RollbackTransactionCommand.Execute(null, window);
-            await WaitUntilAsync(() => preview.Operation is null && preview.Activity == "Rollback completed", "SQLite UI rollback did not finish.");
-            Program.Check(preview.TransactionStatus.Text == "No open transaction" && preview.Editor.Text == sql &&
-                ReferenceEquals(GetResultTabs(preview).Single().Tag, beforeRollback), "Rolling back must preserve the editor and results.");
-            await ExecuteAsync(window, preview, "SELECT COUNT(*) FROM tx_test;");
-            Program.Check(((ResultGridRow)preview.ResultsGrid.Items[0])[0] == "0", "Rollback must remove the pending row.");
-            await ExecuteAsync(window, preview, "BEGIN; INSERT INTO tx_test VALUES (2);");
-            preview.Editor.Text = "SELECT id FROM missing_transaction_table;";
-            MainWindow.ExecuteQueryCommand.Execute(null, window);
-            await WaitUntilAsync(() => preview.Operation is null && preview.Activity == "Operation failed", "The invalid SQLite query did not fail.");
-            Program.Check(preview.TransactionStatus.Text == "Transaction open", "A failed SQLite statement can leave the transaction open.");
-            MainWindow.CommitTransactionCommand.Execute(null, window);
-            await WaitUntilAsync(() => preview.Operation is null && preview.Activity == "Commit completed", "SQLite UI commit did not finish.");
-            Program.Check(preview.TransactionStatus.Text == "No open transaction" &&
-                !MainWindow.CommitTransactionCommand.CanExecute(null, window), "Commit must close the transaction and disable its actions.");
-            await ExecuteAsync(window, preview, "SELECT id FROM tx_test;");
-            Program.Check(((ResultGridRow)preview.ResultsGrid.Items[0])[0] == "2", "Commit must preserve the pending row.");
+            ApproveTransaction = true;
+            MainWindow.RollbackTransactionCommand.Execute(null, Window);
+            await WaitUntilAsync(() => Preview.Operation is null && Preview.Activity == "Rollback completed", "SQLite UI rollback did not finish.");
+            Program.Check(Preview.TransactionStatus.Text == "No open transaction" && Preview.Editor.Text == Sql &&
+                ReferenceEquals(GetResultTabs(Preview).Single().Tag, BeforeRollback), "Rolling back must preserve the editor and results.");
+            await ExecuteAsync(Window, Preview, "SELECT COUNT(*) FROM tx_test;");
+            Program.Check(((ResultGridRow)Preview.ResultsGrid.Items[0])[0] == "0", "Rollback must remove the pending row.");
+            await ExecuteAsync(Window, Preview, "BEGIN; INSERT INTO tx_test VALUES (2);");
+            Preview.Editor.Text = "SELECT id FROM missing_transaction_table;";
+            MainWindow.ExecuteQueryCommand.Execute(null, Window);
+            await WaitUntilAsync(() => Preview.Operation is null && Preview.Activity == "Operation failed", "The invalid SQLite query did not fail.");
+            Program.Check(Preview.TransactionStatus.Text == "Transaction open", "A failed SQLite statement can leave the transaction open.");
+            MainWindow.CommitTransactionCommand.Execute(null, Window);
+            await WaitUntilAsync(() => Preview.Operation is null && Preview.Activity == "Commit completed", "SQLite UI commit did not finish.");
+            Program.Check(Preview.TransactionStatus.Text == "No open transaction" &&
+                !MainWindow.CommitTransactionCommand.CanExecute(null, Window), "Commit must close the transaction and disable its actions.");
+            await ExecuteAsync(Window, Preview, "SELECT id FROM tx_test;");
+            Program.Check(((ResultGridRow)Preview.ResultsGrid.Items[0])[0] == "2", "Commit must preserve the pending row.");
         }
         finally
         {
-            await CloseAsync(window);
+            await CloseAsync(Window);
         }
         Console.WriteLine("PASS SQLite file picker, Object Explorer, preview, completion, current statements, SAFE UPDATES, and transaction controls");
     }
 
-    internal static async Task CheckPostgreSqlWindowAsync(NpgsqlConnectionStringBuilder fixture, string schema, string? otherDatabase)
+    internal static async Task CheckPostgreSqlWindowAsync(NpgsqlConnectionStringBuilder Fixture, string Schema, string? OtherDatabase)
     {
-        var directory = Directory.CreateTempSubdirectory("sqlworkbay-postgresql-window-");
-        var window = CreateWindow(Path.Combine(directory.FullName, "connection.json"), confirmEndTransaction: _ => true);
+        var DirectoryPath = Directory.CreateTempSubdirectory("sqlworkbay-postgresql-window-");
+        var Window = CreateWindow(Path.Combine(DirectoryPath.FullName, "connection.json"), ConfirmEndTransaction: _ => true);
         try
         {
-            window.Show();
-            await OpenConnectDialogAsync(window, dialog =>
+            Window.Show();
+            await OpenConnectDialogAsync(Window, Dialog =>
             {
-                dialog.EngineInput.SelectedItem = DatabaseProviders.Get(DatabaseEngine.PostgreSql);
-                Program.Check(dialog.PortInput.Text == "5432" && dialog.DisableTlsOption.Visibility == Visibility.Visible,
+                Dialog.EngineInput.SelectedItem = DatabaseProviders.Get(DatabaseEngine.PostgreSql);
+                Program.Check(Dialog.PortInput.Text == "5432" && Dialog.DisableTlsOption.Visibility == Visibility.Visible,
                     "The PostgreSQL picker should expose the default port and its TLS options.");
-                dialog.HostInput.Text = fixture.Host;
-                dialog.PortInput.Text = fixture.Port.ToString(CultureInfo.InvariantCulture);
-                dialog.UserInput.Text = fixture.Username;
-                dialog.PasswordInput.Password = fixture.Password;
-                dialog.DatabaseInput.Text = fixture.Database;
-                dialog.CaInput.Text = fixture.RootCertificate;
-                dialog.TlsInput.SelectedIndex = fixture.SslMode switch
+                Dialog.HostInput.Text = Fixture.Host;
+                Dialog.PortInput.Text = Fixture.Port.ToString(CultureInfo.InvariantCulture);
+                Dialog.UserInput.Text = Fixture.Username;
+                Dialog.PasswordInput.Password = Fixture.Password;
+                Dialog.DatabaseInput.Text = Fixture.Database;
+                Dialog.CaInput.Text = Fixture.RootCertificate;
+                Dialog.TlsInput.SelectedIndex = Fixture.SslMode switch
                 {
                     SslMode.VerifyFull => 0,
                     SslMode.Require => 1,
                     SslMode.Disable => 2,
                     _ => throw new InvalidOperationException("Use SslMode=VerifyFull, Require, or Disable for the PostgreSQL fixture.")
                 };
-                Click(dialog.SubmitButton);
+                Click(Dialog.SubmitButton);
             });
-            var query = GetActiveQuery(window);
-            await WaitUntilAsync(() => query.Server?.Engine == DatabaseEngine.PostgreSql &&
-                MainWindow.ExecuteQueryCommand.CanExecute(null, window), "PostgreSQL connection did not reach the query tab.");
-            Program.Check(query.Database == fixture.Database && !MainWindow.ExplainQueryCommand.CanExecute(null, window),
+            var Query = GetActiveQuery(Window);
+            await WaitUntilAsync(() => Query.Server?.Engine == DatabaseEngine.PostgreSql &&
+                MainWindow.ExecuteQueryCommand.CanExecute(null, Window), "PostgreSQL connection did not reach the query tab.");
+            Program.Check(Query.Database == Fixture.Database && !MainWindow.ExplainQueryCommand.CanExecute(null, Window),
                 "The PostgreSQL connection should select the configured database and expose only basic tools.");
 
-            var tree = Find<TreeView>(window, "ObjectTree");
-            var root = GetChildContainer(window, tree, 0);
-            var databases = GetChildContainer(window, root, 0);
-            var database = FindDatabase(window, databases, fixture.Database!);
-            database.IsExpanded = true;
-            await WaitUntilAsync(() => database.DataContext is ExplorerNode { NeedsLoad: false }, "PostgreSQL schemas did not load.");
-            var schemaNode = ((ExplorerNode)database.DataContext).Children.Single(node => node.Name == schema);
-            Program.Check(schemaNode.Children.SelectMany(node => node.Children).Select(node => node.Name)
+            var Tree = Find<TreeView>(Window, "ObjectTree");
+            var Root = GetChildContainer(Window, Tree, 0);
+            var Databases = GetChildContainer(Window, Root, 0);
+            var Database = FindDatabase(Window, Databases, Fixture.Database!);
+            Database.IsExpanded = true;
+            await WaitUntilAsync(() => Database.DataContext is ExplorerNode { NeedsLoad: false }, "PostgreSQL schemas did not load.");
+            var SchemaNode = ((ExplorerNode)Database.DataContext).Children.Single(Node => Node.Name == Schema);
+            Program.Check(SchemaNode.Children.SelectMany(Node => Node.Children).Select(Node => Node.Name)
                 .Order(StringComparer.Ordinal).SequenceEqual(["Order Items", "Recent Orders"]),
                 "PostgreSQL should show the fixture table and view under their schema.");
 
-            var search = Find<TextBox>(window, "ExplorerSearchInput");
-            search.Text = "AY IdX l";
-            await WaitUntilAsync(() => Find<TextBlock>(window, "ExplorerSearchStatus").Text == "1 match",
+            var Search = Find<TextBox>(Window, "ExplorerSearchInput");
+            Search.Text = "AY IdX l";
+            await WaitUntilAsync(() => Find<TextBlock>(Window, "ExplorerSearchStatus").Text == "1 match",
                 "Object Explorer did not find the PostgreSQL index by a case-insensitive substring.");
-            search.Clear();
+            Search.Clear();
 
-            query.Editor.Text = "SELECT * FROM ";
-            query.Editor.CaretIndex = query.Editor.Text.Length;
-            await query.Editor.RequestCompletionAsync();
-            Program.Check(query.Editor.Suggestions.Any(item => item.InsertText == $"\"{schema}\".\"Order Items\"") &&
-                query.Editor.Suggestions.All(item => item.Detail != "Database"),
+            Query.Editor.Text = "SELECT * FROM ";
+            Query.Editor.CaretIndex = Query.Editor.Text.Length;
+            await Query.Editor.RequestCompletionAsync();
+            Program.Check(Query.Editor.Suggestions.Any(Item => Item.InsertText == $"\"{Schema}\".\"Order Items\"") &&
+                Query.Editor.Suggestions.All(Item => Item.Detail != "Database"),
                 "PostgreSQL should complete table names within the tab's database.");
-            query.Editor.ResetCompletion();
+            Query.Editor.ResetCompletion();
 
-            string table = PostgreSqlEditorLanguage.QualifiedName(new DatabaseObject(schema, "Order Items", DatabaseObjectKind.Table));
-            query.Editor.Text = $"SELECT * FROM {table} WHERE ";
-            query.Editor.CaretIndex = query.Editor.Text.Length;
-            await query.Editor.RequestCompletionAsync();
-            Program.Check(query.Editor.Suggestions.Any(item => item.InsertText == "\"Item ID\""),
+            string Table = PostgreSqlEditorLanguage.QualifiedName(new DatabaseObject(Schema, "Order Items", DatabaseObjectKind.Table));
+            Query.Editor.Text = $"SELECT * FROM {Table} WHERE ";
+            Query.Editor.CaretIndex = Query.Editor.Text.Length;
+            await Query.Editor.RequestCompletionAsync();
+            Program.Check(Query.Editor.Suggestions.Any(Item => Item.InsertText == "\"Item ID\""),
                 "PostgreSQL should offer columns for a schema-qualified table.");
-            query.Editor.ResetCompletion();
-            query.Editor.Text = $"SELECT * FROM {table};";
-            MainWindow.ExecuteQueryCommand.Execute(null, window);
-            await WaitUntilAsync(() => query.Operation is null && query.HasResults, "PostgreSQL results did not reach the grid.");
-            var result = (ResultView)GetResultTabs(query).Single().Tag;
-            Program.Check(result.FirstPage.Count == 1 && result.FirstPage[0][0] == "42",
+            Query.Editor.ResetCompletion();
+            Query.Editor.Text = $"SELECT * FROM {Table};";
+            MainWindow.ExecuteQueryCommand.Execute(null, Window);
+            await WaitUntilAsync(() => Query.Operation is null && Query.HasResults, "PostgreSQL results did not reach the grid.");
+            var Result = (ResultView)GetResultTabs(Query).Single().Tag;
+            Program.Check(Result.FirstPage.Count == 1 && Result.FirstPage[0][0] == "42",
                 "The query tab should display the PostgreSQL result.");
 
-            await ExecuteAsync(window, query, "BEGIN ISOLATION LEVEL REPEATABLE READ;");
-            Program.Check(query.Transaction == TransactionState.Open, "PostgreSQL must report a transaction before it reads any rows.");
-            await ExecuteAsync(window, query, "SET TRANSACTION READ ONLY;");
-            query.Editor.Text = "SELECT 1 / 0;";
-            MainWindow.ExecuteQueryCommand.Execute(null, window);
-            await WaitUntilAsync(() => query.Operation is null && query.Transaction == TransactionState.RollbackOnly,
+            await ExecuteAsync(Window, Query, "BEGIN ISOLATION LEVEL REPEATABLE READ;");
+            Program.Check(Query.Transaction == TransactionState.Open, "PostgreSQL must report a transaction before it reads any rows.");
+            await ExecuteAsync(Window, Query, "SET TRANSACTION READ ONLY;");
+            Query.Editor.Text = "SELECT 1 / 0;";
+            MainWindow.ExecuteQueryCommand.Execute(null, Window);
+            await WaitUntilAsync(() => Query.Operation is null && Query.Transaction == TransactionState.RollbackOnly,
                 "PostgreSQL must report a failed transaction.");
-            Program.Check(!MainWindow.CommitTransactionCommand.CanExecute(null, window) &&
-                MainWindow.RollbackTransactionCommand.CanExecute(null, window), "Only rollback should be available on a failed transaction.");
-            MainWindow.RollbackTransactionCommand.Execute(null, window);
-            await WaitUntilAsync(() => query.Operation is null && query.Transaction == TransactionState.None,
+            Program.Check(!MainWindow.CommitTransactionCommand.CanExecute(null, Window) &&
+                MainWindow.RollbackTransactionCommand.CanExecute(null, Window), "Only rollback should be available on a failed transaction.");
+            MainWindow.RollbackTransactionCommand.Execute(null, Window);
+            await WaitUntilAsync(() => Query.Operation is null && Query.Transaction == TransactionState.None,
                 "PostgreSQL rollback must clear the failed transaction state.");
 
-            if (!string.IsNullOrWhiteSpace(otherDatabase))
+            if (!string.IsNullOrWhiteSpace(OtherDatabase))
             {
-                var previous = query.Session!;
-                Find<ComboBox>(window, "ActiveDatabaseBox").SelectedItem = otherDatabase;
-                await WaitUntilAsync(() => query.Operation is null && query.Database == otherDatabase,
+                var Previous = Query.Session!;
+                Find<ComboBox>(Window, "ActiveDatabaseBox").SelectedItem = OtherDatabase;
+                await WaitUntilAsync(() => Query.Operation is null && Query.Database == OtherDatabase,
                     "Switching PostgreSQL databases did not open the target database.");
-                Program.Check(query.Session != previous && !previous.IsConnected,
+                Program.Check(Query.Session != Previous && !Previous.IsConnected,
                     "Switching PostgreSQL databases should replace the tab's session.");
             }
         }
         finally
         {
-            if (window.IsVisible)
+            if (Window.IsVisible)
             {
-                await CloseAsync(window);
+                await CloseAsync(Window);
             }
-            directory.Delete(recursive: true);
+            DirectoryPath.Delete(recursive: true);
         }
         Console.WriteLine("PASS PostgreSQL connection, schemas, index search, completion, result grid, and configured database switch");
     }

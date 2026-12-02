@@ -4,8 +4,8 @@ namespace SqlWorkbay.SqlServer;
 
 public sealed partial class SqlServerCatalog
 {
-    public Task<IReadOnlyList<CatalogMemberPath>> ListMemberPathsAsync(string database, CancellationToken token) =>
-        ReadAsync(database, $"""
+    public Task<IReadOnlyList<CatalogMemberPath>> ListMemberPathsAsync(string Database, CancellationToken Token) =>
+        ReadAsync(Database, $"""
             WITH member_names AS (
                 SELECT object_id, name, {(int)CatalogPart.Columns} AS part FROM sys.columns
                 UNION ALL
@@ -27,8 +27,8 @@ public sealed partial class SqlServerCatalog
             JOIN sys.schemas AS s ON s.schema_id = o.schema_id
             WHERE o.is_ms_shipped = 0 AND (o.type = 'U' OR (o.type = 'V' AND m.part = {(int)CatalogPart.Columns}))
             ORDER BY s.name, o.name, m.part, m.name;
-            """, null, row => new CatalogMemberPath(
-                new DatabaseObject(row.GetString(0), row.GetString(1),
-                    row.GetString(2).TrimEnd() == "V" ? DatabaseObjectKind.View : DatabaseObjectKind.Table, database),
-                (CatalogPart)row.GetInt32(3), row.GetString(4)), token);
+            """, null, Row => new CatalogMemberPath(
+                new DatabaseObject(Row.GetString(0), Row.GetString(1),
+                    Row.GetString(2).TrimEnd() == "V" ? DatabaseObjectKind.View : DatabaseObjectKind.Table, Database),
+                (CatalogPart)Row.GetInt32(3), Row.GetString(4)), Token);
 }

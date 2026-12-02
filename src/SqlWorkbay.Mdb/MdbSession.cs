@@ -8,372 +8,372 @@ public sealed class MdbSession : IDatabaseSession
     private const int ColumnLimit = 256;
     private const int RowsPerBatch = 64;
     private const int BytesPerBatch = 2 * 1024 * 1024;
-    private readonly FileStream _file;
-    private readonly Jet3MdbReader _reader;
-    private readonly string _database;
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private bool _disposed;
+    private readonly FileStream File;
+    private readonly Jet3MdbReader Reader;
+    private readonly string Database;
+    private readonly SemaphoreSlim Gate = new(1, 1);
+    private bool Disposed;
 
-    internal MdbSession(FileStream file, Jet3MdbReader reader, string database)
+    internal MdbSession(FileStream FileArgument, Jet3MdbReader ReaderArgument, string TargetDatabase)
     {
-        _file = file;
-        _reader = reader;
-        _database = database;
+        File = FileArgument;
+        Reader = ReaderArgument;
+        Database = TargetDatabase;
     }
 
     public string ServerVersion => "Jet 3 (Access 97)";
-    public string? CurrentDatabase => IsConnected ? _database : null;
-    public bool IsConnected => !Volatile.Read(ref _disposed);
+    public string? CurrentDatabase => IsConnected ? Database : null;
+    public bool IsConnected => !Volatile.Read(ref Disposed);
 
-    public Task ChangeDatabaseAsync(string database, CancellationToken cancellationToken)
+    public Task ChangeDatabaseAsync(string TargetDatabase, CancellationToken Token)
     {
-        cancellationToken.ThrowIfCancellationRequested();
+        Token.ThrowIfCancellationRequested();
         ObjectDisposedException.ThrowIf(!IsConnected, this);
-        MdbCatalog.ValidateDatabase(_database, database);
+        MdbCatalog.ValidateDatabase(Database, TargetDatabase);
         return Task.CompletedTask;
     }
 
-    public async Task<QuerySummary> ExecuteAsync(string sql, Func<QueryUpdate, ValueTask> publish,
-        CancellationToken cancellationToken, int? defaultSelectLimit = null)
+    public async Task<QuerySummary> ExecuteAsync(string Sql, Func<QueryUpdate, ValueTask> Publish,
+        CancellationToken Token, int? DefaultSelectLimit = null)
     {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await Gate.WaitAsync(Token).ConfigureAwait(false);
         try
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            return await Task.Run(() => ReadAsync(sql, publish, cancellationToken, defaultSelectLimit), cancellationToken)
+            ObjectDisposedException.ThrowIf(Disposed, this);
+            return await Task.Run(() => ReadAsync(Sql, Publish, Token, DefaultSelectLimit), Token)
                 .ConfigureAwait(false);
         }
         finally
         {
-            _gate.Release();
+            Gate.Release();
         }
     }
 
     public async ValueTask DisposeAsync()
     {
-        await _gate.WaitAsync().ConfigureAwait(false);
+        await Gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (!_disposed)
+            if (!Disposed)
             {
-                Volatile.Write(ref _disposed, true);
-                await _file.DisposeAsync().ConfigureAwait(false);
+                Volatile.Write(ref Disposed, true);
+                await File.DisposeAsync().ConfigureAwait(false);
             }
         }
         finally
         {
-            _gate.Release();
+            Gate.Release();
         }
     }
 
-    private async Task<QuerySummary> ReadAsync(string sql, Func<QueryUpdate, ValueTask> publish,
-        CancellationToken token, int? defaultSelectLimit)
+    private async Task<QuerySummary> ReadAsync(string Sql, Func<QueryUpdate, ValueTask> Publish,
+        CancellationToken Token, int? DefaultSelectLimit)
     {
-        var select = MdbSelect.Parse(sql, token);
-        var columns = _reader.ReadColumns(select.Table);
-        if (columns.Count == 0)
+        var Select = MdbSelect.Parse(Sql, Token);
+        var Columns = Reader.ReadColumns(Select.Table);
+        if (Columns.Count == 0)
         {
-            throw new InvalidDataException($"Access table '{select.Table}' was not found.");
+            throw new InvalidDataException($"Access table '{Select.Table}' was not found.");
         }
 
-        var byName = columns.ToDictionary(column => column.Name, StringComparer.OrdinalIgnoreCase);
-        var all = select.Projection.Count == 0
-            ? columns.Select(column => (Column: column, Alias: (string?)null)).ToArray()
-            : select.Projection.Select(item => (Column: Resolve(item.Column), item.Alias)).ToArray();
-        var projected = all.Take(ColumnLimit).ToArray();
-        var filters = select.Where.Select(predicate => BindPredicate(Resolve(predicate.Column), predicate, token)).ToArray();
-        var sort = select.OrderBy.Select(item =>
+        var ByName = Columns.ToDictionary(Column => Column.Name, StringComparer.OrdinalIgnoreCase);
+        var All = Select.Projection.Count == 0
+            ? Columns.Select(Column => (Column: Column, Alias: (string?)null)).ToArray()
+            : Select.Projection.Select(Item => (Column: Resolve(Item.Column), Item.Alias)).ToArray();
+        var Projected = All.Take(ColumnLimit).ToArray();
+        var Filters = Select.Where.Select(Predicate => BindPredicate(Resolve(Predicate.Column), Predicate, Token)).ToArray();
+        var Sort = Select.OrderBy.Select(Item =>
         {
-            var column = Resolve(item.Column);
-            EnsureComparable(column);
-            return (column.Name, item.Descending);
+            var Column = Resolve(Item.Column);
+            EnsureComparable(Column);
+            return (Column.Name, Item.Descending);
         }).ToArray();
 
         // An explicit TOP controls the query. Otherwise the workspace's default limits the preview.
-        int? limit = select.Top ?? (defaultSelectLimit is > 0 ? defaultSelectLimit : null);
-        var sorted = sort.Length == 0 ? null :
-            new PriorityQueue<ResultRow, SortKey>(Comparer<SortKey>.Create((left, right) => CompareKeys(right, left)));
-        var batch = new List<ResultRow>(RowsPerBatch);
-        int batchBytes = 0;
-        long publishedRows = 0;
-        bool shortened = projected.Length < all.Length;
-        if (select.Where.Any(predicate => predicate.Comparison is MdbComparison.Like or MdbComparison.NotLike))
+        int? Limit = Select.Top ?? (DefaultSelectLimit is > 0 ? DefaultSelectLimit : null);
+        var Sorted = Sort.Length == 0 ? null :
+            new PriorityQueue<ResultRow, SortKey>(Comparer<SortKey>.Create((Left, Right) => CompareKeys(Right, Left)));
+        var Batch = new List<ResultRow>(RowsPerBatch);
+        int BatchBytes = 0;
+        long PublishedRows = 0;
+        bool Shortened = Projected.Length < All.Length;
+        if (Select.Where.Any(Predicate => Predicate.Comparison is MdbComparison.Like or MdbComparison.NotLike))
         {
-            await publish(new QueryWarning("MDB LIKE uses a C# pattern matcher with % and _ wildcards. Matches may differ from native SQL LIKE."))
+            await Publish(new QueryWarning("MDB LIKE uses a C# pattern matcher with % and _ wildcards. Matches may differ from native SQL LIKE."))
                 .ConfigureAwait(false);
         }
-        await publish(new ResultStarted(projected.Select(item => item.Alias ?? item.Column.Name).ToArray()))
+        await Publish(new ResultStarted(Projected.Select(Item => Item.Alias ?? Item.Column.Name).ToArray()))
             .ConfigureAwait(false);
 
-        long matched = 0;
-        foreach (var row in _reader.ReadRows(select.Table, token))
+        long Matched = 0;
+        foreach (var Row in Reader.ReadRows(Select.Table, Token))
         {
-            if (!filters.All(filter => filter(row)))
+            if (!Filters.All(Filter => Filter(Row)))
             {
                 continue;
             }
 
-            matched++;
-            if (sorted is null)
+            Matched++;
+            if (Sorted is null)
             {
-                if (matched > limit)
+                if (Matched > Limit)
                 {
-                    if (select.Top is not null)
+                    if (Select.Top is not null)
                     {
                         break;
                     }
                     continue;
                 }
-                await PublishRowAsync(FormatRow(row)).ConfigureAwait(false);
+                await PublishRowAsync(FormatRow(Row)).ConfigureAwait(false);
             }
             else
             {
-                var key = new SortKey(sort.Select(item => row[item.Name]).ToArray(), matched);
-                if (sorted.Count == limit && sorted.TryPeek(out _, out var last))
+                var Key = new SortKey(Sort.Select(Item => Row[Item.Name]).ToArray(), Matched);
+                if (Sorted.Count == Limit && Sorted.TryPeek(out _, out var Last))
                 {
-                    if (CompareKeys(key, last) >= 0)
+                    if (CompareKeys(Key, Last) >= 0)
                     {
                         continue;
                     }
-                    sorted.Dequeue();
+                    Sorted.Dequeue();
                 }
-                sorted.Enqueue(FormatRow(row), key);
+                Sorted.Enqueue(FormatRow(Row), Key);
             }
         }
 
-        if (sorted is not null)
+        if (Sorted is not null)
         {
-            var ordered = new ResultRow[sorted.Count];
-            for (int index = ordered.Length - 1; index >= 0; index--)
+            var Ordered = new ResultRow[Sorted.Count];
+            for (int Index = Ordered.Length - 1; Index >= 0; Index--)
             {
-                token.ThrowIfCancellationRequested();
-                ordered[index] = sorted.Dequeue();
+                Token.ThrowIfCancellationRequested();
+                Ordered[Index] = Sorted.Dequeue();
             }
-            foreach (var row in ordered)
+            foreach (var Row in Ordered)
             {
-                await PublishRowAsync(row).ConfigureAwait(false);
+                await PublishRowAsync(Row).ConfigureAwait(false);
             }
         }
 
-        if (batch.Count > 0)
+        if (Batch.Count > 0)
         {
-            await publish(new RowsReceived(batch.ToArray())).ConfigureAwait(false);
+            await Publish(new RowsReceived(Batch.ToArray())).ConfigureAwait(false);
         }
-        token.ThrowIfCancellationRequested();
-        long rowsRead = select.Top is null ? matched : publishedRows;
-        long? retained = rowsRead > publishedRows ? publishedRows : null;
-        await publish(new ResultFinished(rowsRead, shortened, retained)).ConfigureAwait(false);
-        return new QuerySummary(rowsRead, 1, null, shortened, retained);
+        Token.ThrowIfCancellationRequested();
+        long RowsRead = Select.Top is null ? Matched : PublishedRows;
+        long? Retained = RowsRead > PublishedRows ? PublishedRows : null;
+        await Publish(new ResultFinished(RowsRead, Shortened, Retained)).ConfigureAwait(false);
+        return new QuerySummary(RowsRead, 1, null, Shortened, Retained);
 
-        Jet3Column Resolve(MdbColumnReference reference)
+        Jet3Column Resolve(MdbColumnReference Reference)
         {
-            if (reference.Qualifier is not null &&
-                !string.Equals(reference.Qualifier, select.Alias ?? select.Table, StringComparison.OrdinalIgnoreCase))
+            if (Reference.Qualifier is not null &&
+                !string.Equals(Reference.Qualifier, Select.Alias ?? Select.Table, StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidDataException($"Access table or alias '{reference.Qualifier}' was not found.");
+                throw new InvalidDataException($"Access table or alias '{Reference.Qualifier}' was not found.");
             }
-            return byName.TryGetValue(reference.Name, out var column) ? column :
-                throw new InvalidDataException($"Access column '{reference.Name}' was not found in '{select.Table}'.");
+            return ByName.TryGetValue(Reference.Name, out var Column) ? Column :
+                throw new InvalidDataException($"Access column '{Reference.Name}' was not found in '{Select.Table}'.");
         }
 
-        int CompareKeys(SortKey left, SortKey right)
+        int CompareKeys(SortKey Left, SortKey Right)
         {
-            for (int index = 0; index < sort.Length; index++)
+            for (int Index = 0; Index < Sort.Length; Index++)
             {
-                int order = sort[index].Descending
-                    ? CompareValues(right.Values[index], left.Values[index])
-                    : CompareValues(left.Values[index], right.Values[index]);
-                if (order != 0)
+                int Order = Sort[Index].Descending
+                    ? CompareValues(Right.Values[Index], Left.Values[Index])
+                    : CompareValues(Left.Values[Index], Right.Values[Index]);
+                if (Order != 0)
                 {
-                    return order;
+                    return Order;
                 }
             }
-            return left.Position.CompareTo(right.Position);
+            return Left.Position.CompareTo(Right.Position);
         }
 
-        ResultRow FormatRow(Jet3Row row)
+        ResultRow FormatRow(Jet3Row Row)
         {
-            var values = new string?[projected.Length];
-            bool[]? truncated = null;
-            for (int index = 0; index < projected.Length; index++)
+            var Values = new string?[Projected.Length];
+            bool[]? Truncated = null;
+            for (int Index = 0; Index < Projected.Length; Index++)
             {
-                values[index] = FormatValue(row[projected[index].Column.Name], out bool partial);
-                if (partial)
+                Values[Index] = FormatValue(Row[Projected[Index].Column.Name], out bool Partial);
+                if (Partial)
                 {
-                    (truncated ??= new bool[projected.Length])[index] = true;
+                    (Truncated ??= new bool[Projected.Length])[Index] = true;
                 }
             }
-            return new ResultRow(values, truncated);
+            return new ResultRow(Values, Truncated);
         }
 
-        async ValueTask PublishRowAsync(ResultRow row)
+        async ValueTask PublishRowAsync(ResultRow Row)
         {
-            token.ThrowIfCancellationRequested();
-            publishedRows++;
-            shortened |= Enumerable.Range(0, projected.Length).Any(row.IsTruncated);
-            batch.Add(row);
-            batchBytes += row.EstimatedBytes;
-            if (publishedRows == 1 || batch.Count == RowsPerBatch || batchBytes >= BytesPerBatch)
+            Token.ThrowIfCancellationRequested();
+            PublishedRows++;
+            Shortened |= Enumerable.Range(0, Projected.Length).Any(Row.IsTruncated);
+            Batch.Add(Row);
+            BatchBytes += Row.EstimatedBytes;
+            if (PublishedRows == 1 || Batch.Count == RowsPerBatch || BatchBytes >= BytesPerBatch)
             {
-                await publish(new RowsReceived(batch.ToArray())).ConfigureAwait(false);
-                batch.Clear();
-                batchBytes = 0;
+                await Publish(new RowsReceived(Batch.ToArray())).ConfigureAwait(false);
+                Batch.Clear();
+                BatchBytes = 0;
             }
         }
     }
 
-    private Func<Jet3Row, bool> BindPredicate(Jet3Column column, MdbPredicate predicate, CancellationToken token)
+    private Func<Jet3Row, bool> BindPredicate(Jet3Column Column, MdbPredicate Predicate, CancellationToken Token)
     {
-        if (predicate.Comparison is MdbComparison.IsNull or MdbComparison.IsNotNull)
+        if (Predicate.Comparison is MdbComparison.IsNull or MdbComparison.IsNotNull)
         {
-            bool isNull = predicate.Comparison == MdbComparison.IsNull;
-            return row => (row[column.Name] == DBNull.Value) == isNull;
+            bool IsNull = Predicate.Comparison == MdbComparison.IsNull;
+            return Row => (Row[Column.Name] == DBNull.Value) == IsNull;
         }
 
-        if (predicate.Comparison is MdbComparison.Like or MdbComparison.NotLike)
+        if (Predicate.Comparison is MdbComparison.Like or MdbComparison.NotLike)
         {
-            if (column.Type is not (0x0a or 0x0c))
+            if (Column.Type is not (0x0a or 0x0c))
             {
-                throw new NotSupportedException($"MDB LIKE requires an Access Text or Memo column. '{column.Name}' is {column.TypeName}.");
+                throw new NotSupportedException($"MDB LIKE requires an Access Text or Memo column. '{Column.Name}' is {Column.TypeName}.");
             }
-            string pattern = (string)predicate.Literal!;
-            bool negate = predicate.Comparison == MdbComparison.NotLike;
-            return row => row.ReadPatternText(column.Name) is { } value && MatchesLike(value, pattern, token) != negate;
+            string Pattern = (string)Predicate.Literal!;
+            bool Negate = Predicate.Comparison == MdbComparison.NotLike;
+            return Row => Row.ReadPatternText(Column.Name) is { } Value && MatchesLike(Value, Pattern, Token) != Negate;
         }
 
-        EnsureComparable(column);
-        object comparison = CoerceLiteral(column, predicate.Literal);
-        return row =>
+        EnsureComparable(Column);
+        object Comparison = CoerceLiteral(Column, Predicate.Literal);
+        return Row =>
         {
-            object value = row[column.Name];
-            if (value == DBNull.Value)
+            object Value = Row[Column.Name];
+            if (Value == DBNull.Value)
             {
                 return false;
             }
-            int order = CompareValues(value, comparison);
-            return predicate.Comparison switch
+            int Order = CompareValues(Value, Comparison);
+            return Predicate.Comparison switch
             {
-                MdbComparison.Equal => order == 0,
-                MdbComparison.NotEqual => order != 0,
-                MdbComparison.Less => order < 0,
-                MdbComparison.AtMost => order <= 0,
-                MdbComparison.Greater => order > 0,
-                MdbComparison.AtLeast => order >= 0,
+                MdbComparison.Equal => Order == 0,
+                MdbComparison.NotEqual => Order != 0,
+                MdbComparison.Less => Order < 0,
+                MdbComparison.AtMost => Order <= 0,
+                MdbComparison.Greater => Order > 0,
+                MdbComparison.AtLeast => Order >= 0,
                 _ => throw new InvalidOperationException()
             };
         };
     }
 
-    private static bool MatchesLike(ReadOnlySpan<char> value, ReadOnlySpan<char> pattern, CancellationToken token)
+    private static bool MatchesLike(ReadOnlySpan<char> Value, ReadOnlySpan<char> Pattern, CancellationToken Token)
     {
-        int textIndex = 0;
-        int patternIndex = 0;
-        int lastWildcard = -1;
-        int wildcardEnd = 0;
-        int steps = 0;
-        while (textIndex < value.Length)
+        int TextIndex = 0;
+        int PatternIndex = 0;
+        int LastWildcard = -1;
+        int WildcardEnd = 0;
+        int Steps = 0;
+        while (TextIndex < Value.Length)
         {
-            if ((steps++ & 4095) == 0)
+            if ((Steps++ & 4095) == 0)
             {
-                token.ThrowIfCancellationRequested();
+                Token.ThrowIfCancellationRequested();
             }
-            if (patternIndex < pattern.Length)
+            if (PatternIndex < Pattern.Length)
             {
-                char next = pattern[patternIndex];
-                if (next == '%')
+                char Next = Pattern[PatternIndex];
+                if (Next == '%')
                 {
-                    lastWildcard = patternIndex++;
-                    wildcardEnd = textIndex;
+                    LastWildcard = PatternIndex++;
+                    WildcardEnd = TextIndex;
                     continue;
                 }
-                if (next == '_' || value.Slice(textIndex, 1).Equals(pattern.Slice(patternIndex, 1), StringComparison.OrdinalIgnoreCase))
+                if (Next == '_' || Value.Slice(TextIndex, 1).Equals(Pattern.Slice(PatternIndex, 1), StringComparison.OrdinalIgnoreCase))
                 {
-                    textIndex++;
-                    patternIndex++;
+                    TextIndex++;
+                    PatternIndex++;
                     continue;
                 }
             }
-            if (lastWildcard < 0)
+            if (LastWildcard < 0)
             {
                 return false;
             }
             // Let the most recent % absorb one more character before retrying the suffix.
-            patternIndex = lastWildcard + 1;
-            textIndex = ++wildcardEnd;
+            PatternIndex = LastWildcard + 1;
+            TextIndex = ++WildcardEnd;
         }
-        return pattern[patternIndex..].IndexOfAnyExcept('%') < 0;
+        return Pattern[PatternIndex..].IndexOfAnyExcept('%') < 0;
     }
 
-    private static void EnsureComparable(Jet3Column column)
+    private static void EnsureComparable(Jet3Column Column)
     {
-        if (!column.IsComparable)
+        if (!Column.IsComparable)
         {
-            throw new NotSupportedException($"Access MDB comparisons and sorting do not support {column.TypeName} fields.");
+            throw new NotSupportedException($"Access MDB comparisons and sorting do not support {Column.TypeName} fields.");
         }
     }
 
-    private static object CoerceLiteral(Jet3Column column, object? literal)
+    private static object CoerceLiteral(Jet3Column Column, object? Literal)
     {
-        return (column.Type, literal) switch
+        return (Column.Type, literal: Literal) switch
         {
-            (0x01, bool value) => value,
-            (>= 0x02 and <= 0x05, MdbNumber number) when decimal.TryParse(number.Text, NumberStyles.Float,
-                CultureInfo.InvariantCulture, out decimal value) => value,
-            (0x06, MdbNumber number) when float.TryParse(number.Text, NumberStyles.Float,
-                CultureInfo.InvariantCulture, out float value) && float.IsFinite(value) => value,
-            (0x07, MdbNumber number) when double.TryParse(number.Text, NumberStyles.Float,
-                CultureInfo.InvariantCulture, out double value) && double.IsFinite(value) => value,
-            (0x08, DateTime value) => value,
-            (0x0a, string value) => value,
-            (0x0f, string value) when Guid.TryParse(value, out var id) => id,
-            _ => throw new InvalidDataException($"The comparison value does not match '{column.Name}' ({column.TypeName}).")
+            (0x01, bool Value) => Value,
+            ( >= 0x02 and <= 0x05, MdbNumber Number) when decimal.TryParse(Number.Text, NumberStyles.Float,
+                CultureInfo.InvariantCulture, out decimal Value) => Value,
+            (0x06, MdbNumber Number) when float.TryParse(Number.Text, NumberStyles.Float,
+                CultureInfo.InvariantCulture, out float Value) && float.IsFinite(Value) => Value,
+            (0x07, MdbNumber Number) when double.TryParse(Number.Text, NumberStyles.Float,
+                CultureInfo.InvariantCulture, out double Value) && double.IsFinite(Value) => Value,
+            (0x08, DateTime Value) => Value,
+            (0x0a, string Value) => Value,
+            (0x0f, string Value) when Guid.TryParse(Value, out var Id) => Id,
+            _ => throw new InvalidDataException($"The comparison value does not match '{Column.Name}' ({Column.TypeName}).")
         };
     }
 
-    private int CompareValues(object left, object right)
+    private int CompareValues(object Left, object Right)
     {
-        if (ReferenceEquals(left, right))
+        if (ReferenceEquals(Left, Right))
         {
             return 0;
         }
-        if (left == DBNull.Value)
+        if (Left == DBNull.Value)
         {
             return -1;
         }
-        if (right == DBNull.Value)
+        if (Right == DBNull.Value)
         {
             return 1;
         }
-        if (left is string first && right is string second)
+        if (Left is string First && Right is string Second)
         {
-            return _reader.CompareText(first, second);
+            return Reader.CompareText(First, Second);
         }
-        if (right is decimal target)
+        if (Right is decimal Target)
         {
-            return Convert.ToDecimal(left, CultureInfo.InvariantCulture).CompareTo(target);
+            return Convert.ToDecimal(Left, CultureInfo.InvariantCulture).CompareTo(Target);
         }
-        return ((IComparable)left).CompareTo(right);
+        return ((IComparable)Left).CompareTo(Right);
     }
 
-    private static string? FormatValue(object value, out bool truncated)
+    private static string? FormatValue(object Value, out bool Truncated)
     {
-        truncated = false;
-        if (value is Jet3LongValue longValue)
+        Truncated = false;
+        if (Value is Jet3LongValue LongValue)
         {
-            truncated = longValue.Truncated;
-            return longValue.Text;
+            Truncated = LongValue.Truncated;
+            return LongValue.Text;
         }
-        if (value is byte[] bytes)
+        if (Value is byte[] Bytes)
         {
-            truncated = bytes.Length > Jet3MdbReader.BinaryPreviewLimit;
-            return "0x" + Convert.ToHexString(bytes.AsSpan(0, Math.Min(bytes.Length, Jet3MdbReader.BinaryPreviewLimit)));
+            Truncated = Bytes.Length > Jet3MdbReader.BinaryPreviewLimit;
+            return "0x" + Convert.ToHexString(Bytes.AsSpan(0, Math.Min(Bytes.Length, Jet3MdbReader.BinaryPreviewLimit)));
         }
-        return value switch
+        return Value switch
         {
             DBNull => null,
-            DateTime date => date.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture),
-            IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
-            _ => value.ToString()
+            DateTime Date => Date.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture),
+            IFormattable Formattable => Formattable.ToString(null, CultureInfo.InvariantCulture),
+            _ => Value.ToString()
         };
     }
 

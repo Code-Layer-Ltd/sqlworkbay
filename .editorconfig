@@ -1,0 +1,214 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = crlf
+
+[*.cs]
+dotnet_style_object_initializer = true:none
+csharp_style_namespace_declarations = file_scoped:error
+dotnet_sort_system_directives_first = true
+
+dotnet_diagnostic.IDE0004.severity = error
+dotnet_diagnostic.IDE0028.severity = none
+dotnet_diagnostic.IDE0033.severity = error
+dotnet_diagnostic.IDE0037.severity = none
+dotnet_diagnostic.IDE0042.severity = none
+dotnet_diagnostic.IDE0044.severity = error
+dotnet_diagnostic.IDE0054.severity = none
+dotnet_diagnostic.IDE0056.severity = none
+dotnet_diagnostic.IDE0057.severity = none
+dotnet_diagnostic.IDE0066.severity = none
+dotnet_diagnostic.IDE0071.severity = error
+dotnet_diagnostic.IDE0075.severity = none
+dotnet_diagnostic.IDE0079.severity = none
+dotnet_diagnostic.IDE0090.severity = none
+dotnet_diagnostic.IDE0180.severity = error
+dotnet_diagnostic.IDE0200.severity = error
+dotnet_diagnostic.IDE0220.severity = none
+dotnet_diagnostic.IDE0270.severity = none
+dotnet_diagnostic.IDE0290.severity = none
+dotnet_diagnostic.IDE0300.severity = error
+dotnet_diagnostic.IDE0305.severity = none
+dotnet_diagnostic.IDE1005.severity = error
+dotnet_diagnostic.IDE1006.severity = error
+
+dotnet_diagnostic.CA1041.severity = none
+dotnet_diagnostic.CA1069.severity = error
+dotnet_diagnostic.CA1510.severity = error
+dotnet_diagnostic.CA1513.severity = error
+dotnet_diagnostic.CA1514.severity = error
+dotnet_diagnostic.CA1802.severity = error
+dotnet_diagnostic.CA1820.severity = error
+dotnet_diagnostic.CA1821.severity = none
+dotnet_diagnostic.CA1822.severity = none
+dotnet_diagnostic.CA1823.severity = error
+dotnet_diagnostic.CA1825.severity = error
+dotnet_diagnostic.CA1826.severity = error
+dotnet_diagnostic.CA1827.severity = error
+dotnet_diagnostic.CA1828.severity = error
+dotnet_diagnostic.CA1829.severity = error
+dotnet_diagnostic.CA1830.severity = error
+dotnet_diagnostic.CA1831.severity = error
+dotnet_diagnostic.CA1832.severity = error
+dotnet_diagnostic.CA1833.severity = error
+dotnet_diagnostic.CA1834.severity = error
+dotnet_diagnostic.CA1835.severity = error
+dotnet_diagnostic.CA1836.severity = error
+dotnet_diagnostic.CA1837.severity = error
+dotnet_diagnostic.CA1838.severity = error
+dotnet_diagnostic.CA1839.severity = error
+dotnet_diagnostic.CA1840.severity = error
+dotnet_diagnostic.CA1841.severity = error
+dotnet_diagnostic.CA1842.severity = error
+dotnet_diagnostic.CA1843.severity = error
+dotnet_diagnostic.CA1844.severity = error
+dotnet_diagnostic.CA1845.severity = none
+dotnet_diagnostic.CA1846.severity = error
+dotnet_diagnostic.CA1847.severity = error
+dotnet_diagnostic.CA1848.severity = error
+dotnet_diagnostic.CA1849.severity = error
+dotnet_diagnostic.CA1850.severity = error
+dotnet_diagnostic.CA1851.severity = error
+dotnet_diagnostic.CA1853.severity = error
+dotnet_diagnostic.CA1854.severity = error
+dotnet_diagnostic.CA1858.severity = error
+dotnet_diagnostic.CA1859.severity = error
+dotnet_diagnostic.CA1860.severity = error
+dotnet_diagnostic.CA1864.severity = error
+dotnet_diagnostic.CA1865.severity = error
+dotnet_diagnostic.CA1866.severity = error
+dotnet_diagnostic.CA1867.severity = error
+dotnet_diagnostic.CA1868.severity = error
+dotnet_diagnostic.CA1869.severity = error
+dotnet_diagnostic.CA2016.severity = error
+dotnet_diagnostic.CA2021.severity = error
+dotnet_diagnostic.CA2208.severity = error
+dotnet_diagnostic.CA2245.severity = error
+dotnet_diagnostic.CA2249.severity = error
+dotnet_diagnostic.CA2263.severity = error
+dotnet_diagnostic.CA2264.severity = error
+dotnet_diagnostic.CA4014.severity = error
+
+dotnet_diagnostic.CS0067.severity = none
+dotnet_diagnostic.CS0105.severity = none
+dotnet_diagnostic.CS0108.severity = error
+dotnet_diagnostic.CS0114.severity = error
+dotnet_diagnostic.CS0168.severity = error
+dotnet_diagnostic.CS0219.severity = error
+dotnet_diagnostic.CS0252.severity = error
+dotnet_diagnostic.CS0612.severity = none
+dotnet_diagnostic.CS0618.severity = error
+dotnet_diagnostic.CS1570.severity = none
+dotnet_diagnostic.CS1591.severity = none
+dotnet_diagnostic.CS1998.severity = none
+dotnet_diagnostic.CS4014.severity = error
+dotnet_diagnostic.CS8524.severity = error
+dotnet_diagnostic.CS8597.severity = error
+dotnet_diagnostic.CS8600.severity = error
+dotnet_diagnostic.CS8601.severity = error
+dotnet_diagnostic.CS8602.severity = error
+dotnet_diagnostic.CS8603.severity = error
+dotnet_diagnostic.CS8604.severity = error
+dotnet_diagnostic.CS8605.severity = error
+dotnet_diagnostic.CS8618.severity = error
+dotnet_diagnostic.CS8619.severity = error
+dotnet_diagnostic.CS8620.severity = error
+dotnet_diagnostic.CS8621.severity = error
+dotnet_diagnostic.CS8622.severity = error
+dotnet_diagnostic.CS8625.severity = error
+dotnet_diagnostic.CS8629.severity = error
+dotnet_diagnostic.CS8632.severity = none
+dotnet_diagnostic.CS8714.severity = error
+dotnet_diagnostic.CS8762.severity = error
+dotnet_diagnostic.CS8764.severity = error
+dotnet_diagnostic.CS8765.severity = error
+dotnet_diagnostic.CS8974.severity = error
+dotnet_diagnostic.CS9236.severity = error
+dotnet_diagnostic.CS9336.severity = error
+dotnet_diagnostic.CS9179.severity = error
+
+dotnet_diagnostic.BL0012.severity = error
+
+dotnet_diagnostic.ASP0015.severity = error
+dotnet_diagnostic.ASP0018.severity = none
+dotnet_diagnostic.ASP0029.severity = none
+
+dotnet_diagnostic.RCS1001.severity = error
+dotnet_diagnostic.RCS1003.severity = none
+dotnet_diagnostic.RCS1015.severity = error
+dotnet_diagnostic.RCS1023.severity = error
+dotnet_diagnostic.RCS1033.severity = error
+dotnet_diagnostic.RCS1047.severity = error
+dotnet_diagnostic.RCS1048.severity = error
+dotnet_diagnostic.RCS1049.severity = error
+dotnet_diagnostic.RCS1057.severity = none
+dotnet_diagnostic.RCS1068.severity = error
+dotnet_diagnostic.RCS1074.severity = error
+dotnet_diagnostic.RCS1077.severity = error
+dotnet_diagnostic.RCS1097.severity = error
+dotnet_diagnostic.RCS1102.severity = error
+dotnet_diagnostic.RCS1112.severity = error
+dotnet_diagnostic.RCS1113.severity = error
+dotnet_diagnostic.RCS1118.severity = none
+dotnet_diagnostic.RCS1123.severity = error
+dotnet_diagnostic.RCS1130.severity = none
+dotnet_diagnostic.RCS1135.severity = none
+dotnet_diagnostic.RCS1139.severity = none
+dotnet_diagnostic.RCS1146.severity = error
+dotnet_diagnostic.RCS1154.severity = none
+dotnet_diagnostic.RCS1160.severity = error
+dotnet_diagnostic.RCS1170.severity = error
+dotnet_diagnostic.RCS1192.severity = warning
+dotnet_diagnostic.RCS1194.severity = none
+dotnet_diagnostic.RCS1197.severity = error
+dotnet_diagnostic.RCS1203.severity = error
+dotnet_diagnostic.RCS1205.severity = none
+dotnet_diagnostic.RCS1206.severity = error
+dotnet_diagnostic.RCS1212.severity = error
+dotnet_diagnostic.RCS1225.severity = none
+dotnet_diagnostic.RCS1235.severity = error
+dotnet_diagnostic.RCS1236.severity = error
+dotnet_diagnostic.RCS1246.severity = none
+dotnet_diagnostic.RCS1251.severity = error
+dotnet_diagnostic.RCS1259.severity = error
+dotnet_diagnostic.RCS1261.severity = error
+
+dotnet_diagnostic.MSTEST0017.severity = error
+dotnet_diagnostic.MSTEST0037.severity = error
+dotnet_diagnostic.MSTEST0044.severity = error
+dotnet_diagnostic.MSTEST0049.severity = error
+dotnet_diagnostic.MSTEST0068.severity = error
+dotnet_diagnostic.RS2008.severity = none
+
+# Async methods should have "Async" suffix
+dotnet_naming_rule.async_methods_end_in_async.symbols = any_async_methods
+dotnet_naming_rule.async_methods_end_in_async.style = end_in_async
+dotnet_naming_rule.async_methods_end_in_async.severity = warning
+
+dotnet_naming_symbols.any_async_methods.applicable_kinds = method
+dotnet_naming_symbols.any_async_methods.applicable_accessibilities = *
+dotnet_naming_symbols.any_async_methods.required_modifiers = async
+
+dotnet_naming_style.end_in_async.required_prefix =
+dotnet_naming_style.end_in_async.required_suffix = Async
+dotnet_naming_style.end_in_async.capitalization = pascal_case
+dotnet_naming_style.end_in_async.word_separator =
+
+dotnet_diagnostic.VSTHRD003.severity = none
+dotnet_diagnostic.VSTHRD103.severity = none
+dotnet_diagnostic.VSTHRD110.severity = none
+dotnet_diagnostic.VSTHRD200.severity = none
+dotnet_diagnostic.VSTHRD202.severity = none
+
+# PascalCase Style
+dotnet_naming_style.pascal_case_style.capitalization = pascal_case
+dotnet_naming_symbols.all_identifiers.applicable_kinds = namespace, class, enum, interface, property, local, field, parameter
+dotnet_naming_symbols.all_identifiers.applicable_accessibilities = *
+dotnet_naming_symbols.all_identifiers.required_modifiers =
+dotnet_naming_rule.all_identifiers_should_be_pascal_case.symbols = all_identifiers
+dotnet_naming_rule.all_identifiers_should_be_pascal_case.style = pascal_case_style
+dotnet_naming_rule.all_identifiers_should_be_pascal_case.severity = warning
+
+[*Controller.cs]
+dotnet_naming_rule.async_methods_end_in_async.severity = none

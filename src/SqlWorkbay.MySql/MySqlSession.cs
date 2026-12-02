@@ -14,178 +14,178 @@ public sealed partial class MySqlSession : ITransactionSession
     private const int CellCharacterLimit = 2_048;
     private const int BinaryByteLimit = 128;
 
-    private readonly MySqlConnection _connection;
-    private int? _appliedSelectLimit;
-    private readonly Dictionary<(string Schema, string Table), ResultEditMetadata> _resultEditMetadata = [];
+    private readonly MySqlConnection Connection;
+    private int? AppliedSelectLimit;
+    private readonly Dictionary<(string Schema, string Table), ResultEditMetadata> ResultEditMetadataCache = [];
 
-    private MySqlSession(MySqlConnection connection, MySqlConnection transactionObserver)
+    private MySqlSession(MySqlConnection ConnectionArgument, MySqlConnection TransactionObserverArgument)
     {
-        _connection = connection;
-        _transactionObserver = transactionObserver;
-        ServerVersion = connection.ServerVersion;
+        Connection = ConnectionArgument;
+        TransactionObserver = TransactionObserverArgument;
+        ServerVersion = ConnectionArgument.ServerVersion;
     }
 
     public string ServerVersion { get; }
-    public string? CurrentDatabase => IsConnected ? _connection.Database : null;
-    public bool IsConnected => _connection.State == ConnectionState.Open;
+    public string? CurrentDatabase => IsConnected ? Connection.Database : null;
+    public bool IsConnected => Connection.State == ConnectionState.Open;
 
     public static Task<MySqlSession> ConnectAsync(
-        MySqlConnectionOptions options,
-        CancellationToken cancellationToken) => ConnectAsync(options, options.Database, cancellationToken);
+        MySqlConnectionOptions Options,
+        CancellationToken Token) => ConnectAsync(Options, Options.Database, Token);
 
     public static async Task<MySqlSession> ConnectAsync(
-        MySqlConnectionOptions options,
-        string? database,
-        CancellationToken cancellationToken)
+        MySqlConnectionOptions Options,
+        string? Database,
+        CancellationToken Token)
     {
-        var connection = CreateConnection(options, database);
+        var Connection = CreateConnection(Options, Database);
         try
         {
-            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-            return new MySqlSession(connection, CreateConnection(options, database: null));
+            await Connection.OpenAsync(Token).ConfigureAwait(false);
+            return new MySqlSession(Connection, CreateConnection(Options, TargetDatabase: null));
         }
         catch
         {
-            await connection.DisposeAsync().ConfigureAwait(false);
+            await Connection.DisposeAsync().ConfigureAwait(false);
             throw;
         }
     }
 
-    internal static MySqlConnection CreateConnection(MySqlConnectionOptions options, string? database, bool noBackslashEscapes = false) =>
+    internal static MySqlConnection CreateConnection(MySqlConnectionOptions Options, string? TargetDatabase, bool NoBackslashEscapesArgument = false) =>
         new(new MySqlConnectionStringBuilder
         {
-            Server = options.Host,
-            Port = options.Port,
-            UserID = options.User,
-            Password = options.Password,
-            Database = database ?? "",
-            SslMode = options.TlsMode == MySqlTlsMode.VerifyIdentity ? MySqlSslMode.VerifyFull : MySqlSslMode.Required,
-            SslCa = options.TlsMode == MySqlTlsMode.VerifyIdentity ? options.CaCertificateFile : "",
+            Server = Options.Host,
+            Port = Options.Port,
+            UserID = Options.User,
+            Password = Options.Password,
+            Database = TargetDatabase ?? "",
+            SslMode = Options.TlsMode == MySqlTlsMode.VerifyIdentity ? MySqlSslMode.VerifyFull : MySqlSslMode.Required,
+            SslCa = Options.TlsMode == MySqlTlsMode.VerifyIdentity ? Options.CaCertificateFile : "",
             ConnectionTimeout = 8,
             DefaultCommandTimeout = 30,
             CancellationTimeout = 2,
             Pooling = false,
             AllowUserVariables = true,
-            NoBackslashEscapes = noBackslashEscapes,
+            NoBackslashEscapes = NoBackslashEscapesArgument,
             AllowZeroDateTime = true,
             TreatTinyAsBoolean = false,
             GuidFormat = MySqlGuidFormat.None,
             UseAffectedRows = true
         }.ConnectionString);
 
-    public Task ChangeDatabaseAsync(string database, CancellationToken cancellationToken) =>
-        _connection.ChangeDatabaseAsync(database, cancellationToken);
+    public Task ChangeDatabaseAsync(string Database, CancellationToken Token) =>
+        Connection.ChangeDatabaseAsync(Database, Token);
 
     public async Task<QuerySummary> ExecuteAsync(
-        string sql,
-        Func<QueryUpdate, ValueTask> publish,
-        CancellationToken cancellationToken,
-        int? defaultSelectLimit = null)
+        string Sql,
+        Func<QueryUpdate, ValueTask> Publish,
+        CancellationToken Token,
+        int? DefaultSelectLimit = null)
     {
-        _resultEditMetadata.Clear();
-        await ApplyDefaultSelectLimitAsync(defaultSelectLimit, cancellationToken).ConfigureAwait(false);
-        using var command = new MySqlCommand(sql, _connection);
-        await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken)
+        ResultEditMetadataCache.Clear();
+        await ApplyDefaultSelectLimitAsync(DefaultSelectLimit, Token).ConfigureAwait(false);
+        await using var Command = new MySqlCommand(Sql, Connection);
+        await using var Reader = await Command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, Token)
             .ConfigureAwait(false);
 
-        long totalRows = 0;
-        int setCount = 0;
-        bool anyPreviewLimited = false;
-        bool editableSelect = MySqlUpdateGuard.IsSingleSelect(sql);
-        var binaryBuffer = new byte[BinaryByteLimit];
+        long TotalRows = 0;
+        int SetCount = 0;
+        bool AnyPreviewLimited = false;
+        bool EditableSelect = MySqlUpdateGuard.IsSingleSelect(Sql);
+        var BinaryBuffer = new byte[BinaryByteLimit];
 
         do
         {
-            if (reader.FieldCount == 0)
+            if (Reader.FieldCount == 0)
             {
                 continue;
             }
 
-            setCount++;
-            int columnCount = Math.Min(reader.FieldCount, PreviewColumnLimit);
-            var columnTypes = new string[columnCount];
-            var fieldTypes = new Type[columnCount];
-            var names = new string[columnCount];
-            var origins = editableSelect ? new ResultColumnOrigin?[columnCount] : null;
-            var schema = editableSelect ? reader.GetColumnSchema() : null;
-            for (int index = 0; index < columnCount; index++)
+            SetCount++;
+            int ColumnCount = Math.Min(Reader.FieldCount, PreviewColumnLimit);
+            var ColumnTypes = new string[ColumnCount];
+            var FieldTypes = new Type[ColumnCount];
+            var Names = new string[ColumnCount];
+            var Origins = EditableSelect ? new ResultColumnOrigin?[ColumnCount] : null;
+            var Schema = EditableSelect ? await Reader.GetColumnSchemaAsync(Token).ConfigureAwait(false) : null;
+            for (int Index = 0; Index < ColumnCount; Index++)
             {
-                names[index] = reader.GetName(index);
-                columnTypes[index] = reader.GetDataTypeName(index);
-                fieldTypes[index] = reader.GetFieldType(index);
-                if (schema?[index] is MySqlDbColumn
+                Names[Index] = Reader.GetName(Index);
+                ColumnTypes[Index] = Reader.GetDataTypeName(Index);
+                FieldTypes[Index] = Reader.GetFieldType(Index);
+                if (Schema?[Index] is MySqlDbColumn
                     {
-                        BaseSchemaName: { Length: > 0 } schemaName, BaseTableName: { Length: > 0 } tableName,
-                        BaseColumnName: { Length: > 0 } columnName, TableName: { Length: > 0 } tableAlias
+                        BaseSchemaName: { Length: > 0 } SchemaName, BaseTableName: { Length: > 0 } TableName,
+                        BaseColumnName: { Length: > 0 } ColumnName, TableName: { Length: > 0 } TableAlias
                     })
                 {
-                    origins![index] = new ResultColumnOrigin(schemaName, tableName, columnName, tableAlias);
+                    Origins![Index] = new ResultColumnOrigin(SchemaName, TableName, ColumnName, TableAlias);
                 }
             }
 
-            await PublishAsync(new ResultStarted(names, origins)).ConfigureAwait(false);
-            long rowsRead = 0;
-            bool previewLimited = columnCount < reader.FieldCount;
-            var batch = new List<ResultRow>(RowsPerBatch);
-            int batchBytes = 0;
-            long lastPublish = Stopwatch.GetTimestamp();
+            await PublishAsync(new ResultStarted(Names, Origins)).ConfigureAwait(false);
+            long RowsRead = 0;
+            bool PreviewLimited = ColumnCount < Reader.FieldCount;
+            var Batch = new List<ResultRow>(RowsPerBatch);
+            int BatchBytes = 0;
+            long LastPublish = Stopwatch.GetTimestamp();
 
             try
             {
-                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                while (await Reader.ReadAsync(Token).ConfigureAwait(false))
                 {
-                    rowsRead++;
-                    var values = new string?[columnCount];
-                    bool[]? truncated = null;
-                    for (int index = 0; index < columnCount; index++)
+                    RowsRead++;
+                    var Values = new string?[ColumnCount];
+                    bool[]? Truncated = null;
+                    for (int Index = 0; Index < ColumnCount; Index++)
                     {
-                        values[index] = FormatValue(reader, index, fieldTypes[index], columnTypes[index], binaryBuffer, out bool shortened);
-                        if (shortened)
+                        Values[Index] = FormatValue(Reader, Index, FieldTypes[Index], ColumnTypes[Index], BinaryBuffer, out bool Shortened);
+                        if (Shortened)
                         {
-                            (truncated ??= new bool[columnCount])[index] = true;
-                            previewLimited = true;
+                            (Truncated ??= new bool[ColumnCount])[Index] = true;
+                            PreviewLimited = true;
                         }
                     }
 
-                    var row = new ResultRow(values, truncated);
-                    batch.Add(row);
-                    batchBytes += row.EstimatedBytes;
-                    if (rowsRead == 1 || batch.Count == RowsPerBatch || batchBytes >= BytesPerBatch ||
-                        Stopwatch.GetElapsedTime(lastPublish).TotalMilliseconds >= 50)
+                    var Row = new ResultRow(Values, Truncated);
+                    Batch.Add(Row);
+                    BatchBytes += Row.EstimatedBytes;
+                    if (RowsRead == 1 || Batch.Count == RowsPerBatch || BatchBytes >= BytesPerBatch ||
+                        Stopwatch.GetElapsedTime(LastPublish).TotalMilliseconds >= 50)
                     {
-                        await PublishRowsAsync(batch, PublishAsync).ConfigureAwait(false);
-                        batchBytes = 0;
-                        lastPublish = Stopwatch.GetTimestamp();
+                        await PublishRowsAsync(Batch, PublishAsync).ConfigureAwait(false);
+                        BatchBytes = 0;
+                        LastPublish = Stopwatch.GetTimestamp();
                     }
                 }
             }
             finally
             {
-                if (batch.Count > 0)
+                if (Batch.Count > 0)
                 {
-                    await PublishRowsAsync(batch, PublishAsync).ConfigureAwait(false);
+                    await PublishRowsAsync(Batch, PublishAsync).ConfigureAwait(false);
                 }
             }
 
-            await PublishAsync(new ResultFinished(rowsRead, previewLimited)).ConfigureAwait(false);
+            await PublishAsync(new ResultFinished(RowsRead, PreviewLimited)).ConfigureAwait(false);
 
-            totalRows += rowsRead;
-            anyPreviewLimited |= previewLimited;
+            TotalRows += RowsRead;
+            AnyPreviewLimited |= PreviewLimited;
         }
-        while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false));
+        while (await Reader.NextResultAsync(Token).ConfigureAwait(false));
 
-        return new QuerySummary(totalRows, setCount, ReadAffectedRows(reader), anyPreviewLimited);
+        return new QuerySummary(TotalRows, SetCount, ReadAffectedRows(Reader), AnyPreviewLimited);
 
-        async ValueTask PublishAsync(QueryUpdate update)
+        async ValueTask PublishAsync(QueryUpdate Update)
         {
             try
             {
-                await publish(update).ConfigureAwait(false);
+                await Publish(Update).ConfigureAwait(false);
             }
             catch
             {
                 // Stop the server read if the client can no longer store or display the results.
-                command.Cancel();
+                Command.Cancel();
                 throw;
             }
         }
@@ -195,231 +195,231 @@ public sealed partial class MySqlSession : ITransactionSession
     {
         try
         {
-            await _connection.DisposeAsync().ConfigureAwait(false);
+            await Connection.DisposeAsync().ConfigureAwait(false);
         }
         finally
         {
-            await _transactionObserver.DisposeAsync().ConfigureAwait(false);
+            await TransactionObserver.DisposeAsync().ConfigureAwait(false);
         }
     }
 
     public async Task<MySqlExecutionPlan> ExplainAsync(
-        string sql, CancellationToken cancellationToken, int? defaultSelectLimit = null)
+        string Sql, CancellationToken Token, int? DefaultSelectLimit = null)
     {
-        string explain = MySqlStatements.Explain(sql);
-        await ApplyDefaultSelectLimitAsync(defaultSelectLimit, cancellationToken).ConfigureAwait(false);
-        using var command = new MySqlCommand(explain, _connection);
-        object? result = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
-        cancellationToken.ThrowIfCancellationRequested();
-        return result is string json
-            ? MySqlExecutionPlan.FromJson(json)
+        string Explain = MySqlStatements.Explain(Sql);
+        await ApplyDefaultSelectLimitAsync(DefaultSelectLimit, Token).ConfigureAwait(false);
+        await using var Command = new MySqlCommand(Explain, Connection);
+        object? Result = await Command.ExecuteScalarAsync(Token).ConfigureAwait(false);
+        Token.ThrowIfCancellationRequested();
+        return Result is string Json
+            ? MySqlExecutionPlan.FromJson(Json)
             : throw new InvalidOperationException("MySQL did not return a JSON execution plan.");
     }
 
     public async Task<ExecutionPlan> CaptureActualPlanAsync(
-        string sql, CancellationToken token, int? defaultSelectLimit = null)
+        string Sql, CancellationToken Token, int? DefaultSelectLimit = null)
     {
-        string analyze = MySqlStatements.Analyze(sql, ServerVersion);
-        await ApplyDefaultSelectLimitAsync(defaultSelectLimit, token).ConfigureAwait(false);
-        using var command = new MySqlCommand(analyze, _connection);
-        object? result = await command.ExecuteScalarAsync(token).ConfigureAwait(false);
-        token.ThrowIfCancellationRequested();
-        return result is string tree
-            ? MySqlActualPlan.Read(tree)
+        string Analyze = MySqlStatements.Analyze(Sql, ServerVersion);
+        await ApplyDefaultSelectLimitAsync(DefaultSelectLimit, Token).ConfigureAwait(false);
+        await using var Command = new MySqlCommand(Analyze, Connection);
+        object? Result = await Command.ExecuteScalarAsync(Token).ConfigureAwait(false);
+        Token.ThrowIfCancellationRequested();
+        return Result is string Tree
+            ? MySqlActualPlan.Read(Tree)
             : throw new InvalidOperationException("MySQL did not return its actual execution plan.");
     }
 
     public async Task<MySqlResultEdit> PrepareResultEditAsync(
-        IReadOnlyList<ResultColumnOrigin?> origins, ResultRow row, int ordinal, CancellationToken cancellationToken)
+        IReadOnlyList<ResultColumnOrigin?> Origins, ResultRow Row, int Ordinal, CancellationToken Token)
     {
-        var target = origins[ordinal] ?? throw new InvalidOperationException("The selected cell has no source table column.");
-        var key = (target.Schema, target.Table);
-        if (!_resultEditMetadata.TryGetValue(key, out var metadata))
+        var Target = Origins[Ordinal] ?? throw new InvalidOperationException("The selected cell has no source table column.");
+        var Key = (Target.Schema, Target.Table);
+        if (!ResultEditMetadataCache.TryGetValue(Key, out var Metadata))
         {
-            metadata = await ReadEditMetadataAsync(target, cancellationToken).ConfigureAwait(false);
-            _resultEditMetadata[key] = metadata;
+            Metadata = await ReadEditMetadataAsync(Target, Token).ConfigureAwait(false);
+            ResultEditMetadataCache[Key] = Metadata;
         }
-        return MySqlResultEdit.Create(target, origins, row, ordinal, metadata);
+        return MySqlResultEdit.Create(Target, Origins, Row, Ordinal, Metadata);
     }
 
     public async Task<int> ApplyResultEditAsync(
-        MySqlResultEdit edit, string? value, CancellationToken cancellationToken)
+        MySqlResultEdit Edit, string? Value, CancellationToken Token)
     {
-        var metadata = await ReadEditMetadataAsync(edit.Target, cancellationToken).ConfigureAwait(false);
-        edit.VerifyMetadata(metadata);
-        using var command = new MySqlCommand(edit.BuildSql(value), _connection);
-        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        var Metadata = await ReadEditMetadataAsync(Edit.Target, Token).ConfigureAwait(false);
+        Edit.VerifyMetadata(Metadata);
+        await using var Command = new MySqlCommand(Edit.BuildSql(Value), Connection);
+        return await Command.ExecuteNonQueryAsync(Token).ConfigureAwait(false);
     }
 
-    public async Task ApplyResultUpdatesAsync(IReadOnlyList<MySqlResultUpdate> updates,
-        Action<MySqlResultUpdate> rowApplied, CancellationToken cancellationToken,
-        Action<MySqlResultUpdate, ResultRow>? rowReadBack = null)
+    public async Task ApplyResultUpdatesAsync(IReadOnlyList<MySqlResultUpdate> Updates,
+        Action<MySqlResultUpdate> RowApplied, CancellationToken Token,
+        Action<MySqlResultUpdate, ResultRow>? RowReadBack = null)
     {
-        var currentMetadata = new Dictionary<(string Schema, string Table), ResultEditMetadata>();
-        foreach (var change in updates.SelectMany(update => update.Changes))
+        var CurrentMetadata = new Dictionary<(string Schema, string Table), ResultEditMetadata>();
+        foreach (var Change in Updates.SelectMany(Update => Update.Changes))
         {
-            var target = change.Edit.Target;
-            var key = (target.Schema, target.Table);
-            if (!currentMetadata.TryGetValue(key, out var metadata))
+            var Target = Change.Edit.Target;
+            var Key = (Target.Schema, Target.Table);
+            if (!CurrentMetadata.TryGetValue(Key, out var Metadata))
             {
-                metadata = await ReadEditMetadataAsync(target, cancellationToken).ConfigureAwait(false);
-                currentMetadata.Add(key, metadata);
-                _resultEditMetadata[key] = metadata;
+                Metadata = await ReadEditMetadataAsync(Target, Token).ConfigureAwait(false);
+                CurrentMetadata.Add(Key, Metadata);
+                ResultEditMetadataCache[Key] = Metadata;
             }
-            change.Edit.VerifyMetadata(metadata);
+            Change.Edit.VerifyMetadata(Metadata);
         }
 
-        for (int index = 0; index < updates.Count; index++)
+        for (int Index = 0; Index < Updates.Count; Index++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var update = updates[index];
-            using var command = new MySqlCommand(update.Sql, _connection);
-            if (await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 0)
+            Token.ThrowIfCancellationRequested();
+            var Update = Updates[Index];
+            await using var Command = new MySqlCommand(Update.Sql, Connection);
+            if (await Command.ExecuteNonQueryAsync(Token).ConfigureAwait(false) == 0)
             {
-                throw new InvalidOperationException($"Update {index + 1} affected no rows. The original row or values may have changed.");
+                throw new InvalidOperationException($"Update {Index + 1} affected no rows. The original row or values may have changed.");
             }
-            rowApplied(update);
-            if (rowReadBack is not null)
+            RowApplied(Update);
+            if (RowReadBack is not null)
             {
-                rowReadBack(update, await ReadUpdatedRowAsync(update, cancellationToken).ConfigureAwait(false));
+                RowReadBack(Update, await ReadUpdatedRowAsync(Update, Token).ConfigureAwait(false));
             }
         }
     }
 
-    private async Task<ResultRow> ReadUpdatedRowAsync(MySqlResultUpdate update, CancellationToken cancellationToken)
+    private async Task<ResultRow> ReadUpdatedRowAsync(MySqlResultUpdate Update, CancellationToken Token)
     {
-        using var command = new MySqlCommand(update.ReadBackSql, _connection);
-        await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SingleRow, cancellationToken).ConfigureAwait(false);
-        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        await using var Command = new MySqlCommand(Update.ReadBackSql, Connection);
+        await using var Reader = await Command.ExecuteReaderAsync(CommandBehavior.SingleRow, Token).ConfigureAwait(false);
+        if (!await Reader.ReadAsync(Token).ConfigureAwait(false))
         {
             throw new InvalidOperationException("The update ran, but the row could not be read back. Rerun the query to refresh it.");
         }
 
-        var values = new string?[reader.FieldCount];
-        bool[]? truncated = null;
-        var binaryBuffer = new byte[BinaryByteLimit];
-        for (int ordinal = 0; ordinal < values.Length; ordinal++)
+        var Values = new string?[Reader.FieldCount];
+        bool[]? Truncated = null;
+        var BinaryBuffer = new byte[BinaryByteLimit];
+        for (int Ordinal = 0; Ordinal < Values.Length; Ordinal++)
         {
-            values[ordinal] = FormatValue(reader, ordinal, reader.GetFieldType(ordinal), reader.GetDataTypeName(ordinal), binaryBuffer,
-                out bool shortened);
-            if (shortened)
+            Values[Ordinal] = FormatValue(Reader, Ordinal, Reader.GetFieldType(Ordinal), Reader.GetDataTypeName(Ordinal), BinaryBuffer,
+                out bool Shortened);
+            if (Shortened)
             {
-                (truncated ??= new bool[values.Length])[ordinal] = true;
+                (Truncated ??= new bool[Values.Length])[Ordinal] = true;
             }
         }
-        return new ResultRow(values, truncated);
+        return new ResultRow(Values, Truncated);
     }
 
-    private async Task<ResultEditMetadata> ReadEditMetadataAsync(ResultColumnOrigin target, CancellationToken cancellationToken)
+    private async Task<ResultEditMetadata> ReadEditMetadataAsync(ResultColumnOrigin Target, CancellationToken Token)
     {
-        string table = MySqlStatements.QualifiedName(target.Schema, target.Table);
-        using var columnsCommand = new MySqlCommand($"SHOW FULL COLUMNS FROM {table}", _connection);
-        var columns = new List<ResultEditColumn>();
-        await using (var reader = await columnsCommand.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        string Table = MySqlStatements.QualifiedName(Target.Schema, Target.Table);
+        await using var ColumnsCommand = new MySqlCommand($"SHOW FULL COLUMNS FROM {Table}", Connection);
+        var Columns = new List<ResultEditColumn>();
+        await using (var Reader = await ColumnsCommand.ExecuteReaderAsync(Token).ConfigureAwait(false))
         {
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            while (await Reader.ReadAsync(Token).ConfigureAwait(false))
             {
-                columns.Add(new ResultEditColumn(reader.GetString("Field"), reader.GetString("Type"),
-                    reader.GetString("Null") == "YES", reader.GetString("Extra"),
-                    reader.IsDBNull("Collation") ? null : reader.GetString("Collation")));
+                Columns.Add(new ResultEditColumn(Reader.GetString("Field"), Reader.GetString("Type"),
+                    Reader.GetString("Null") == "YES", Reader.GetString("Extra"),
+                    await Reader.IsDBNullAsync("Collation", Token).ConfigureAwait(false) ? null : Reader.GetString("Collation")));
             }
         }
 
-        using var indexCommand = new MySqlCommand($"SHOW INDEX FROM {table} WHERE Key_name = 'PRIMARY'", _connection);
-        var keyColumns = new SortedDictionary<int, string>();
-        await using (var reader = await indexCommand.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        await using var IndexCommand = new MySqlCommand($"SHOW INDEX FROM {Table} WHERE Key_name = 'PRIMARY'", Connection);
+        var KeyColumns = new SortedDictionary<int, string>();
+        await using (var Reader = await IndexCommand.ExecuteReaderAsync(Token).ConfigureAwait(false))
         {
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            while (await Reader.ReadAsync(Token).ConfigureAwait(false))
             {
-                keyColumns.Add(reader.GetInt32("Seq_in_index"), reader.GetString("Column_name"));
+                KeyColumns.Add(Reader.GetInt32("Seq_in_index"), Reader.GetString("Column_name"));
             }
         }
 
-        return new ResultEditMetadata(columns, keyColumns.Values.ToArray());
+        return new ResultEditMetadata(Columns, KeyColumns.Values.ToArray());
     }
 
-    private async Task ApplyDefaultSelectLimitAsync(int? defaultSelectLimit, CancellationToken cancellationToken)
+    private async Task ApplyDefaultSelectLimitAsync(int? DefaultSelectLimit, CancellationToken Token)
     {
-        if (defaultSelectLimit is not int limit || _appliedSelectLimit == limit)
+        if (DefaultSelectLimit is not int Limit || AppliedSelectLimit == Limit)
         {
             return;
         }
 
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
-        using var command = new MySqlCommand("SET SESSION sql_select_limit = @rowLimit", _connection);
-        command.Parameters.AddWithValue("@rowLimit", limit);
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        _appliedSelectLimit = limit;
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Limit);
+        await using var Command = new MySqlCommand("SET SESSION sql_select_limit = @rowLimit", Connection);
+        Command.Parameters.AddWithValue("@rowLimit", Limit);
+        await Command.ExecuteNonQueryAsync(Token).ConfigureAwait(false);
+        AppliedSelectLimit = Limit;
     }
 
-    private static ValueTask PublishRowsAsync(List<ResultRow> batch, Func<QueryUpdate, ValueTask> publish)
+    private static ValueTask PublishRowsAsync(List<ResultRow> Batch, Func<QueryUpdate, ValueTask> Publish)
     {
-        var update = new RowsReceived(batch.ToArray());
-        batch.Clear();
-        return publish(update);
+        var Update = new RowsReceived(Batch.ToArray());
+        Batch.Clear();
+        return Publish(Update);
     }
 
     private static string? FormatValue(
-        MySqlDataReader reader, int index, Type fieldType, string columnType, byte[] binaryBuffer, out bool shortened)
+        MySqlDataReader Reader, int Index, Type FieldType, string ColumnType, byte[] BinaryBuffer, out bool Shortened)
     {
-        shortened = false;
-        if (reader.IsDBNull(index))
+        Shortened = false;
+        if (Reader.IsDBNull(Index))
         {
             return null;
         }
 
-        if (fieldType == typeof(byte[]))
+        if (FieldType == typeof(byte[]))
         {
-            long length = reader.GetBytes(index, 0, null, 0, 0);
-            int count = (int)Math.Min(length, binaryBuffer.Length);
-            reader.GetBytes(index, 0, binaryBuffer, 0, count);
-            string hex = "0x" + Convert.ToHexString(binaryBuffer.AsSpan(0, count));
-            shortened = count < length;
-            return count < length ? hex + "…" : hex;
+            long Length = Reader.GetBytes(Index, 0, null, 0, 0);
+            int Count = (int)Math.Min(Length, BinaryBuffer.Length);
+            Reader.GetBytes(Index, 0, BinaryBuffer, 0, Count);
+            string Hex = "0x" + Convert.ToHexString(BinaryBuffer.AsSpan(0, Count));
+            Shortened = Count < Length;
+            return Count < Length ? Hex + "…" : Hex;
         }
 
-        if (fieldType == typeof(decimal))
+        if (FieldType == typeof(decimal))
         {
-            return reader.GetMySqlDecimal(index).ToString();
+            return Reader.GetMySqlDecimal(Index).ToString();
         }
 
-        string text = reader.GetValue(index) switch
+        string Text = Reader.GetValue(Index) switch
         {
-            MySqlDateTime date => FormatDateTime(date, columnType == "DATE"),
-            IFormattable value => value.ToString(null, CultureInfo.InvariantCulture),
-            object value => value.ToString() ?? ""
+            MySqlDateTime Date => FormatDateTime(Date, ColumnType == "DATE"),
+            IFormattable Value => Value.ToString(null, CultureInfo.InvariantCulture),
+            object Value => Value.ToString() ?? ""
         };
 
-        if (text.Length <= CellCharacterLimit)
+        if (Text.Length <= CellCharacterLimit)
         {
-            return text;
+            return Text;
         }
 
-        shortened = true;
-        int end = char.IsHighSurrogate(text[CellCharacterLimit - 1]) ? CellCharacterLimit - 1 : CellCharacterLimit;
-        return string.Concat(text.AsSpan(0, end), "…");
+        Shortened = true;
+        int End = char.IsHighSurrogate(Text[CellCharacterLimit - 1]) ? CellCharacterLimit - 1 : CellCharacterLimit;
+        return string.Concat(Text.AsSpan(0, End), "…");
     }
 
-    private static string FormatDateTime(MySqlDateTime value, bool dateOnly)
+    private static string FormatDateTime(MySqlDateTime Value, bool DateOnly)
     {
-        string date = FormattableString.Invariant($"{value.Year:D4}-{value.Month:D2}-{value.Day:D2}");
-        if (dateOnly)
+        string Date = FormattableString.Invariant($"{Value.Year:D4}-{Value.Month:D2}-{Value.Day:D2}");
+        if (DateOnly)
         {
-            return date;
+            return Date;
         }
 
-        string time = FormattableString.Invariant($"{value.Hour:D2}:{value.Minute:D2}:{value.Second:D2}");
-        return value.Microsecond == 0
-            ? $"{date} {time}"
-            : FormattableString.Invariant($"{date} {time}.{value.Microsecond:D6}");
+        string Time = FormattableString.Invariant($"{Value.Hour:D2}:{Value.Minute:D2}:{Value.Second:D2}");
+        return Value.Microsecond == 0
+            ? $"{Date} {Time}"
+            : FormattableString.Invariant($"{Date} {Time}.{Value.Microsecond:D6}");
     }
 
-    private static int? ReadAffectedRows(MySqlDataReader reader)
+    private static int? ReadAffectedRows(MySqlDataReader Reader)
     {
         try
         {
-            int rows = reader.RecordsAffected;
-            return rows >= 0 ? rows : null;
+            int Rows = Reader.RecordsAffected;
+            return Rows >= 0 ? Rows : null;
         }
         catch (OverflowException)
         {

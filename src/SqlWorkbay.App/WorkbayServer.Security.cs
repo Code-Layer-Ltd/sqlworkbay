@@ -4,42 +4,42 @@ namespace SqlWorkbay.App;
 
 internal sealed partial class WorkbayServer
 {
-    internal Task<SecurityPrincipals> ListSecurityPrincipalsAsync(string? database, CancellationToken token) =>
-        MySql?.ListSecurityPrincipalsAsync(token) ?? SqlServer!.ListSecurityPrincipalsAsync(database, token);
+    internal Task<SecurityPrincipals> ListSecurityPrincipalsAsync(string? Database, CancellationToken Token) =>
+        MySql?.ListSecurityPrincipalsAsync(Token) ?? SqlServer!.ListSecurityPrincipalsAsync(Database, Token);
 
-    internal Task<SecurityDetails> ReadSecurityDetailsAsync(string? database, SecurityPrincipal principal, CancellationToken token) =>
-        MySql?.ReadSecurityDetailsAsync(principal, token) ?? SqlServer!.ReadSecurityDetailsAsync(database, principal, token);
+    internal Task<SecurityDetails> ReadSecurityDetailsAsync(string? Database, SecurityPrincipal Principal, CancellationToken Token) =>
+        MySql?.ReadSecurityDetailsAsync(Principal, Token) ?? SqlServer!.ReadSecurityDetailsAsync(Database, Principal, Token);
 
-    internal Task<IReadOnlyList<string>> ListPermissionChoicesAsync(string? database, SecurityPermissionScope scope, CancellationToken token) =>
-        MySql?.ListPermissionChoicesAsync(scope, token) ?? SqlServer!.ListPermissionChoicesAsync(database, scope, token);
+    internal Task<IReadOnlyList<string>> ListPermissionChoicesAsync(string? Database, SecurityPermissionScope Scope, CancellationToken Token) =>
+        MySql?.ListPermissionChoicesAsync(Scope, Token) ?? SqlServer!.ListPermissionChoicesAsync(Database, Scope, Token);
 
-    internal Task<SecurityStatement> BuildSecurityStatementAsync(string? database, SecurityChange change, CancellationToken token) =>
-        MySql?.BuildSecurityStatementAsync(change, token) ?? SqlServer!.BuildSecurityStatementAsync(database, change, token);
+    internal Task<SecurityStatement> BuildSecurityStatementAsync(string? Database, SecurityChange Change, CancellationToken Token) =>
+        MySql?.BuildSecurityStatementAsync(Change, Token) ?? SqlServer!.BuildSecurityStatementAsync(Database, Change, Token);
 
-    internal Task ExecuteSecurityStatementAsync(string? database, SecurityStatement statement, string? password, CancellationToken token) =>
-        MySql?.ExecuteSecurityStatementAsync(statement, password, token) ??
-        SqlServer!.ExecuteSecurityStatementAsync(database, statement, password, token);
+    internal Task ExecuteSecurityStatementAsync(string? Database, SecurityStatement Statement, string? Password, CancellationToken Token) =>
+        MySql?.ExecuteSecurityStatementAsync(Statement, Password, Token) ??
+        SqlServer!.ExecuteSecurityStatementAsync(Database, Statement, Password, Token);
 
-    internal Task<IReadOnlyList<DatabaseObject>> ListSecurityObjectsAsync(string database, SecurityPermissionScope scope, CancellationToken token)
+    internal Task<IReadOnlyList<DatabaseObject>> ListSecurityObjectsAsync(string Database, SecurityPermissionScope Scope, CancellationToken Token)
     {
-        if (MySql is { } mysql)
+        if (MySql is { } Mysql)
         {
-            return scope switch
+            return Scope switch
             {
-                SecurityPermissionScope.Procedure => mysql.ListRoutinesAsync(database, DatabaseObjectKind.Procedure, token),
-                SecurityPermissionScope.Function => mysql.ListRoutinesAsync(database, DatabaseObjectKind.Function, token),
-                _ => mysql.ListObjectsAsync(database, token)
+                SecurityPermissionScope.Procedure => Mysql.ListRoutinesAsync(Database, DatabaseObjectKind.Procedure, Token),
+                SecurityPermissionScope.Function => Mysql.ListRoutinesAsync(Database, DatabaseObjectKind.Function, Token),
+                _ => Mysql.ListObjectsAsync(Database, Token)
             };
         }
-        return SqlServer!.ListSecurityObjectsAsync(database, token);
+        return SqlServer!.ListSecurityObjectsAsync(Database, Token);
     }
 
-    internal async Task<IReadOnlyList<string>> ListSecurityColumnsAsync(DatabaseObject table, CancellationToken token)
+    internal async Task<IReadOnlyList<string>> ListSecurityColumnsAsync(DatabaseObject Table, CancellationToken Token)
     {
-        if (MySql is { } mysql)
+        if (MySql is { } Mysql)
         {
-            return (await mysql.ListColumnsAsync(table.Schema, table.Name, token).ConfigureAwait(false)).Select(column => column.Name).ToArray();
+            return (await Mysql.ListColumnsAsync(Table.Schema, Table.Name, Token).ConfigureAwait(false)).Select(Column => Column.Name).ToArray();
         }
-        return (await SqlServer!.ListColumnsAsync(table, token).ConfigureAwait(false)).Select(column => column.Name).ToArray();
+        return (await SqlServer!.ListColumnsAsync(Table, Token).ConfigureAwait(false)).Select(Column => Column.Name).ToArray();
     }
 }

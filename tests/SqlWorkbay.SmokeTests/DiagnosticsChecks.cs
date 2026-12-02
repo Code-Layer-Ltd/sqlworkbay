@@ -13,93 +13,93 @@ namespace SqlWorkbay.SmokeTests;
 
 internal static partial class Program
 {
-    private static async Task CheckMySqlDiagnosticsAsync(MySqlCatalog catalog, MySqlConnectionOptions options, CancellationToken token)
+    private static async Task CheckMySqlDiagnosticsAsync(MySqlCatalog Catalog, MySqlConnectionOptions Options, CancellationToken Token)
     {
-        var health = await catalog.ReadServerHealthAsync(token);
-        Check(health.UptimeSeconds is >= 0 && health.ActivityCount is > 0 &&
-            health.Metrics.Any(metric => metric.Name == "Connected threads"), "MySQL diagnostics must expose global status and an activity counter.");
-        var waits = await catalog.ReadServerWaitsAsync(token);
-        Check(waits.Rows.Count > 0 && waits.Rows.All(wait => wait.TotalMs >= 0 && wait.Name != "idle"),
-            $"MySQL diagnostics must expose non-idle Performance Schema wait summaries. {waits.Note}");
-        string tableName = "sw_diag_" + Guid.NewGuid().ToString("N")[..8];
-        string table = MySqlStatements.QualifiedName(options.Database, tableName);
-        await using var control = await MySqlSession.ConnectAsync(options, token);
+        var Health = await Catalog.ReadServerHealthAsync(Token);
+        Check(Health.UptimeSeconds is >= 0 && Health.ActivityCount is > 0 &&
+            Health.Metrics.Any(Metric => Metric.Name == "Connected threads"), "MySQL diagnostics must expose global status and an activity counter.");
+        var Waits = await Catalog.ReadServerWaitsAsync(Token);
+        Check(Waits.Rows.Count > 0 && Waits.Rows.All(Wait => Wait.TotalMs >= 0 && Wait.Name != "idle"),
+            $"MySQL diagnostics must expose non-idle Performance Schema wait summaries. {Waits.Note}");
+        string TableName = "sw_diag_" + Guid.NewGuid().ToString("N")[..8];
+        string Table = MySqlStatements.QualifiedName(Options.Database, TableName);
+        await using var Control = await MySqlSession.ConnectAsync(Options, Token);
         try
         {
-            await ExecuteAsync(control, $"CREATE TABLE {table} (id INT PRIMARY KEY, n INT) ENGINE=InnoDB; INSERT INTO {table} VALUES (1, 0), (2, 0);", token);
-            await CheckScalarAsync(control, $"SELECT COUNT(*) FROM {table};", "2", token);
-            var workload = await catalog.ReadWorkloadAsync(options.Database, token);
-            Check(workload.Rows.Any(row => row.Statement.Contains(tableName, StringComparison.OrdinalIgnoreCase) &&
-                row.Executions > 0 && row.FirstSeen is not null && row.LastSeen is not null),
-                $"MySQL diagnostics must expose retained digest timings and observation dates. {workload.Note}");
+            await ExecuteAsync(Control, $"CREATE TABLE {Table} (id INT PRIMARY KEY, n INT) ENGINE=InnoDB; INSERT INTO {Table} VALUES (1, 0), (2, 0);", Token);
+            await CheckScalarAsync(Control, $"SELECT COUNT(*) FROM {Table};", "2", Token);
+            var Workload = await Catalog.ReadWorkloadAsync(Options.Database, Token);
+            Check(Workload.Rows.Any(Row => Row.Statement.Contains(TableName, StringComparison.OrdinalIgnoreCase) &&
+                Row.Executions > 0 && Row.FirstSeen is not null && Row.LastSeen is not null),
+                $"MySQL diagnostics must expose retained digest timings and observation dates. {Workload.Note}");
 
-            await using var left = await MySqlSession.ConnectAsync(options, token);
-            await using var right = await MySqlSession.ConnectAsync(options, token);
-            await ExerciseBlockingAsync(left, right, table, DatabaseEngine.MySql, catalog.ReadBlockingAsync,
-                exception => exception is MySqlException { Number: 1213 }, token);
-            var deadlocks = await catalog.ReadDeadlocksAsync(token);
-            Check(deadlocks.Rows.Any(row => row.Detail.Contains(tableName, StringComparison.OrdinalIgnoreCase) &&
-                row.Detail.Contains("LATEST DETECTED DEADLOCK", StringComparison.Ordinal) &&
-                !row.Detail.Contains("\nTRANSACTIONS\n", StringComparison.Ordinal)),
-                $"MySQL must show the latest InnoDB deadlock without the rest of the status report. {deadlocks.Note}");
+            await using var Left = await MySqlSession.ConnectAsync(Options, Token);
+            await using var Right = await MySqlSession.ConnectAsync(Options, Token);
+            await ExerciseBlockingAsync(Left, Right, Table, DatabaseEngine.MySql, Catalog.ReadBlockingAsync,
+                Exception => Exception is MySqlException { Number: 1213 }, Token);
+            var Deadlocks = await Catalog.ReadDeadlocksAsync(Token);
+            Check(Deadlocks.Rows.Any(Row => Row.Detail.Contains(TableName, StringComparison.OrdinalIgnoreCase) &&
+                Row.Detail.Contains("LATEST DETECTED DEADLOCK", StringComparison.Ordinal) &&
+                !Row.Detail.Contains("\nTRANSACTIONS\n", StringComparison.Ordinal)),
+                $"MySQL must show the latest InnoDB deadlock without the rest of the status report. {Deadlocks.Note}");
             Console.WriteLine("PASS MySQL health, wait counters, digest history, live blockers, and the InnoDB deadlock report");
         }
         finally
         {
-            using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            await ExecuteAsync(control, $"DROP TABLE IF EXISTS {table};", cleanup.Token);
+            using var Cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await ExecuteAsync(Control, $"DROP TABLE IF EXISTS {Table};", Cleanup.Token);
         }
     }
 
-    private static async Task CheckSqlServerDiagnosticsAsync(SqlServerCatalog catalog, SqlServerConnectionOptions options,
-        SqlServerSession control, string database, string existingTable, CancellationToken token)
+    private static async Task CheckSqlServerDiagnosticsAsync(SqlServerCatalog Catalog, SqlServerConnectionOptions Options,
+        SqlServerSession Control, string Database, string ExistingTable, CancellationToken Token)
     {
-        var health = await catalog.ReadServerHealthAsync(token);
-        Check(health.UptimeSeconds is >= 0 && health.ActivityCount is > 0 &&
-            health.Metrics.Any(metric => metric.Name == "SQL Server process memory"),
-            $"SQL Server diagnostics must expose server activity and health metrics. {health.Note}");
-        var waits = await catalog.ReadServerWaitsAsync(token);
-        Check(waits.Rows.Count > 0 && waits.Rows.All(wait => wait.TotalMs >= wait.SignalMs),
-            $"SQL Server diagnostics must expose wait and signal time. {waits.Note}");
-        var workload = await catalog.ReadWorkloadAsync(database, 6, WorkloadRanking.TotalTime, token);
-        var query = workload.Rows.FirstOrDefault(row => row.Statement.Contains(existingTable, StringComparison.Ordinal));
-        Check(query is { Executions: > 0, CpuMs: not null, LogicalReads: not null },
-            $"Query Store diagnostics must return the fixture workload with CPU and reads. {workload.Note}");
-        var detail = await catalog.ReadWorkloadDetailAsync(database, long.Parse(query!.Key, CultureInfo.InvariantCulture), 6, token);
-        Check(detail.Intervals.Count > 0 && detail.Intervals.Sum(interval => (decimal)interval.Executions) >= query.Executions,
-            $"Query Store diagnostics must expose the selected query's runtime intervals. {detail.Note}");
-        var regressions = await catalog.ReadWorkloadAsync(database, 1, WorkloadRanking.Regressions, token);
-        Check(regressions.Note?.Contains("preceding window", StringComparison.Ordinal) == true &&
-            regressions.Rows.All(row => row.ChangePercent > 0), "Regressions must compare preceding intervals and return only slowdowns.");
-        await CheckRetainedDeadlockFileAsync(catalog, options, token);
+        var Health = await Catalog.ReadServerHealthAsync(Token);
+        Check(Health.UptimeSeconds is >= 0 && Health.ActivityCount is > 0 &&
+            Health.Metrics.Any(Metric => Metric.Name == "SQL Server process memory"),
+            $"SQL Server diagnostics must expose server activity and health metrics. {Health.Note}");
+        var Waits = await Catalog.ReadServerWaitsAsync(Token);
+        Check(Waits.Rows.Count > 0 && Waits.Rows.All(Wait => Wait.TotalMs >= Wait.SignalMs),
+            $"SQL Server diagnostics must expose wait and signal time. {Waits.Note}");
+        var Workload = await Catalog.ReadWorkloadAsync(Database, 6, WorkloadRanking.TotalTime, Token);
+        var Query = Workload.Rows.FirstOrDefault(Row => Row.Statement.Contains(ExistingTable, StringComparison.Ordinal));
+        Check(Query is { Executions: > 0, CpuMs: not null, LogicalReads: not null },
+            $"Query Store diagnostics must return the fixture workload with CPU and reads. {Workload.Note}");
+        var Detail = await Catalog.ReadWorkloadDetailAsync(Database, long.Parse(Query!.Key, CultureInfo.InvariantCulture), 6, Token);
+        Check(Detail.Intervals.Count > 0 && Detail.Intervals.Sum(Interval => (decimal)Interval.Executions) >= Query.Executions,
+            $"Query Store diagnostics must expose the selected query's runtime intervals. {Detail.Note}");
+        var Regressions = await Catalog.ReadWorkloadAsync(Database, 1, WorkloadRanking.Regressions, Token);
+        Check(Regressions.Note?.Contains("preceding window", StringComparison.Ordinal) == true &&
+            Regressions.Rows.All(Row => Row.ChangePercent > 0), "Regressions must compare preceding intervals and return only slowdowns.");
+        await CheckRetainedDeadlockFileAsync(Catalog, Options, Token);
 
-        string tableName = "sw_diag_" + Guid.NewGuid().ToString("N")[..8];
-        string table = $"[sales].{SqlServerLanguage.QuoteIdentifier(tableName)}";
-        await ExecuteAsync(control, $"CREATE TABLE {table} (id INT PRIMARY KEY, n INT); INSERT INTO {table} VALUES (1, 0), (2, 0);", token);
-        string captureName = "SqlWorkbay_Deadlocks_" + Guid.NewGuid().ToString("N")[..8];
-        string capture = SqlServerLanguage.QuoteIdentifier(captureName);
-        await ExecuteAsync(control, $"""
-            CREATE EVENT SESSION {capture} ON SERVER
+        string TableName = "sw_diag_" + Guid.NewGuid().ToString("N")[..8];
+        string Table = $"[sales].{SqlServerLanguage.QuoteIdentifier(TableName)}";
+        await ExecuteAsync(Control, $"CREATE TABLE {Table} (id INT PRIMARY KEY, n INT); INSERT INTO {Table} VALUES (1, 0), (2, 0);", Token);
+        string CaptureName = "SqlWorkbay_Deadlocks_" + Guid.NewGuid().ToString("N")[..8];
+        string Capture = SqlServerLanguage.QuoteIdentifier(CaptureName);
+        await ExecuteAsync(Control, $"""
+            CREATE EVENT SESSION {Capture} ON SERVER
             ADD EVENT sqlserver.xml_deadlock_report
             ADD TARGET package0.ring_buffer (SET MAX_MEMORY = (1024), MAX_EVENTS_LIMIT = (20))
             WITH (MAX_DISPATCH_LATENCY = 1 SECONDS);
-            """, token);
+            """, Token);
         try
         {
-            await ExecuteAsync(control, $"ALTER EVENT SESSION {capture} ON SERVER STATE = START;", token);
-            await CheckSqlServerDeadlockAsync(catalog, options, database, table, tableName, captureName, token);
+            await ExecuteAsync(Control, $"ALTER EVENT SESSION {Capture} ON SERVER STATE = START;", Token);
+            await CheckSqlServerDeadlockAsync(Catalog, Options, Database, Table, TableName, CaptureName, Token);
         }
         finally
         {
-            using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            await ExecuteAsync(control, $"DROP EVENT SESSION {capture} ON SERVER;", cleanup.Token);
+            using var Cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await ExecuteAsync(Control, $"DROP EVENT SESSION {Capture} ON SERVER;", Cleanup.Token);
         }
     }
 
-    private static async Task CheckRetainedDeadlockFileAsync(SqlServerCatalog catalog, SqlServerConnectionOptions options, CancellationToken token)
+    private static async Task CheckRetainedDeadlockFileAsync(SqlServerCatalog Catalog, SqlServerConnectionOptions Options, CancellationToken Token)
     {
-        await using var connection = await SqlServerSession.ConnectAsync(options, "master", token);
-        var (_, updates) = await ExecuteAsync(connection, """
+        await using var Connection = await SqlServerSession.ConnectAsync(Options, "master", Token);
+        var (_, Updates) = await ExecuteAsync(Connection, """
             SET QUOTED_IDENTIFIER ON;
             DECLARE @target xml = (
                 SELECT TRY_CAST(t.target_data AS xml)
@@ -116,87 +116,87 @@ internal static partial class Program
                 FROM sys.fn_xe_file_target_read_file(@path, NULL, NULL, NULL)
                 WHERE object_name = N'xml_deadlock_report' ORDER BY timestamp_utc DESC;
             END;
-            """, token);
-        var retained = await catalog.ReadDeadlocksAsync(token);
-        if (updates.OfType<RowsReceived>().SelectMany(batch => batch.Rows).FirstOrDefault()?[0] is { } bytes &&
-            int.Parse(bytes, CultureInfo.InvariantCulture) <= 524288)
+            """, Token);
+        var Retained = await Catalog.ReadDeadlocksAsync(Token);
+        if (Updates.OfType<RowsReceived>().SelectMany(Batch => Batch.Rows).FirstOrDefault()?[0] is { } Bytes &&
+            int.Parse(Bytes, CultureInfo.InvariantCulture) <= 524288)
         {
-            Check(retained.Rows.Any(report => report.Timestamp is not null && report.Summary.Contains("Victim session", StringComparison.Ordinal)),
-                $"A retained deadlock file report must appear in diagnostics. {retained.Note}");
+            Check(Retained.Rows.Any(Report => Report.Timestamp is not null && Report.Summary.Contains("Victim session", StringComparison.Ordinal)),
+                $"A retained deadlock file report must appear in diagnostics. {Retained.Note}");
             Console.WriteLine("PASS SQL Server retained system_health event-file report");
         }
     }
 
-    private static async Task CheckSqlServerDeadlockAsync(SqlServerCatalog catalog, SqlServerConnectionOptions options,
-        string database, string table, string tableName, string captureName, CancellationToken token)
+    private static async Task CheckSqlServerDeadlockAsync(SqlServerCatalog Catalog, SqlServerConnectionOptions Options,
+        string Database, string Table, string TableName, string CaptureName, CancellationToken Token)
     {
-        await using var left = await SqlServerSession.ConnectAsync(options, database, token);
-        await using var right = await SqlServerSession.ConnectAsync(options, database, token);
-        await ExerciseBlockingAsync(left, right, table, DatabaseEngine.SqlServer, catalog.ReadBlockingAsync,
-            exception => exception is SqlServerQueryException { InnerException: SqlException { Number: 1205 } }, token);
+        await using var Left = await SqlServerSession.ConnectAsync(Options, Database, Token);
+        await using var Right = await SqlServerSession.ConnectAsync(Options, Database, Token);
+        await ExerciseBlockingAsync(Left, Right, Table, DatabaseEngine.SqlServer, Catalog.ReadBlockingAsync,
+            Exception => Exception is SqlServerQueryException { InnerException: SqlException { Number: 1205 } }, Token);
 
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(TimeSpan.FromSeconds(15));
-        DiagnosticResult<DeadlockReport>? latest = null;
+        using var Deadline = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        Deadline.CancelAfter(TimeSpan.FromSeconds(15));
+        DiagnosticResult<DeadlockReport>? Latest = null;
         try
         {
             while (true)
             {
-                latest = await catalog.ReadDeadlocksAsync(deadline.Token, captureName);
-                if (latest.Rows.Any(report => report.Detail.Contains(tableName, StringComparison.OrdinalIgnoreCase) &&
-                    report.Timestamp is not null && report.Summary.Contains("Victim session", StringComparison.Ordinal)))
+                Latest = await Catalog.ReadDeadlocksAsync(Deadline.Token, CaptureName);
+                if (Latest.Rows.Any(Report => Report.Detail.Contains(TableName, StringComparison.OrdinalIgnoreCase) &&
+                    Report.Timestamp is not null && Report.Summary.Contains("Victim session", StringComparison.Ordinal)))
                 {
-                    Console.WriteLine($"PASS SQL Server health, wait counters, Query Store history, live blockers, and deadlocks from {latest.Source}");
+                    Console.WriteLine($"PASS SQL Server health, wait counters, Query Store history, live blockers, and deadlocks from {Latest.Source}");
                     break;
                 }
-                await Task.Delay(250, deadline.Token);
+                await Task.Delay(250, Deadline.Token);
             }
         }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        catch (OperationCanceledException) when (!Token.IsCancellationRequested)
         {
-            throw new InvalidOperationException($"The test deadlock did not appear in {latest?.Source}. " +
-                $"Returned {latest?.Rows.Count ?? 0} reports. {latest?.Note}");
+            throw new InvalidOperationException($"The test deadlock did not appear in {Latest?.Source}. " +
+                $"Returned {Latest?.Rows.Count ?? 0} reports. {Latest?.Note}");
         }
     }
 
-    private static async Task ExerciseBlockingAsync(IDatabaseSession left, IDatabaseSession right, string table, DatabaseEngine engine,
-        Func<CancellationToken, Task<DiagnosticResult<BlockingWait>>> readBlocking, Func<Exception, bool> isDeadlock, CancellationToken token)
+    private static async Task ExerciseBlockingAsync(IDatabaseSession Left, IDatabaseSession Right, string Table, DatabaseEngine Engine,
+        Func<CancellationToken, Task<DiagnosticResult<BlockingWait>>> ReadBlocking, Func<Exception, bool> IsDeadlock, CancellationToken Token)
     {
-        bool mySql = engine == DatabaseEngine.MySql;
-        string begin = mySql ? "START TRANSACTION" : "BEGIN TRANSACTION";
-        string hint = mySql ? "" : " WITH (ROWLOCK)";
-        long waiter = await SessionNumber(left);
-        long blocker = await SessionNumber(right);
-        await ExecuteAsync(left, $"{begin}; UPDATE {table}{hint} SET n = n + 1 WHERE id = 1;", token);
-        await ExecuteAsync(right, $"{begin}; UPDATE {table}{hint} SET n = n + 1 WHERE id = 2;", token);
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(TimeSpan.FromSeconds(15));
-        var waiting = TryUpdate(left, 2);
-        Task<bool>? competing = null;
+        bool MySql = Engine == DatabaseEngine.MySql;
+        string Begin = MySql ? "START TRANSACTION" : "BEGIN TRANSACTION";
+        string Hint = MySql ? "" : " WITH (ROWLOCK)";
+        long Waiter = await SessionNumber(Left);
+        long Blocker = await SessionNumber(Right);
+        await ExecuteAsync(Left, $"{Begin}; UPDATE {Table}{Hint} SET n = n + 1 WHERE id = 1;", Token);
+        await ExecuteAsync(Right, $"{Begin}; UPDATE {Table}{Hint} SET n = n + 1 WHERE id = 2;", Token);
+        using var Deadline = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        Deadline.CancelAfter(TimeSpan.FromSeconds(15));
+        var Waiting = TryUpdate(Left, 2);
+        Task<bool>? Competing = null;
         try
         {
             while (true)
             {
-                var snapshot = await readBlocking(deadline.Token);
-                var relationship = snapshot.Rows.FirstOrDefault(wait => wait.WaitingSession == waiter && wait.BlockingSession == blocker);
-                if (relationship is not null)
+                var Snapshot = await ReadBlocking(Deadline.Token);
+                var Relationship = Snapshot.Rows.FirstOrDefault(Wait => Wait.WaitingSession == Waiter && Wait.BlockingSession == Blocker);
+                if (Relationship is not null)
                 {
-                    Check(relationship.Resource.Length > 0 && relationship.WaitingStatement?.Contains("UPDATE", StringComparison.OrdinalIgnoreCase) == true,
+                    Check(Relationship.Resource.Length > 0 && Relationship.WaitingStatement?.Contains("UPDATE", StringComparison.OrdinalIgnoreCase) == true,
                         "Blocking diagnostics must link the waiter and blocker to the resource and waiting statement.");
                     break;
                 }
-                await Task.Delay(100, deadline.Token);
+                await Task.Delay(100, Deadline.Token);
             }
-            competing = TryUpdate(right, 1);
-            var results = await Task.WhenAll(waiting, competing);
-            Check(results.Count(result => result) == 1, "The fixture must generate one deadlock victim.");
+            Competing = TryUpdate(Right, 1);
+            var Results = await Task.WhenAll(Waiting, Competing);
+            Check(Results.Count(Result => Result) == 1, "The fixture must generate one deadlock victim.");
         }
         finally
         {
-            await deadline.CancelAsync();
+            await Deadline.CancelAsync();
             try
             {
-                await Task.WhenAll(waiting, competing ?? Task.FromResult(false));
+                await Task.WhenAll(Waiting, Competing ?? Task.FromResult(false));
             }
             catch
             {
@@ -204,20 +204,20 @@ internal static partial class Program
             }
         }
 
-        async Task<long> SessionNumber(IDatabaseSession session)
+        async Task<long> SessionNumber(IDatabaseSession Session)
         {
-            var (_, updates) = await ExecuteAsync(session, mySql ? "SELECT CONNECTION_ID();" : "SELECT @@SPID;", token);
-            return long.Parse(updates.OfType<RowsReceived>().Single().Rows.Single()[0]!, CultureInfo.InvariantCulture);
+            var (_, Updates) = await ExecuteAsync(Session, MySql ? "SELECT CONNECTION_ID();" : "SELECT @@SPID;", Token);
+            return long.Parse(Updates.OfType<RowsReceived>().Single().Rows.Single()[0]!, CultureInfo.InvariantCulture);
         }
 
-        async Task<bool> TryUpdate(IDatabaseSession session, int id)
+        async Task<bool> TryUpdate(IDatabaseSession Session, int Id)
         {
             try
             {
-                await ExecuteAsync(session, $"UPDATE {table}{hint} SET n = n + 1 WHERE id = {id};", deadline.Token);
+                await ExecuteAsync(Session, $"UPDATE {Table}{Hint} SET n = n + 1 WHERE id = {Id};", Deadline.Token);
                 return false;
             }
-            catch (Exception exception) when (isDeadlock(exception))
+            catch (Exception Error) when (IsDeadlock(Error))
             {
                 return true;
             }
@@ -227,85 +227,85 @@ internal static partial class Program
 
 internal static partial class WindowChecks
 {
-    private static async Task CheckDiagnosticsExplorerAsync(MainWindow window, QueryPane original, bool mySql)
+    private static async Task CheckDiagnosticsExplorerAsync(MainWindow Window, QueryPane Original, bool MySql)
     {
-        string marker = "sw_diagnostic_ui_" + Guid.NewGuid().ToString("N")[..8];
-        if (mySql)
+        string Marker = "sw_diagnostic_ui_" + Guid.NewGuid().ToString("N")[..8];
+        if (MySql)
         {
-            await ExecuteAsync(window, original, $"SELECT SLEEP(0.01) AS {marker};");
+            await ExecuteAsync(Window, Original, $"SELECT SLEEP(0.01) AS {Marker};");
         }
-        var tree = Find<TreeView>(window, "ObjectTree");
-        var server = GetChildContainer(window, tree, tree.Items.IndexOf(original.Server!.Root));
-        var row = GetNodeRow(window, server);
-        var menu = row.ContextMenu!;
-        int menuIndex = menu.Items.IndexOf(menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Server _Diagnostics…")));
-        var tabs = Find<TabControl>(window, "QueryTabs");
-        var originalTab = (TabItem)tabs.SelectedItem;
-        await ClickContextActionAsync(window, row, menu, menuIndex);
-        await WaitUntilAsync(() => (tabs.SelectedItem as TabItem)?.Content is ServerDiagnosticsPane, "The diagnostics tab did not open.");
-        var tab = (TabItem)tabs.SelectedItem;
-        var pane = (ServerDiagnosticsPane)tab.Content;
+        var Tree = Find<TreeView>(Window, "ObjectTree");
+        var Server = GetChildContainer(Window, Tree, Tree.Items.IndexOf(Original.Server!.Root));
+        var Row = GetNodeRow(Window, Server);
+        var Menu = Row.ContextMenu!;
+        int MenuIndex = Menu.Items.IndexOf(Menu.Items.OfType<MenuItem>().Single(Item => Equals(Item.Header, "Server _Diagnostics…")));
+        var Tabs = Find<TabControl>(Window, "QueryTabs");
+        var OriginalTab = (TabItem)Tabs.SelectedItem;
+        await ClickContextActionAsync(Window, Row, Menu, MenuIndex);
+        await WaitUntilAsync(() => (Tabs.SelectedItem as TabItem)?.Content is ServerDiagnosticsPane, "The diagnostics tab did not open.");
+        var Tab = (TabItem)Tabs.SelectedItem;
+        var Pane = (ServerDiagnosticsPane)Tab.Content;
         try
         {
-            await WaitUntilAsync(() => pane.HealthGrid.Items.Count > 0 && pane.RefreshButton.IsEnabled,
-                $"The health metrics did not load. {pane.StatusText.Text}");
+            await WaitUntilAsync(() => Pane.HealthGrid.Items.Count > 0 && Pane.RefreshButton.IsEnabled,
+                $"The health metrics did not load. {Pane.StatusText.Text}");
             await Task.Delay(100);
-            Click(pane.RefreshButton);
-            await WaitUntilAsync(() => pane.ActivityChart.Children.Count > 0 && pane.RefreshButton.IsEnabled,
+            Click(Pane.RefreshButton);
+            await WaitUntilAsync(() => Pane.ActivityChart.Children.Count > 0 && Pane.RefreshButton.IsEnabled,
                 "Two health snapshots must produce a visible activity sample.");
-            pane.Views.SelectedItem = pane.WaitsTab;
-            await WaitUntilAsync(() => pane.RefreshButton.IsEnabled && pane.WaitsGrid.Items.Count > 0,
+            Pane.Views.SelectedItem = Pane.WaitsTab;
+            await WaitUntilAsync(() => Pane.RefreshButton.IsEnabled && Pane.WaitsGrid.Items.Count > 0,
                 "The diagnostics workspace did not load wait statistics.");
-            pane.Views.SelectedItem = pane.WorkloadTab;
-            await WaitUntilAsync(() => pane.RefreshButton.IsEnabled, "The workload view did not return.");
-            if (mySql)
+            Pane.Views.SelectedItem = Pane.WorkloadTab;
+            await WaitUntilAsync(() => Pane.RefreshButton.IsEnabled, "The workload view did not return.");
+            if (MySql)
             {
-                pane.DatabasePicker.SelectedIndex = 0;
-                await WaitUntilAsync(() => pane.RefreshButton.IsEnabled &&
-                    pane.WorkloadGrid.Items.OfType<WorkloadQuery>().Any(item => item.Statement.Contains(marker, StringComparison.OrdinalIgnoreCase)),
-                    $"The workload view did not show the MySQL fixture digest. {pane.StatusText.Text}");
-                ulong previousExecutions = pane.WorkloadGrid.Items.OfType<WorkloadQuery>()
-                    .Single(item => item.Statement.Contains(marker, StringComparison.OrdinalIgnoreCase)).Executions;
-                tabs.SelectedItem = originalTab;
-                await ExecuteAsync(window, original, $"SELECT SLEEP(0.01) AS {marker};");
-                tabs.SelectedItem = tab;
-                await WaitUntilAsync(() => pane.IsLoaded && pane.RefreshButton.IsEnabled, "The diagnostics tab did not resume.");
-                Click(pane.RefreshButton);
-                await WaitUntilAsync(() => pane.RefreshButton.IsEnabled && pane.WorkloadGrid.Items.OfType<WorkloadQuery>()
-                    .Any(item => item.Statement.Contains(marker, StringComparison.OrdinalIgnoreCase) && item.Executions > previousExecutions),
-                    $"The observed digest did not refresh. {pane.StatusText.Text}");
-                pane.WorkloadGrid.SelectedItem = pane.WorkloadGrid.Items.OfType<WorkloadQuery>()
-                    .Single(item => item.Statement.Contains(marker, StringComparison.OrdinalIgnoreCase));
-                var interaction = window.Dispatcher.InvokeAsync(() =>
+                Pane.DatabasePicker.SelectedIndex = 0;
+                await WaitUntilAsync(() => Pane.RefreshButton.IsEnabled &&
+                    Pane.WorkloadGrid.Items.OfType<WorkloadQuery>().Any(Item => Item.Statement.Contains(Marker, StringComparison.OrdinalIgnoreCase)),
+                    $"The workload view did not show the MySQL fixture digest. {Pane.StatusText.Text}");
+                ulong PreviousExecutions = Pane.WorkloadGrid.Items.OfType<WorkloadQuery>()
+                    .Single(Item => Item.Statement.Contains(Marker, StringComparison.OrdinalIgnoreCase)).Executions;
+                Tabs.SelectedItem = OriginalTab;
+                await ExecuteAsync(Window, Original, $"SELECT SLEEP(0.01) AS {Marker};");
+                Tabs.SelectedItem = Tab;
+                await WaitUntilAsync(() => Pane.IsLoaded && Pane.RefreshButton.IsEnabled, "The diagnostics tab did not resume.");
+                Click(Pane.RefreshButton);
+                await WaitUntilAsync(() => Pane.RefreshButton.IsEnabled && Pane.WorkloadGrid.Items.OfType<WorkloadQuery>()
+                    .Any(Item => Item.Statement.Contains(Marker, StringComparison.OrdinalIgnoreCase) && Item.Executions > PreviousExecutions),
+                    $"The observed digest did not refresh. {Pane.StatusText.Text}");
+                Pane.WorkloadGrid.SelectedItem = Pane.WorkloadGrid.Items.OfType<WorkloadQuery>()
+                    .Single(Item => Item.Statement.Contains(Marker, StringComparison.OrdinalIgnoreCase));
+                var Interaction = Window.Dispatcher.InvokeAsync(() =>
                 {
-                    var dialog = Application.Current.Windows.OfType<QueryWorkloadDialog>().Single();
+                    var Dialog = Application.Current.Windows.OfType<QueryWorkloadDialog>().Single();
                     try
                     {
-                        Program.Check(dialog.RuntimeGrid.Items.Count > 0 && dialog.WaitTab.Visibility == Visibility.Collapsed,
+                        Program.Check(Dialog.RuntimeGrid.Items.Count > 0 && Dialog.WaitTab.Visibility == Visibility.Collapsed,
                             "The MySQL history dialog must show intervals sampled in this tab.");
                     }
                     finally
                     {
-                        dialog.Close();
+                        Dialog.Close();
                     }
                 }, DispatcherPriority.Background);
-                Click(pane.ShowHistoryButton);
-                await interaction;
+                Click(Pane.ShowHistoryButton);
+                await Interaction;
             }
             else
             {
-                Program.Check(pane.WindowPicker.IsVisible && pane.RankingPicker.IsVisible, "SQL Server history must offer Query Store window and ranking choices.");
-                pane.Views.SelectedItem = pane.EventsTab;
-                await WaitUntilAsync(() => pane.RefreshButton.IsEnabled && pane.SessionPicker.Items.Count > 0,
-                    $"The diagnostics workspace did not list Extended Events sessions. {pane.StatusText.Text}");
+                Program.Check(Pane.WindowPicker.IsVisible && Pane.RankingPicker.IsVisible, "SQL Server history must offer Query Store window and ranking choices.");
+                Pane.Views.SelectedItem = Pane.EventsTab;
+                await WaitUntilAsync(() => Pane.RefreshButton.IsEnabled && Pane.SessionPicker.Items.Count > 0,
+                    $"The diagnostics workspace did not list Extended Events sessions. {Pane.StatusText.Text}");
             }
         }
         finally
         {
-            MainWindow.CloseQueryCommand.Execute(tab, window);
-            await WaitUntilAsync(() => !tabs.Items.Contains(tab), "The diagnostics workspace tab did not close.");
-            tabs.SelectedItem = originalTab;
+            MainWindow.CloseQueryCommand.Execute(Tab, Window);
+            await WaitUntilAsync(() => !Tabs.Items.Contains(Tab), "The diagnostics workspace tab did not close.");
+            Tabs.SelectedItem = OriginalTab;
         }
-        Console.WriteLine($"PASS {(mySql ? "MySQL" : "SQL Server")} Server Diagnostics workspace");
+        Console.WriteLine($"PASS {(MySql ? "MySQL" : "SQL Server")} Server Diagnostics workspace");
     }
 }

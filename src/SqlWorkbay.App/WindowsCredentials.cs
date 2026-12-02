@@ -10,67 +10,67 @@ internal static class WindowsCredentials
     private const int LocalMachine = 2;
     private const int NotFound = 1168;
 
-    internal static string? Read(Guid id) => Read(Target(id)) ?? Read(PreviousTarget(id));
+    internal static string? Read(Guid Id) => Read(Target(Id)) ?? Read(PreviousTarget(Id));
 
-    private static string? Read(string target)
+    private static string? Read(string Target)
     {
-        if (!CredRead(target, Generic, 0, out nint pointer))
+        if (!CredRead(Target, Generic, 0, out nint Pointer))
         {
             return null;
         }
         try
         {
-            var credential = Marshal.PtrToStructure<Credential>(pointer);
-            return credential.Size == 0 ? "" : Marshal.PtrToStringUni(credential.Blob, credential.Size / sizeof(char));
+            var CredentialValue = Marshal.PtrToStructure<Credential>(Pointer);
+            return CredentialValue.Size == 0 ? "" : Marshal.PtrToStringUni(CredentialValue.Blob, CredentialValue.Size / sizeof(char));
         }
         finally
         {
-            CredFree(pointer);
+            CredFree(Pointer);
         }
     }
 
-    internal static void Save(Guid id, string user, string? password)
+    internal static void Save(Guid Id, string User, string? Password)
     {
-        if (password is null)
+        if (Password is null)
         {
-            Delete(PreviousTarget(id));
-            Delete(Target(id));
+            Delete(PreviousTarget(Id));
+            Delete(Target(Id));
             return;
         }
-        nint buffer = Marshal.StringToHGlobalUni(password);
+        nint Buffer = Marshal.StringToHGlobalUni(Password);
         try
         {
-            var credential = new Credential
+            var CredentialValue = new Credential
             {
                 Type = Generic,
-                Target = Target(id),
-                UserName = user,
-                Blob = buffer,
-                Size = checked(password.Length * sizeof(char)),
+                Target = Target(Id),
+                UserName = User,
+                Blob = Buffer,
+                Size = checked(Password.Length * sizeof(char)),
                 Persist = LocalMachine
             };
-            if (!CredWrite(ref credential, 0))
+            if (!CredWrite(ref CredentialValue, 0))
             {
                 throw new Win32Exception();
             }
         }
         finally
         {
-            Marshal.ZeroFreeGlobalAllocUnicode(buffer);
+            Marshal.ZeroFreeGlobalAllocUnicode(Buffer);
         }
     }
 
-    private static void Delete(string target)
+    private static void Delete(string Target)
     {
-        if (!CredDelete(target, Generic, 0) && Marshal.GetLastWin32Error() != NotFound)
+        if (!CredDelete(Target, Generic, 0) && Marshal.GetLastWin32Error() != NotFound)
         {
             throw new Win32Exception();
         }
     }
 
-    private static string Target(Guid id) => $"{UserDataDirectory.FolderName}/{id:N}";
+    private static string Target(Guid Id) => $"{UserDataDirectory.FolderName}/{Id:N}";
 
-    private static string PreviousTarget(Guid id) => $"{UserDataDirectory.PreviousFolderName}/{id:N}";
+    private static string PreviousTarget(Guid Id) => $"{UserDataDirectory.PreviousFolderName}/{Id:N}";
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct Credential
@@ -87,16 +87,16 @@ internal static class WindowsCredentials
 
     [DllImport("advapi32.dll", EntryPoint = "CredReadW", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CredRead(string target, int type, int flags, out nint credential);
+    private static extern bool CredRead(string Target, int Type, int Flags, out nint Credential);
 
     [DllImport("advapi32.dll", EntryPoint = "CredWriteW", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CredWrite(ref Credential credential, int flags);
+    private static extern bool CredWrite(ref Credential CredentialArgument, int Flags);
 
     [DllImport("advapi32.dll", EntryPoint = "CredDeleteW", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CredDelete(string target, int type, int flags);
+    private static extern bool CredDelete(string Target, int Type, int Flags);
 
     [DllImport("advapi32.dll")]
-    private static extern void CredFree(nint credential);
+    private static extern void CredFree(nint Credential);
 }

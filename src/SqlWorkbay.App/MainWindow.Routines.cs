@@ -6,90 +6,90 @@ namespace SqlWorkbay.App;
 
 public partial class MainWindow
 {
-    private async void OpenSelectedExplorerItem(object sender, KeyEventArgs e)
+    private async void OpenSelectedExplorerItemAsync(object Sender, KeyEventArgs E)
     {
-        if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None &&
-            ObjectTree.SelectedItem is ExplorerNode node)
+        if (E.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None &&
+            ObjectTree.SelectedItem is ExplorerNode Node)
         {
-            if (node.Kind == ExplorerNodeKind.Routine)
+            if (Node.Kind == ExplorerNodeKind.Routine)
             {
-                e.Handled = true;
-                await OpenRoutineDefinitionAsync(node, scriptChanges: false);
+                E.Handled = true;
+                await OpenRoutineDefinitionAsync(Node, ScriptChanges: false);
             }
-            else if (node.Kind == ExplorerNodeKind.Security)
+            else if (Node.Kind == ExplorerNodeKind.Security)
             {
-                e.Handled = true;
-                OpenSecurity(node.Server);
+                E.Handled = true;
+                OpenSecurity(Node.Server);
             }
-            else if (node.Kind == ExplorerNodeKind.ServerDiagnostics)
+            else if (Node.Kind == ExplorerNodeKind.ServerDiagnostics)
             {
-                e.Handled = true;
-                OpenServerDiagnostics(node.Server);
+                E.Handled = true;
+                OpenServerDiagnostics(Node.Server);
             }
         }
     }
 
-    private async void OpenRoutineDefinitionFromMenu(object sender, RoutedEventArgs e) =>
-        await OpenRoutineDefinitionAsync(GetContextNode(sender), scriptChanges: false);
+    private async void OpenRoutineDefinitionFromMenuAsync(object Sender, RoutedEventArgs E) =>
+        await OpenRoutineDefinitionAsync(GetContextNode(Sender), ScriptChanges: false);
 
-    private async void ScriptRoutineChangesFromMenu(object sender, RoutedEventArgs e) =>
-        await OpenRoutineDefinitionAsync(GetContextNode(sender), scriptChanges: true);
+    private async void ScriptRoutineChangesFromMenuAsync(object Sender, RoutedEventArgs E) =>
+        await OpenRoutineDefinitionAsync(GetContextNode(Sender), ScriptChanges: true);
 
-    private async Task OpenRoutineDefinitionAsync(ExplorerNode? node, bool scriptChanges)
+    private async Task OpenRoutineDefinitionAsync(ExplorerNode? Node, bool ScriptChanges)
     {
-        if (!WorkspaceIdle || node is not { Kind: ExplorerNodeKind.Routine, Server: { } server, Item: { } routine })
+        if (!WorkspaceIdle || Node is not { Kind: ExplorerNodeKind.Routine, Server: { } Server, Item: { } Routine })
         {
             return;
         }
 
-        RoutineDefinition? definition = null;
-        await RunOperationAsync(null, "Reading routine definition…", async token =>
+        RoutineDefinition? Definition = null;
+        await RunOperationAsync(null, "Reading routine definition…", async Token =>
         {
-            definition = await server.ReadRoutineDefinitionAsync(routine, scriptChanges, token);
-            _workspaceActivity = "Ready";
+            Definition = await Server.ReadRoutineDefinitionAsync(Routine, ScriptChanges, Token);
+            WorkspaceActivity = "Ready";
         });
-        if (definition is null || !WorkspaceIdle || !_servers.Contains(server))
+        if (Definition is null || !WorkspaceIdle || !Servers.Contains(Server))
         {
             return;
         }
 
-        if (scriptChanges && definition.Sql is { } sql)
+        if (ScriptChanges && Definition.Sql is { } Sql)
         {
-            var query = AddQuery(sql, routine.DatabaseName, server: server);
-            query.RenameDocument($"Change · {routine.Name}");
-            query.Editor.Focus();
+            var Query = AddQuery(Sql, Routine.DatabaseName, Server: Server);
+            Query.RenameDocument($"Change · {Routine.Name}");
+            Query.Editor.Focus();
         }
         else
         {
-            string title = scriptChanges ? "Script Changes" : "Definition";
-            AddRoutineInspector(title, server, routine, new RoutineInspectorPane(server.QualifiedName(routine), definition));
+            string Title = ScriptChanges ? "Script Changes" : "Definition";
+            AddRoutineInspector(Title, Server, Routine, new RoutineInspectorPane(Server.QualifiedName(Routine), Definition));
         }
     }
 
-    private async void OpenRoutineDependenciesFromMenu(object sender, RoutedEventArgs e)
+    private async void OpenRoutineDependenciesFromMenuAsync(object Sender, RoutedEventArgs E)
     {
-        if (!WorkspaceIdle || GetContextNode(sender) is not
-            { Kind: ExplorerNodeKind.Routine, Server: { } server, Item: { } routine })
+        if (!WorkspaceIdle || GetContextNode(Sender) is not
+            { Kind: ExplorerNodeKind.Routine, Server: { } Server, Item: { } Routine })
         {
             return;
         }
 
-        RoutineDependencies? dependencies = null;
-        await RunOperationAsync(null, "Reading routine dependencies…", async token =>
+        RoutineDependencies? Dependencies = null;
+        await RunOperationAsync(null, "Reading routine dependencies…", async Token =>
         {
-            dependencies = await server.ReadRoutineDependenciesAsync(routine, token);
-            _workspaceActivity = "Ready";
+            Dependencies = await Server.ReadRoutineDependenciesAsync(Routine, Token);
+            WorkspaceActivity = "Ready";
         });
-        if (dependencies is not null && WorkspaceIdle && _servers.Contains(server))
+        if (Dependencies is not null && WorkspaceIdle && Servers.Contains(Server))
         {
-            AddRoutineInspector("Dependencies", server, routine,
-                new RoutineInspectorPane(server.QualifiedName(routine), dependencies, server.Quote));
+            AddRoutineInspector("Dependencies", Server, Routine,
+                new RoutineInspectorPane(Server.QualifiedName(Routine), Dependencies, Server.Quote));
         }
     }
 
-    private void AddRoutineInspector(string title, WorkbayServer server, DatabaseObject routine, RoutineInspectorPane pane)
+    private void AddRoutineInspector(string Title, WorkbayServer Server, DatabaseObject Routine, RoutineInspectorPane Pane)
     {
-        var tab = AddWorkspaceTab($"{title} · {routine.Name}", pane, server: server);
-        tab.ToolTip = $"{server.Preferences.TargetName} · {server.QualifiedName(routine)} · {title}";
+        var Tab = AddWorkspaceTab($"{Title} · {Routine.Name}", Pane, TargetServer: Server);
+        Tab.ToolTip = $"{Server.Preferences.TargetName} · {Server.QualifiedName(Routine)} · {Title}";
     }
 }

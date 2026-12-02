@@ -25,14 +25,14 @@ internal sealed record Jet3Column(string Name, int Type, int Slot, bool IsFixed,
     internal bool IsComparable => Type is >= 0x01 and <= 0x08 or 0x0a or 0x0f;
 }
 
-internal sealed class Jet3Row(Func<string, bool, object> readValue)
+internal sealed class Jet3Row(Func<string, bool, object> ReadValue)
 {
-    internal object this[string column] => readValue(column, true);
+    internal object this[string Column] => ReadValue(Column, true);
 
-    internal string? ReadPatternText(string column) => readValue(column, false) switch
+    internal string? ReadPatternText(string Column) => ReadValue(Column, false) switch
     {
-        string text => text,
-        Jet3LongValue memo => memo.Text,
+        string Text => Text,
+        Jet3LongValue Memo => Memo.Text,
         _ => null
     };
 }

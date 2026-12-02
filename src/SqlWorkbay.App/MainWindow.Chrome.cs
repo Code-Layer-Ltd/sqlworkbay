@@ -16,76 +16,76 @@ public partial class MainWindow
     private const int DwmBorderColor = 34;
     private const uint DwmRoundCorners = 2;
     private const uint WindowBorderColor = 0x00312B25; // RGB #252B31 in COLORREF byte order.
-    private DispatcherTimer? _windowMenuTimer;
+    private DispatcherTimer? WindowMenuTimer;
 
-    protected override void OnSourceInitialized(EventArgs e)
+    protected override void OnSourceInitialized(EventArgs E)
     {
-        base.OnSourceInitialized(e);
+        base.OnSourceInitialized(E);
 
         // Windows draws the outline and corners in the restored state.
-        IntPtr handle = new WindowInteropHelper(this).Handle;
-        uint corners = DwmRoundCorners;
-        uint borderColor = WindowBorderColor;
-        _ = DwmSetWindowAttribute(handle, DwmWindowCornerPreference, in corners, sizeof(uint));
-        _ = DwmSetWindowAttribute(handle, DwmBorderColor, in borderColor, sizeof(uint));
+        IntPtr Handle = new WindowInteropHelper(this).Handle;
+        uint Corners = DwmRoundCorners;
+        uint BorderColor = WindowBorderColor;
+        _ = DwmSetWindowAttribute(Handle, DwmWindowCornerPreference, in Corners, sizeof(uint));
+        _ = DwmSetWindowAttribute(Handle, DwmBorderColor, in BorderColor, sizeof(uint));
     }
 
     [DllImport("dwmapi.dll", ExactSpelling = true)]
-    private static extern int DwmSetWindowAttribute(IntPtr handle, int attribute, in uint value, int valueSize);
+    private static extern int DwmSetWindowAttribute(IntPtr Handle, int Attribute, in uint Value, int ValueSize);
 
-    private void OpenNewIssue(object sender, RoutedEventArgs e) => OpenHelpPage(ProjectUrl + "/issues/new");
+    private void OpenNewIssue(object Sender, RoutedEventArgs E) => OpenHelpPage(ProjectUrl + "/issues/new");
 
-    private void OpenProjectHome(object sender, RoutedEventArgs e) => OpenHelpPage(ProjectUrl);
+    private void OpenProjectHome(object Sender, RoutedEventArgs E) => OpenHelpPage(ProjectUrl);
 
-    private void OpenHelpPage(string url)
+    private void OpenHelpPage(string Url)
     {
         try
         {
-            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
+            Process.Start(new ProcessStartInfo(Url) { UseShellExecute = true })?.Dispose();
         }
-        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
+        catch (Exception Error) when (Error is Win32Exception or InvalidOperationException)
         {
-            MessageBox.Show(this, $"The help page could not open. {exception.Message}", "SQL Workbay Help",
+            MessageBox.Show(this, $"The help page could not open. {Error.Message}", "SQL Workbay Help",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
-    private void QueueWindowMenu(object sender, RoutedEventArgs e)
+    private void QueueWindowMenu(object Sender, RoutedEventArgs E)
     {
-        _windowMenuTimer?.Stop();
+        WindowMenuTimer?.Stop();
         // The native menu takes over mouse input, so let Windows finish detecting a double-click first.
-        _windowMenuTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(GetDoubleClickTime()),
+        WindowMenuTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(GetDoubleClickTime()),
             DispatcherPriority.Background, ShowWindowMenu, Dispatcher);
     }
 
-    private void CloseFromWindowIcon(object sender, MouseButtonEventArgs e)
+    private void CloseFromWindowIcon(object Sender, MouseButtonEventArgs E)
     {
-        if (e.ChangedButton == MouseButton.Left)
+        if (E.ChangedButton == MouseButton.Left)
         {
-            e.Handled = true;
-            _windowMenuTimer?.Stop();
+            E.Handled = true;
+            WindowMenuTimer?.Stop();
             Close();
         }
     }
 
-    private void ShowWindowMenu(object? sender, EventArgs e)
+    private void ShowWindowMenu(object? Sender, EventArgs E)
     {
-        _windowMenuTimer?.Stop();
-        if (!IsVisible || _closing)
+        WindowMenuTimer?.Stop();
+        if (!IsVisible || IsClosing)
         {
             return;
         }
-        Point screenLocation = TitleBar.PointToScreen(new Point(0, TitleBar.ActualHeight));
-        DpiScale dpi = VisualTreeHelper.GetDpi(this);
-        SystemCommands.ShowSystemMenu(this, new Point(screenLocation.X / dpi.DpiScaleX, screenLocation.Y / dpi.DpiScaleY));
+        Point ScreenLocation = TitleBar.PointToScreen(new Point(0, TitleBar.ActualHeight));
+        DpiScale Dpi = VisualTreeHelper.GetDpi(this);
+        SystemCommands.ShowSystemMenu(this, new Point(ScreenLocation.X / Dpi.DpiScaleX, ScreenLocation.Y / Dpi.DpiScaleY));
     }
 
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern uint GetDoubleClickTime();
 
-    private void MinimizeWindow(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
+    private void MinimizeWindow(object Sender, RoutedEventArgs E) => SystemCommands.MinimizeWindow(this);
 
-    private void ToggleWindowState(object sender, RoutedEventArgs e)
+    private void ToggleWindowState(object Sender, RoutedEventArgs E)
     {
         if (WindowState == WindowState.Maximized)
         {
@@ -97,5 +97,5 @@ public partial class MainWindow
         }
     }
 
-    private void CloseWindow(object sender, RoutedEventArgs e) => Close();
+    private void CloseWindow(object Sender, RoutedEventArgs E) => Close();
 }

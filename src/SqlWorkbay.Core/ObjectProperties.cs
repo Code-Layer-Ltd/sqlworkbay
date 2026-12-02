@@ -4,17 +4,17 @@ public sealed record ObjectSpace(decimal? EstimatedRows, decimal? DataBytes, dec
 {
     public decimal? TotalBytes => DataBytes + IndexBytes;
 
-    public static ObjectSpace Sum(IEnumerable<ObjectSpace> spaces)
+    public static ObjectSpace Sum(IEnumerable<ObjectSpace> Spaces)
     {
-        decimal? rows = 0, data = 0, indexes = 0, reserved = 0;
-        foreach (var space in spaces)
+        decimal? Rows = 0, Data = 0, Indexes = 0, Reserved = 0;
+        foreach (var Space in Spaces)
         {
-            rows += space.EstimatedRows;
-            data += space.DataBytes;
-            indexes += space.IndexBytes;
-            reserved += space.ReservedBytes;
+            Rows += Space.EstimatedRows;
+            Data += Space.DataBytes;
+            Indexes += Space.IndexBytes;
+            Reserved += Space.ReservedBytes;
         }
-        return new ObjectSpace(rows, data, indexes, reserved);
+        return new ObjectSpace(Rows, Data, Indexes, Reserved);
     }
 }
 

@@ -4,87 +4,87 @@ using SqlWorkbay.SqlServer;
 
 namespace SqlWorkbay.App;
 
-internal sealed class MySqlDatabaseConnection(ConnectionRequest request) : DatabaseConnection
+internal sealed class MySqlDatabaseConnection(ConnectionRequest Request) : DatabaseConnection
 {
-    internal MySqlConnectionOptions Options { get; } = new(request.Preferences.Host, request.Preferences.Port,
-        request.Preferences.User, request.Secret)
+    internal MySqlConnectionOptions Options { get; } = new(Request.Preferences.Host, Request.Preferences.Port,
+        Request.Preferences.User, Request.Secret)
     {
-        Database = request.Preferences.Database,
-        TlsMode = request.Preferences.TlsMode,
-        CaCertificateFile = request.Preferences.CaCertificateFile
+        Database = Request.Preferences.Database,
+        TlsMode = Request.Preferences.TlsMode,
+        CaCertificateFile = Request.Preferences.CaCertificateFile
     };
 
     internal MySqlCatalog Catalog => field ??= new(Options);
 
-    internal override async Task<IDatabaseSession> ConnectAsync(string? database, CancellationToken token) =>
-        await MySqlSession.ConnectAsync(Options, database ?? Options.Database, token).ConfigureAwait(false);
+    internal override async Task<IDatabaseSession> ConnectAsync(string? Database, CancellationToken Token) =>
+        await MySqlSession.ConnectAsync(Options, Database ?? Options.Database, Token).ConfigureAwait(false);
 
-    internal override Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken token) => Catalog.ListSchemasAsync(token);
+    internal override Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken Token) => Catalog.ListSchemasAsync(Token);
 
-    internal override Task<IReadOnlyList<DatabaseObject>> ListObjectsAsync(string database, CancellationToken token) =>
-        Catalog.ListObjectsAsync(database, token);
+    internal override Task<IReadOnlyList<DatabaseObject>> ListObjectsAsync(string Database, CancellationToken Token) =>
+        Catalog.ListObjectsAsync(Database, Token);
 
-    internal override async Task<IReadOnlyList<CatalogMemberPath>?> ListMemberPathsAsync(string database, CancellationToken token) =>
-        await Catalog.ListMemberPathsAsync(database, token).ConfigureAwait(false);
+    internal override async Task<IReadOnlyList<CatalogMemberPath>?> ListMemberPathsAsync(string Database, CancellationToken Token) =>
+        await Catalog.ListMemberPathsAsync(Database, Token).ConfigureAwait(false);
 
-    internal override async Task<IReadOnlyList<CatalogColumn>> ListColumnsAsync(string database, string? schema, string table,
-        CancellationToken token)
+    internal override async Task<IReadOnlyList<CatalogColumn>> ListColumnsAsync(string Database, string? Schema, string Table,
+        CancellationToken Token)
     {
-        var columns = await Catalog.ListColumnsAsync(database, table, token).ConfigureAwait(false);
-        return columns.Select(column => new CatalogColumn(column.Name, column.Definition)).ToArray();
+        var Columns = await Catalog.ListColumnsAsync(Database, Table, Token).ConfigureAwait(false);
+        return Columns.Select(Column => new CatalogColumn(Column.Name, Column.Definition)).ToArray();
     }
 
-    internal override async Task<IReadOnlyList<CatalogMember>> ListTableMembersAsync(DatabaseObject table, CatalogPart part,
-        CancellationToken token)
+    internal override async Task<IReadOnlyList<CatalogMember>> ListTableMembersAsync(DatabaseObject Table, CatalogPart Part,
+        CancellationToken Token)
     {
-        var members = await Catalog.ListTableMembersAsync(table, (TablePartKind)part, token).ConfigureAwait(false);
-        return members.Select(member => new CatalogMember(member.Name, (CatalogMemberKind)member.Kind, member.Definition)).ToArray();
+        var Members = await Catalog.ListTableMembersAsync(Table, (TablePartKind)Part, Token).ConfigureAwait(false);
+        return Members.Select(Member => new CatalogMember(Member.Name, (CatalogMemberKind)Member.Kind, Member.Definition)).ToArray();
     }
 
-    internal override Task<IReadOnlyList<CatalogColumn>> ListCompletionColumnsAsync(string database, string? schema, string table,
-        CancellationToken token) => Catalog.ListCompletionColumnsAsync(database, table, token);
+    internal override Task<IReadOnlyList<CatalogColumn>> ListCompletionColumnsAsync(string Database, string? Schema, string Table,
+        CancellationToken Token) => Catalog.ListCompletionColumnsAsync(Database, Table, Token);
 
-    internal override Task<bool> RequiresConfirmationAsync(string sql, string version, int firstLine) =>
-        Task.FromResult(MySqlUpdateGuard.RequiresConfirmation(sql, version));
+    internal override Task<bool> RequiresConfirmationAsync(string Sql, string Version, int FirstLine) =>
+        Task.FromResult(MySqlUpdateGuard.RequiresConfirmation(Sql, Version));
 }
 
-internal sealed class SqlServerDatabaseConnection(ConnectionRequest request) : DatabaseConnection
+internal sealed class SqlServerDatabaseConnection(ConnectionRequest Request) : DatabaseConnection
 {
-    internal SqlServerConnectionOptions Options { get; } = new(request.Preferences.Host,
-        request.Preferences.Port == 0 ? null : request.Preferences.Port, request.Preferences.User, request.Secret)
+    internal SqlServerConnectionOptions Options { get; } = new(Request.Preferences.Host,
+        Request.Preferences.Port == 0 ? null : Request.Preferences.Port, Request.Preferences.User, Request.Secret)
     {
-        Database = request.Preferences.Database,
-        IntegratedSecurity = request.Preferences.IntegratedSecurity,
-        TrustServerCertificate = request.Preferences.TlsMode == MySqlTlsMode.RequireEncryption,
-        CertificateHostName = request.Preferences.CertificateHostName ?? ""
+        Database = Request.Preferences.Database,
+        IntegratedSecurity = Request.Preferences.IntegratedSecurity,
+        TrustServerCertificate = Request.Preferences.TlsMode == MySqlTlsMode.RequireEncryption,
+        CertificateHostName = Request.Preferences.CertificateHostName ?? ""
     };
 
     internal SqlServerCatalog Catalog => field ??= new(Options);
 
-    internal override async Task<IDatabaseSession> ConnectAsync(string? database, CancellationToken token) =>
-        await SqlServerSession.ConnectAsync(Options, database, token).ConfigureAwait(false);
+    internal override async Task<IDatabaseSession> ConnectAsync(string? Database, CancellationToken Token) =>
+        await SqlServerSession.ConnectAsync(Options, Database, Token).ConfigureAwait(false);
 
-    internal override Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken token) => Catalog.ListDatabasesAsync(token);
+    internal override Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken Token) => Catalog.ListDatabasesAsync(Token);
 
-    internal override Task<IReadOnlyList<string>> ListSchemasAsync(string database, CancellationToken token) =>
-        Catalog.ListSchemasAsync(database, token);
+    internal override Task<IReadOnlyList<string>> ListSchemasAsync(string Database, CancellationToken Token) =>
+        Catalog.ListSchemasAsync(Database, Token);
 
-    internal override Task<IReadOnlyList<DatabaseObject>> ListObjectsAsync(string database, CancellationToken token) =>
-        Catalog.ListObjectsAsync(database, token);
+    internal override Task<IReadOnlyList<DatabaseObject>> ListObjectsAsync(string Database, CancellationToken Token) =>
+        Catalog.ListObjectsAsync(Database, Token);
 
-    internal override async Task<IReadOnlyList<CatalogMemberPath>?> ListMemberPathsAsync(string database, CancellationToken token) =>
-        await Catalog.ListMemberPathsAsync(database, token).ConfigureAwait(false);
+    internal override async Task<IReadOnlyList<CatalogMemberPath>?> ListMemberPathsAsync(string Database, CancellationToken Token) =>
+        await Catalog.ListMemberPathsAsync(Database, Token).ConfigureAwait(false);
 
-    internal override Task<IReadOnlyList<CatalogColumn>> ListColumnsAsync(string database, string? schema, string table,
-        CancellationToken token) => Catalog.ListColumnsAsync(database, schema, table, token);
+    internal override Task<IReadOnlyList<CatalogColumn>> ListColumnsAsync(string Database, string? Schema, string Table,
+        CancellationToken Token) => Catalog.ListColumnsAsync(Database, Schema, Table, Token);
 
-    internal override Task<IReadOnlyList<CatalogMember>> ListTableMembersAsync(DatabaseObject table, CatalogPart part,
-        CancellationToken token) => Catalog.ListTableMembersAsync(table, part, token);
+    internal override Task<IReadOnlyList<CatalogMember>> ListTableMembersAsync(DatabaseObject Table, CatalogPart Part,
+        CancellationToken Token) => Catalog.ListTableMembersAsync(Table, Part, Token);
 
-    internal override Task<bool> RequiresConfirmationAsync(string sql, string version, int firstLine) =>
-        Task.Run(() => SqlServerLanguage.RequiresConfirmation(sql, firstLine));
+    internal override Task<bool> RequiresConfirmationAsync(string Sql, string Version, int FirstLine) =>
+        Task.Run(() => SqlServerLanguage.RequiresConfirmation(Sql, FirstLine));
 
-    internal override Task<QuerySummary> ExecuteAsync(IDatabaseSession session, string sql, Func<QueryUpdate, ValueTask> publish,
-        CancellationToken token, int defaultSelectLimit, int firstLine) =>
-        ((SqlServerSession)session).ExecuteScriptAsync(sql, publish, token, defaultSelectLimit, firstLine);
+    internal override Task<QuerySummary> ExecuteAsync(IDatabaseSession Session, string Sql, Func<QueryUpdate, ValueTask> Publish,
+        CancellationToken Token, int DefaultSelectLimit, int FirstLine) =>
+        ((SqlServerSession)Session).ExecuteScriptAsync(Sql, Publish, Token, DefaultSelectLimit, FirstLine);
 }

@@ -17,17 +17,17 @@ internal sealed record ConnectionPreferences(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? DriverConnectionId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool DisableTls = false)
 {
-    internal static ConnectionPreferences FromConnection(MySqlConnectionOptions options) =>
-        new(options.Host, options.Port, options.User, options.Database, options.TlsMode, options.CaCertificateFile);
+    internal static ConnectionPreferences FromConnection(MySqlConnectionOptions Options) =>
+        new(Options.Host, Options.Port, Options.User, Options.Database, Options.TlsMode, Options.CaCertificateFile);
 
     internal string Endpoint => DriverConnectionId?.ToString("N") ?? FilePath ?? (Port == 0 ? Host : $"{Host}:{Port}");
     internal string EngineName => DatabaseProviders.NameFor(Engine);
     internal string TargetName => DriverConnectionId is not null ? Name ?? "Driver connection" :
         Name is { Length: > 0 } ? $"{Name} · {Endpoint}" : Endpoint;
-    internal string ConnectionLabel(string account) => FilePath is null && DriverConnectionId is null ? $"{account}@{TargetName}" : TargetName;
+    internal string ConnectionLabel(string Account) => FilePath is null && DriverConnectionId is null ? $"{Account}@{TargetName}" : TargetName;
 }
 
-internal sealed class ConnectionPreferencesFile(string path)
+internal sealed class ConnectionPreferencesFile(string Path)
 {
     internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -35,41 +35,41 @@ internal sealed class ConnectionPreferencesFile(string path)
         Converters = { new JsonStringEnumConverter<MySqlTlsMode>(), new JsonStringEnumConverter<DatabaseEngine>() }
     };
 
-    private readonly LocalJsonFile<ConnectionPreferences> _file = new(path, JsonOptions);
+    private readonly LocalJsonFile<ConnectionPreferences> File = new(Path, JsonOptions);
 
     internal ConnectionPreferences? Load()
     {
-        var settings = _file.Load();
-        if (settings is null)
+        var Settings = File.Load();
+        if (Settings is null)
         {
             return null;
         }
-        if (!IsValid(settings))
+        if (!IsValid(Settings))
         {
             throw new JsonException("The connection settings file is incomplete or invalid.");
         }
 
-        return settings with { Database = settings.Database ?? "", CaCertificateFile = settings.CaCertificateFile ?? "" };
+        return Settings with { Database = Settings.Database ?? "", CaCertificateFile = Settings.CaCertificateFile ?? "" };
     }
 
-    internal static bool IsValid(ConnectionPreferences settings)
+    internal static bool IsValid(ConnectionPreferences Settings)
     {
-        if (!DatabaseProviders.TryGet(settings.Engine, out var provider) || !Enum.IsDefined(settings.TlsMode) ||
-            settings.DisableTls && !provider.AllowsDisabledTls)
+        if (!DatabaseProviders.TryGet(Settings.Engine, out var Provider) || !Enum.IsDefined(Settings.TlsMode) ||
+            (Settings.DisableTls && !Provider.AllowsDisabledTls))
         {
             return false;
         }
-        if (provider.UsesConnectionString)
+        if (Provider.UsesConnectionString)
         {
-            return settings.DriverConnectionId is { } id && id != Guid.Empty && settings.FilePath is null;
+            return Settings.DriverConnectionId is { } Id && Id != Guid.Empty && Settings.FilePath is null;
         }
-        return settings.DriverConnectionId is null && (provider.IsFile
-            ? !string.IsNullOrWhiteSpace(settings.FilePath)
-            : settings.FilePath is null && !string.IsNullOrWhiteSpace(settings.Host) &&
-                (provider.DefaultPort == 0 || settings.Port > 0) &&
-                (provider.WindowsAuthentication && settings.IntegratedSecurity || !string.IsNullOrWhiteSpace(settings.User)));
+        return Settings.DriverConnectionId is null && (Provider.IsFile
+            ? !string.IsNullOrWhiteSpace(Settings.FilePath)
+            : Settings.FilePath is null && !string.IsNullOrWhiteSpace(Settings.Host) &&
+                (Provider.DefaultPort == 0 || Settings.Port > 0) &&
+                ((Provider.WindowsAuthentication && Settings.IntegratedSecurity) || !string.IsNullOrWhiteSpace(Settings.User)));
     }
 
-    internal Task SaveAsync(ConnectionPreferences settings, CancellationToken cancellationToken) =>
-        _file.SaveAsync(settings, cancellationToken);
+    internal Task SaveAsync(ConnectionPreferences Settings, CancellationToken Token) =>
+        File.SaveAsync(Settings, Token);
 }

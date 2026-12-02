@@ -5,29 +5,29 @@ namespace SqlWorkbay.App;
 
 public sealed partial class SqlQueryEditor
 {
-    private DispatcherTimer? _statementHighlightTimer;
-    private (string Document, SqlTextSpan Range)? _executedStatement;
+    private DispatcherTimer? StatementHighlightTimer;
+    private (string Document, SqlTextSpan Range)? ExecutedStatement;
 
-    internal void ShowExecutedStatement(SqlTextSpan range)
+    internal void ShowExecutedStatement(SqlTextSpan Range)
     {
-        _executedStatement = (Text, range);
-        if (_statementHighlightTimer is null)
+        ExecutedStatement = (Text, Range);
+        if (StatementHighlightTimer is null)
         {
-            _statementHighlightTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+            StatementHighlightTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
             {
                 Interval = TimeSpan.FromSeconds(2)
             };
-            _statementHighlightTimer.Tick += (_, _) => ClearExecutedStatement();
+            StatementHighlightTimer.Tick += (_, _) => ClearExecutedStatement();
         }
-        _statementHighlightTimer.Stop();
-        _statementHighlightTimer.Start();
+        StatementHighlightTimer.Stop();
+        StatementHighlightTimer.Start();
         InvalidateSyntax();
     }
 
     private void ClearExecutedStatement()
     {
-        _statementHighlightTimer?.Stop();
-        _executedStatement = null;
+        StatementHighlightTimer?.Stop();
+        ExecutedStatement = null;
         InvalidateSyntax();
     }
 }

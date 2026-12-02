@@ -16,9 +16,9 @@ internal sealed record QueryHistoryEntry(DateTimeOffset SubmittedAt, string Serv
     {
         get
         {
-            var firstLine = Sql.AsSpan(0, Math.Min(Sql.Length, 256));
-            int newline = firstLine.IndexOfAny('\r', '\n');
-            return newline >= 0 ? firstLine[..newline].ToString() : firstLine.Length == Sql.Length ? Sql : string.Concat(firstLine, "…");
+            var FirstLine = Sql.AsSpan(0, Math.Min(Sql.Length, 256));
+            int Newline = FirstLine.IndexOfAny('\r', '\n');
+            return Newline >= 0 ? FirstLine[..Newline].ToString() : FirstLine.Length == Sql.Length ? Sql : string.Concat(FirstLine, "…");
         }
     }
 }
@@ -28,42 +28,42 @@ internal sealed class QueryHistory
     private const int MaxEntries = 100;
     private const int MaxCharacters = 256 * 1024;
     private const int MaxStatementCharacters = 64 * 1024;
-    private readonly LocalJsonFile<QueryHistoryEntry[]> _file;
-    private readonly List<QueryHistoryEntry> _entries = [];
-    private QueryHistoryEntry[]? _pendingSnapshot;
+    private readonly LocalJsonFile<QueryHistoryEntry[]> File;
+    private readonly List<QueryHistoryEntry> HistoryEntries = [];
+    private QueryHistoryEntry[]? PendingSnapshot;
 
-    internal QueryHistory(string path)
+    internal QueryHistory(string Path)
     {
-        _file = new LocalJsonFile<QueryHistoryEntry[]>(path,
+        File = new LocalJsonFile<QueryHistoryEntry[]>(Path,
             new JsonSerializerOptions(JsonSerializerDefaults.Web)
             {
                 IgnoreReadOnlyProperties = true
-            }, sizeLimit: 2 * 1024 * 1024);
+            }, SizeLimit: 2 * 1024 * 1024);
         try
         {
-            _entries.AddRange((_file.Load() ?? []).Where(entry =>
-                entry is { Sql.Length: > 0 and <= MaxStatementCharacters, Server: not null }));
+            HistoryEntries.AddRange((File.Load() ?? []).Where(Entry =>
+                Entry is { Sql.Length: > 0 and <= MaxStatementCharacters, Server: not null }));
             Trim();
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ExceptionValue) when (ExceptionValue is IOException or UnauthorizedAccessException or JsonException)
         {
-            Error = $"Could not load query history. {exception.Message}";
+            Error = $"Could not load query history. {ExceptionValue.Message}";
         }
     }
 
     internal string? Error { get; private set; }
-    internal IReadOnlyList<QueryHistoryEntry> Entries => _entries;
+    internal IReadOnlyList<QueryHistoryEntry> Entries => HistoryEntries;
     internal event Action? Changed;
     internal Task PendingWrites { get; private set; } = Task.CompletedTask;
 
-    internal void Record(string server, string? database, string sql, DatabaseEngine engine = DatabaseEngine.MySql,
-        Guid? profileId = null, string? connectionLabel = null)
+    internal void Record(string Server, string? Database, string Sql, DatabaseEngine Engine = DatabaseEngine.MySql,
+        Guid? ProfileId = null, string? ConnectionLabel = null)
     {
-        if (sql.Length > MaxStatementCharacters)
+        if (Sql.Length > MaxStatementCharacters)
         {
             return;
         }
-        _entries.Insert(0, new QueryHistoryEntry(DateTimeOffset.UtcNow, server, database, sql, engine, profileId, connectionLabel));
+        HistoryEntries.Insert(0, new QueryHistoryEntry(DateTimeOffset.UtcNow, Server, Database, Sql, Engine, ProfileId, ConnectionLabel));
         Trim();
         ScheduleSave();
         Changed?.Invoke();
@@ -71,30 +71,30 @@ internal sealed class QueryHistory
 
     internal void Clear()
     {
-        _entries.Clear();
+        HistoryEntries.Clear();
         ScheduleSave();
         Changed?.Invoke();
     }
 
     private void Trim()
     {
-        int total = 0;
-        int keep = 0;
-        while (keep < _entries.Count && keep < MaxEntries)
+        int Total = 0;
+        int Keep = 0;
+        while (Keep < HistoryEntries.Count && Keep < MaxEntries)
         {
-            total += _entries[keep].Sql.Length;
-            if (total > MaxCharacters)
+            Total += HistoryEntries[Keep].Sql.Length;
+            if (Total > MaxCharacters)
             {
                 break;
             }
-            keep++;
+            Keep++;
         }
-        _entries.RemoveRange(keep, _entries.Count - keep);
+        HistoryEntries.RemoveRange(Keep, HistoryEntries.Count - Keep);
     }
 
     private void ScheduleSave()
     {
-        _pendingSnapshot = _entries.ToArray();
+        PendingSnapshot = HistoryEntries.ToArray();
         if (PendingWrites.IsCompleted)
         {
             PendingWrites = SaveAsync();
@@ -103,20 +103,20 @@ internal sealed class QueryHistory
 
     private async Task SaveAsync()
     {
-        while (_pendingSnapshot is { } snapshot)
+        while (PendingSnapshot is { } Snapshot)
         {
-            string? previousError = Error;
-            _pendingSnapshot = null;
+            string? PreviousError = Error;
+            PendingSnapshot = null;
             try
             {
-                await Task.Run(() => _file.SaveAsync(snapshot, CancellationToken.None));
+                await Task.Run(() => File.SaveAsync(Snapshot, CancellationToken.None));
                 Error = null;
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception ExceptionValue) when (ExceptionValue is IOException or UnauthorizedAccessException)
             {
-                Error = $"Could not save query history. {exception.Message}";
+                Error = $"Could not save query history. {ExceptionValue.Message}";
             }
-            if (Error != previousError)
+            if (Error != PreviousError)
             {
                 Changed?.Invoke();
             }

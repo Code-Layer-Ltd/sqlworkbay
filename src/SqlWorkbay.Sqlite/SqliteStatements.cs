@@ -5,211 +5,211 @@ namespace SqlWorkbay.Sqlite;
 
 public static class SqliteStatements
 {
-    public static string QuoteIdentifier(string identifier) =>
-        "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+    public static string QuoteIdentifier(string Identifier) =>
+        "\"" + Identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 
-    public static string QualifiedName(DatabaseObject item) => $"{QuoteIdentifier(item.Schema)}.{QuoteIdentifier(item.Name)}";
+    public static string QualifiedName(DatabaseObject Item) => $"{QuoteIdentifier(Item.Schema)}.{QuoteIdentifier(Item.Name)}";
 
-    public static bool RequiresConfirmation(string sql) => SplitStatements(sql, CancellationToken.None).Any(statement =>
-        SqlStatementGuard.RequiresConfirmation(statement, Tokenize(statement), singleStatement: true));
+    public static bool RequiresConfirmation(string Sql) => SplitStatements(Sql, CancellationToken.None).Any(Statement =>
+        SqlStatementGuard.RequiresConfirmation(Statement, Tokenize(Statement), SingleStatement: true));
 
-    public static SqlToken[] TokenizeForFormatting(string sql, CancellationToken token) => Tokenize(sql, token).ToArray();
+    public static SqlToken[] TokenizeForFormatting(string Sql, CancellationToken Token) => Tokenize(Sql, Token).ToArray();
 
-    private static IEnumerable<SqlToken> Tokenize(string sql, CancellationToken token = default)
+    private static IEnumerable<SqlToken> Tokenize(string Sql, CancellationToken Token = default)
     {
-        for (int end = 0; end < sql.Length;)
+        for (int End = 0; End < Sql.Length;)
         {
-            token.ThrowIfCancellationRequested();
-            int start = end++;
-            char character = sql[start];
-            char next = end < sql.Length ? sql[end] : '\0';
-            var kind = SqlTokenKind.Symbol;
-            bool complete = true;
-            if (char.IsWhiteSpace(character) || character == '\uFEFF')
+            Token.ThrowIfCancellationRequested();
+            int Start = End++;
+            char Character = Sql[Start];
+            char Next = End < Sql.Length ? Sql[End] : '\0';
+            var Kind = SqlTokenKind.Symbol;
+            bool Complete = true;
+            if (char.IsWhiteSpace(Character) || Character == '\uFEFF')
             {
                 continue;
             }
-            if (character == '-' && next == '-')
+            if (Character == '-' && Next == '-')
             {
-                int lineEnd = sql.IndexOf('\n', end + 1);
-                end = lineEnd < 0 ? sql.Length : lineEnd;
-                kind = SqlTokenKind.Comment;
+                int LineEnd = Sql.IndexOf('\n', End + 1);
+                End = LineEnd < 0 ? Sql.Length : LineEnd;
+                Kind = SqlTokenKind.Comment;
             }
-            else if (character == '/' && next == '*')
+            else if (Character == '/' && Next == '*')
             {
-                int close = sql.IndexOf("*/", end + 1, StringComparison.Ordinal);
-                complete = close >= 0;
-                end = close < 0 ? sql.Length : close + 2;
-                kind = SqlTokenKind.Comment;
+                int Close = Sql.IndexOf("*/", End + 1, StringComparison.Ordinal);
+                Complete = Close >= 0;
+                End = Close < 0 ? Sql.Length : Close + 2;
+                Kind = SqlTokenKind.Comment;
             }
-            else if (character is '\'' or '"' or '[' or '`')
+            else if (Character is '\'' or '"' or '[' or '`')
             {
-                char delimiter = character == '[' ? ']' : character;
-                complete = false;
-                while (end < sql.Length)
+                char Delimiter = Character == '[' ? ']' : Character;
+                Complete = false;
+                while (End < Sql.Length)
                 {
-                    if (sql[end++] == delimiter)
+                    if (Sql[End++] == Delimiter)
                     {
-                        if (delimiter == ']' || end == sql.Length || sql[end] != delimiter)
+                        if (Delimiter == ']' || End == Sql.Length || Sql[End] != Delimiter)
                         {
-                            complete = true;
+                            Complete = true;
                             break;
                         }
-                        end++;
+                        End++;
                     }
                 }
-                kind = character == '\'' ? SqlTokenKind.String : SqlTokenKind.QuotedIdentifier;
+                Kind = Character == '\'' ? SqlTokenKind.String : SqlTokenKind.QuotedIdentifier;
             }
-            else if (character is '@' or ':' or '$' or '?')
+            else if (Character is '@' or ':' or '$' or '?')
             {
-                kind = SqlTokenKind.Variable;
-                if (character == '?')
+                Kind = SqlTokenKind.Variable;
+                if (Character == '?')
                 {
-                    while (end < sql.Length && char.IsAsciiDigit(sql[end]))
+                    while (End < Sql.Length && char.IsAsciiDigit(Sql[End]))
                     {
-                        end++;
+                        End++;
                     }
                 }
                 else
                 {
-                    while (end < sql.Length)
+                    while (End < Sql.Length)
                     {
-                        if (IsIdentifierCharacter(sql[end]))
+                        if (IsIdentifierCharacter(Sql[End]))
                         {
-                            end++;
+                            End++;
                         }
-                        else if (end + 1 < sql.Length && sql[end] == ':' && sql[end + 1] == ':')
+                        else if (End + 1 < Sql.Length && Sql[End] == ':' && Sql[End + 1] == ':')
                         {
-                            end += 2;
+                            End += 2;
                         }
                         else
                         {
                             break;
                         }
                     }
-                    if (end > start + 1 && end < sql.Length && sql[end] == '(')
+                    if (End > Start + 1 && End < Sql.Length && Sql[End] == '(')
                     {
-                        while (++end < sql.Length && sql[end] != ')' && !char.IsWhiteSpace(sql[end]))
+                        while (++End < Sql.Length && Sql[End] != ')' && !char.IsWhiteSpace(Sql[End]))
                         {
                         }
-                        complete = end < sql.Length && sql[end] == ')';
-                        if (complete)
+                        Complete = End < Sql.Length && Sql[End] == ')';
+                        if (Complete)
                         {
-                            end++;
+                            End++;
                         }
                     }
                 }
             }
-            else if (IsIdentifierCharacter(character))
+            else if (IsIdentifierCharacter(Character))
             {
-                while (end < sql.Length && IsIdentifierCharacter(sql[end]))
+                while (End < Sql.Length && IsIdentifierCharacter(Sql[End]))
                 {
-                    end++;
+                    End++;
                 }
-                kind = SqlTokenKind.Identifier;
+                Kind = SqlTokenKind.Identifier;
             }
-            yield return new SqlToken(start, end - start, kind, complete);
+            yield return new SqlToken(Start, End - Start, Kind, Complete);
         }
     }
 
-    private static bool IsIdentifierCharacter(char character) =>
-        char.IsAsciiLetterOrDigit(character) || character is '_' or '$' || character >= '\u0080';
+    private static bool IsIdentifierCharacter(char Character) =>
+        char.IsAsciiLetterOrDigit(Character) || Character is '_' or '$' || Character >= '\u0080';
 
-    public static SqlTextSpan? FindCurrentStatement(string sql, int caret, CancellationToken token)
+    public static SqlTextSpan? FindCurrentStatement(string Sql, int Caret, CancellationToken Token)
     {
-        SqlTextSpan? match = null;
-        foreach (var (span, terminated) in SplitStatementSpans(sql, token))
+        SqlTextSpan? Match = null;
+        foreach (var (Span, Terminated) in SplitStatementSpans(Sql, Token))
         {
-            int firstCode = FirstCode(sql, span);
-            if (firstCode > caret)
+            int FirstCodeValue = FirstCode(Sql, Span);
+            if (FirstCodeValue > Caret)
             {
-                return match;
+                return Match;
             }
-            if (firstCode >= span.End || caret > span.End)
+            if (FirstCodeValue >= Span.End || Caret > Span.End)
             {
                 continue;
             }
 
-            var statement = sql.AsSpan(span.Start, span.Length).Trim();
-            if (!terminated && raw.sqlite3_complete(string.Concat(statement, "\n;")) == 0)
+            var Statement = Sql.AsSpan(Span.Start, Span.Length).Trim();
+            if (!Terminated && raw.sqlite3_complete(string.Concat(Statement, "\n;")) == 0)
             {
                 return null;
             }
 
-            int start = span.Start;
-            int end = span.End;
-            while (char.IsWhiteSpace(sql[start]))
+            int Start = Span.Start;
+            int End = Span.End;
+            while (char.IsWhiteSpace(Sql[Start]))
             {
-                start++;
+                Start++;
             }
-            while (char.IsWhiteSpace(sql[end - 1]))
+            while (char.IsWhiteSpace(Sql[End - 1]))
             {
-                end--;
+                End--;
             }
-            if (caret <= end)
+            if (Caret <= End)
             {
-                match = new SqlTextSpan(start, end - start);
+                Match = new SqlTextSpan(Start, End - Start);
             }
         }
-        return match;
+        return Match;
     }
 
-    internal static IEnumerable<string> SplitStatements(string sql, CancellationToken token) =>
-        SplitStatementSpans(sql, token).Select(item => sql[item.Span.Start..item.Span.End]);
+    internal static IEnumerable<string> SplitStatements(string Sql, CancellationToken Token) =>
+        SplitStatementSpans(Sql, Token).Select(Item => Sql[Item.Span.Start..Item.Span.End]);
 
-    private static IEnumerable<(SqlTextSpan Span, bool Terminated)> SplitStatementSpans(string sql, CancellationToken token)
+    private static IEnumerable<(SqlTextSpan Span, bool Terminated)> SplitStatementSpans(string Sql, CancellationToken Token)
     {
-        if (sql.Contains('\0'))
+        if (Sql.Contains('\0'))
         {
             throw new InvalidOperationException("SQLite SQL cannot contain a null character.");
         }
 
         // Microsoft.Data.Sqlite executes pending statements when disposing a reader.
         // Submit individual statements so cancellation can stop before the rest of the batch.
-        int start = 0;
-        for (int end = sql.IndexOf(';'); end >= 0; end = sql.IndexOf(';', end + 1))
+        int Start = 0;
+        for (int End = Sql.IndexOf(';'); End >= 0; End = Sql.IndexOf(';', End + 1))
         {
-            token.ThrowIfCancellationRequested();
-            string candidate = sql[start..(end + 1)];
-            if (raw.sqlite3_complete(candidate) != 0)
+            Token.ThrowIfCancellationRequested();
+            string Candidate = Sql[Start..(End + 1)];
+            if (raw.sqlite3_complete(Candidate) != 0)
             {
-                yield return (new SqlTextSpan(start, end + 1 - start), true);
-                start = end + 1;
+                yield return (new SqlTextSpan(Start, End + 1 - Start), true);
+                Start = End + 1;
             }
         }
 
-        if (!sql.AsSpan(start).IsWhiteSpace())
+        if (!Sql.AsSpan(Start).IsWhiteSpace())
         {
-            yield return (new SqlTextSpan(start, sql.Length - start), false);
+            yield return (new SqlTextSpan(Start, Sql.Length - Start), false);
         }
     }
 
-    private static int FirstCode(string sql, SqlTextSpan span)
+    private static int FirstCode(string Sql, SqlTextSpan Span)
     {
-        int index = span.Start;
-        while (index < span.End)
+        int Index = Span.Start;
+        while (Index < Span.End)
         {
-            if (char.IsWhiteSpace(sql[index]) || sql[index] == ';')
+            if (char.IsWhiteSpace(Sql[Index]) || Sql[Index] == ';')
             {
-                index++;
+                Index++;
                 continue;
             }
-            var rest = sql.AsSpan(index, span.End - index);
-            if (rest.StartsWith("--", StringComparison.Ordinal))
+            var Rest = Sql.AsSpan(Index, Span.End - Index);
+            if (Rest.StartsWith("--", StringComparison.Ordinal))
             {
-                int next = rest.IndexOfAny('\r', '\n');
-                index = next < 0 ? span.End : index + next;
+                int Next = Rest.IndexOfAny('\r', '\n');
+                Index = Next < 0 ? Span.End : Index + Next;
             }
-            else if (rest.StartsWith("/*", StringComparison.Ordinal))
+            else if (Rest.StartsWith("/*", StringComparison.Ordinal))
             {
-                int next = rest[2..].IndexOf("*/", StringComparison.Ordinal);
-                index = next < 0 ? span.End : index + next + 4;
+                int Next = Rest[2..].IndexOf("*/", StringComparison.Ordinal);
+                Index = Next < 0 ? Span.End : Index + Next + 4;
             }
             else
             {
                 break;
             }
         }
-        return index;
+        return Index;
     }
 }

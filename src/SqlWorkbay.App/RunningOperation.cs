@@ -2,37 +2,37 @@ using System.Diagnostics;
 
 namespace SqlWorkbay.App;
 
-internal sealed class RunningOperation(bool canCancel, bool isQuery = false)
+internal sealed class RunningOperation(bool CanCancelArgument, bool IsQueryArgument = false)
 {
-    private readonly long _started = Stopwatch.GetTimestamp();
-    private readonly CancellationTokenSource _source = new();
-    private readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private Task? _cancellation;
-    private bool _finishing;
+    private readonly long Started = Stopwatch.GetTimestamp();
+    private readonly CancellationTokenSource Source = new();
+    private readonly TaskCompletionSource CompletionSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private Task? Cancellation;
+    private bool Finishing;
 
-    internal CancellationToken Token => _source.Token;
-    internal Task Completion => _completion.Task;
-    internal bool IsQuery { get; } = isQuery;
-    internal TimeSpan Elapsed => Stopwatch.GetElapsedTime(_started);
-    internal bool CanCancel => canCancel && !_finishing && _cancellation is null;
+    internal CancellationToken Token => Source.Token;
+    internal Task Completion => CompletionSource.Task;
+    internal bool IsQuery { get; } = IsQueryArgument;
+    internal TimeSpan Elapsed => Stopwatch.GetElapsedTime(Started);
+    internal bool CanCancel => CanCancelArgument && !Finishing && Cancellation is null;
 
     internal void Cancel()
     {
         if (CanCancel)
         {
-            _cancellation = _source.CancelAsync();
+            Cancellation = Source.CancelAsync();
         }
     }
 
     internal Task FinishCancellationAsync()
     {
-        _finishing = true;
-        return _cancellation ?? Task.CompletedTask;
+        Finishing = true;
+        return Cancellation ?? Task.CompletedTask;
     }
 
     internal void Complete()
     {
-        _source.Dispose();
-        _completion.SetResult();
+        Source.Dispose();
+        CompletionSource.SetResult();
     }
 }

@@ -6,15 +6,15 @@ public partial class MainWindow
 {
     public static RoutedUICommand FormatSqlCommand { get; } = new("Format SQL", nameof(FormatSqlCommand), typeof(MainWindow));
 
-    private void CanFormatSql(object sender, CanExecuteRoutedEventArgs e) =>
-        e.CanExecute = !_closing && ActiveQuery is { Editor: { IsReadOnly: false, Text.Length: > 0 } };
+    private void CanFormatSql(object Sender, CanExecuteRoutedEventArgs E) =>
+        E.CanExecute = !IsClosing && ActiveQuery is { Editor: { IsReadOnly: false, Text.Length: > 0 } };
 
-    private async void FormatSql(object sender, ExecutedRoutedEventArgs e)
+    private async void FormatSqlAsync(object Sender, ExecutedRoutedEventArgs E)
     {
-        if (ActiveQuery is { } query)
+        if (ActiveQuery is { } Query)
         {
-            query.Editor.Focus();
-            await query.Editor.FormatSqlAsync();
+            Query.Editor.Focus();
+            await Query.Editor.FormatSqlAsync();
         }
     }
 }

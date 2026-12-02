@@ -11,97 +11,97 @@ public sealed record MySqlExecutionPlan(string Json, MySqlPlanOperator? Root, bo
 {
     private const int GraphOperatorLimit = 200;
 
-    public ExecutionPlan ToExecutionPlan() => new(Json, "JSON", Root is { } root ? ConvertOperator(root) : null, GraphLimited);
+    public ExecutionPlan ToExecutionPlan() => new(Json, "JSON", Root is { } RootValue ? ConvertOperator(RootValue) : null, GraphLimited);
 
-    private static PlanOperator ConvertOperator(MySqlPlanOperator operation)
+    private static PlanOperator ConvertOperator(MySqlPlanOperator Operation)
     {
-        string? description = operation.Properties.FirstOrDefault(property => property.Key == "operation").Value;
-        var parsed = description is not null ? MySqlActualPlan.ReadOperator(description) : null;
-        return new PlanOperator(parsed?.Name ?? operation.Name, operation.Table ?? parsed?.Table, operation.Index ?? parsed?.Index,
-            operation.EstimatedRows, operation.Cost, operation.Properties, operation.Children.Select(ConvertOperator).ToArray(),
-            Detail: parsed?.Detail ?? operation.Properties.FirstOrDefault(property => property.Key == "attached_condition").Value);
+        string? Description = Operation.Properties.FirstOrDefault(Property => Property.Key == "operation").Value;
+        var Parsed = Description is not null ? MySqlActualPlan.ReadOperator(Description) : null;
+        return new PlanOperator(Parsed?.Name ?? Operation.Name, Operation.Table ?? Parsed?.Table, Operation.Index ?? Parsed?.Index,
+            Operation.EstimatedRows, Operation.Cost, Operation.Properties, Operation.Children.Select(ConvertOperator).ToArray(),
+            Detail: Parsed?.Detail ?? Operation.Properties.FirstOrDefault(Property => Property.Key == "attached_condition").Value);
     }
 
-    public static MySqlExecutionPlan FromJson(string json)
+    public static MySqlExecutionPlan FromJson(string Json)
     {
         try
         {
-            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 128 });
-            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            using var Document = JsonDocument.Parse(Json, new JsonDocumentOptions { MaxDepth = 128 });
+            if (Document.RootElement.ValueKind != JsonValueKind.Object)
             {
-                return new MySqlExecutionPlan(json, null, false);
+                return new MySqlExecutionPlan(Json, null, false);
             }
 
-            var root = document.RootElement;
-            string kind = "plan";
-            if (root.TryGetProperty("query_block", out var block) && block.ValueKind == JsonValueKind.Object)
+            var Root = Document.RootElement;
+            string Kind = "plan";
+            if (Root.TryGetProperty("query_block", out var Block) && Block.ValueKind == JsonValueKind.Object)
             {
-                root = block;
-                kind = "query_block";
+                Root = Block;
+                Kind = "query_block";
             }
-            int remaining = GraphOperatorLimit;
-            bool limited = false;
-            var graph = ReadOperator(root, kind, ref remaining, ref limited);
-            return new MySqlExecutionPlan(json, graph, limited);
+            int Remaining = GraphOperatorLimit;
+            bool Limited = false;
+            var Graph = ReadOperator(Root, Kind, ref Remaining, ref Limited);
+            return new MySqlExecutionPlan(Json, Graph, Limited);
         }
         catch (JsonException)
         {
-            return new MySqlExecutionPlan(json, null, false);
+            return new MySqlExecutionPlan(Json, null, false);
         }
     }
 
-    private static MySqlPlanOperator ReadOperator(JsonElement element, string kind, ref int remaining, ref bool limited)
+    private static MySqlPlanOperator ReadOperator(JsonElement Element, string Kind, ref int Remaining, ref bool Limited)
     {
-        remaining--;
-        var inputs = new List<MySqlPlanOperator>();
-        var properties = new List<KeyValuePair<string, string>>();
-        string? cost = Scalar(element, "estimated_total_cost");
-        if (element.ValueKind == JsonValueKind.Object)
+        Remaining--;
+        var Inputs = new List<MySqlPlanOperator>();
+        var Properties = new List<KeyValuePair<string, string>>();
+        string? Cost = Scalar(Element, "estimated_total_cost");
+        if (Element.ValueKind == JsonValueKind.Object)
         {
-            foreach (var property in element.EnumerateObject())
+            foreach (var Property in Element.EnumerateObject())
             {
-                if (property.Name == "cost_info" && property.Value.ValueKind == JsonValueKind.Object)
+                if (Property.Name == "cost_info" && Property.Value.ValueKind == JsonValueKind.Object)
                 {
-                    cost ??= Scalar(property.Value, "query_cost") ?? Scalar(property.Value, "prefix_cost") ??
-                        Scalar(property.Value, "read_cost");
-                    foreach (var metric in property.Value.EnumerateObject())
+                    Cost ??= Scalar(Property.Value, "query_cost") ?? Scalar(Property.Value, "prefix_cost") ??
+                        Scalar(Property.Value, "read_cost");
+                    foreach (var Metric in Property.Value.EnumerateObject())
                     {
-                        properties.Add(new(metric.Name, DisplayValue(metric.Value)));
+                        Properties.Add(new(Metric.Name, DisplayValue(Metric.Value)));
                     }
                 }
-                else if (property.Value.ValueKind == JsonValueKind.Object ||
-                    property.Value.ValueKind == JsonValueKind.Array && HasOperators(property.Value))
+                else if (Property.Value.ValueKind == JsonValueKind.Object ||
+                    (Property.Value.ValueKind == JsonValueKind.Array && HasOperators(Property.Value)))
                 {
-                    AddInput(property, inputs, ref remaining, ref limited);
+                    AddInput(Property, Inputs, ref Remaining, ref Limited);
                 }
-                else if (property.Value.ValueKind != JsonValueKind.Null)
+                else if (Property.Value.ValueKind != JsonValueKind.Null)
                 {
-                    properties.Add(new(property.Name, DisplayValue(property.Value)));
+                    Properties.Add(new(Property.Name, DisplayValue(Property.Value)));
                 }
             }
         }
         else
         {
-            foreach (var input in element.EnumerateArray())
+            foreach (var Input in Element.EnumerateArray())
             {
-                if (input.ValueKind == JsonValueKind.Object && LimitAllowsInput(remaining, ref limited))
+                if (Input.ValueKind == JsonValueKind.Object && LimitAllowsInput(Remaining, ref Limited))
                 {
-                    string childKind = kind switch
+                    string ChildKind = Kind switch
                     {
                         "nested_loop" => "join_input",
                         "query_specifications" => "query_specification",
                         _ => "subquery"
                     };
-                    inputs.Add(ReadOperator(input, childKind, ref remaining, ref limited));
+                    Inputs.Add(ReadOperator(Input, ChildKind, ref Remaining, ref Limited));
                 }
             }
         }
 
-        string? operation = Scalar(element, "operation");
-        string name = operation ?? kind switch
+        string? Operation = Scalar(Element, "operation");
+        string Name = Operation ?? Kind switch
         {
-            "query_block" => Scalar(element, "select_id") is { } id ? $"Query block {id}" : "Query block",
-            "table" => AccessName(Scalar(element, "access_type")),
+            "query_block" => Scalar(Element, "select_id") is { } Id ? $"Query block {Id}" : "Query block",
+            "table" => AccessName(Scalar(Element, "access_type")),
             "nested_loop" => "Join inputs",
             "join_input" => "Join input",
             "ordering_operation" => "Sort",
@@ -114,59 +114,59 @@ public sealed record MySqlExecutionPlan(string Json, MySqlPlanOperator? Root, bo
             "query_specification" => "Query input",
             "buffer_result" => "Buffer results",
             "plan" => "Execution plan",
-            _ => kind.Replace('_', ' ')
+            _ => Kind.Replace('_', ' ')
         };
 
-        return new MySqlPlanOperator(name, Scalar(element, "table_name"), Scalar(element, "index_name") ?? Scalar(element, "key"),
-            Scalar(element, "estimated_rows") ?? Scalar(element, "rows_produced_per_join") ?? Scalar(element, "rows_examined_per_scan"),
-            cost, properties, inputs);
+        return new MySqlPlanOperator(Name, Scalar(Element, "table_name"), Scalar(Element, "index_name") ?? Scalar(Element, "key"),
+            Scalar(Element, "estimated_rows") ?? Scalar(Element, "rows_produced_per_join") ?? Scalar(Element, "rows_examined_per_scan"),
+            Cost, Properties, Inputs);
     }
 
-    private static void AddInput(JsonProperty property, List<MySqlPlanOperator> inputs, ref int remaining, ref bool limited)
+    private static void AddInput(JsonProperty Property, List<MySqlPlanOperator> Inputs, ref int Remaining, ref bool Limited)
     {
-        if (property.Name == "inputs" && property.Value.ValueKind == JsonValueKind.Array)
+        if (Property.Name == "inputs" && Property.Value.ValueKind == JsonValueKind.Array)
         {
-            foreach (var input in property.Value.EnumerateArray())
+            foreach (var Input in Property.Value.EnumerateArray())
             {
-                if (input.ValueKind == JsonValueKind.Object && LimitAllowsInput(remaining, ref limited))
+                if (Input.ValueKind == JsonValueKind.Object && LimitAllowsInput(Remaining, ref Limited))
                 {
-                    inputs.Add(ReadOperator(input, "plan", ref remaining, ref limited));
+                    Inputs.Add(ReadOperator(Input, "plan", ref Remaining, ref Limited));
                 }
             }
         }
-        else if (LimitAllowsInput(remaining, ref limited))
+        else if (LimitAllowsInput(Remaining, ref Limited))
         {
             // Some MySQL operators wrap a table node without any properties of their own.
-            if (property.Value.ValueKind == JsonValueKind.Object && property.Name is "join_input" or "subquery")
+            if (Property.Value.ValueKind == JsonValueKind.Object && Property.Name is "join_input" or "subquery")
             {
-                inputs.Add(ReadOperator(property.Value, "query_block", ref remaining, ref limited));
+                Inputs.Add(ReadOperator(Property.Value, "query_block", ref Remaining, ref Limited));
             }
             else
             {
-                inputs.Add(ReadOperator(property.Value, property.Name, ref remaining, ref limited));
+                Inputs.Add(ReadOperator(Property.Value, Property.Name, ref Remaining, ref Limited));
             }
         }
     }
 
-    private static bool LimitAllowsInput(int remaining, ref bool limited)
+    private static bool LimitAllowsInput(int Remaining, ref bool Limited)
     {
-        limited |= remaining == 0;
-        return remaining > 0;
+        Limited |= Remaining == 0;
+        return Remaining > 0;
     }
 
-    private static bool HasOperators(JsonElement array) => array.EnumerateArray().Any(item => item.ValueKind == JsonValueKind.Object);
+    private static bool HasOperators(JsonElement Array) => Array.EnumerateArray().Any(Item => Item.ValueKind == JsonValueKind.Object);
 
-    private static string? Scalar(JsonElement element, string name) =>
-        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) &&
-        value.ValueKind is JsonValueKind.String or JsonValueKind.Number ? DisplayValue(value) : null;
+    private static string? Scalar(JsonElement Element, string Name) =>
+        Element.ValueKind == JsonValueKind.Object && Element.TryGetProperty(Name, out var Value) &&
+        Value.ValueKind is JsonValueKind.String or JsonValueKind.Number ? DisplayValue(Value) : null;
 
-    private static string DisplayValue(JsonElement value)
+    private static string DisplayValue(JsonElement Value)
     {
-        string text = value.ValueKind == JsonValueKind.String ? value.GetString()! : value.GetRawText();
-        return text.Length <= 2000 ? text : text[..2000] + "…";
+        string Text = Value.ValueKind == JsonValueKind.String ? Value.GetString()! : Value.GetRawText();
+        return Text.Length <= 2000 ? Text : Text[..2000] + "…";
     }
 
-    private static string AccessName(string? access) => access switch
+    private static string AccessName(string? Access) => Access switch
     {
         "ALL" => "Table scan",
         "index" => "Index scan",

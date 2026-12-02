@@ -4,117 +4,117 @@ namespace SqlWorkbay.Mdb;
 
 public static class MdbEditorLanguage
 {
-    public static IReadOnlyList<string> Keywords { get; } = Array.AsReadOnly(new[]
-    {
+    public static IReadOnlyList<string> Keywords { get; } = Array.AsReadOnly(
+    [
         "AND", "AS", "ASC", "BY", "DESC", "FALSE", "FROM", "IS", "LIKE", "NOT", "NULL", "ORDER", "SELECT", "TOP", "TRUE", "WHERE"
-    });
+    ]);
 
     public static IReadOnlyList<string> Functions { get; } = Array.Empty<string>();
 
     private static readonly HashSet<string> KeywordNames = new(Keywords, StringComparer.OrdinalIgnoreCase);
 
-    public static SqlTextSpan? FindCurrentStatement(string sql, int caret, CancellationToken token) =>
-        SqlStatementLocator.FindLexical(sql, caret, Tokenize(sql, token), token);
+    public static SqlTextSpan? FindCurrentStatement(string Sql, int Caret, CancellationToken Token) =>
+        SqlStatementLocator.FindLexical(Sql, Caret, Tokenize(Sql, Token), Token);
 
-    public static SqlToken[] Tokenize(string sql, CancellationToken token = default)
+    public static SqlToken[] Tokenize(string Sql, CancellationToken Token = default)
     {
-        var tokens = new List<SqlToken>();
-        var keywords = KeywordNames.GetAlternateLookup<ReadOnlySpan<char>>();
-        for (int end = 0; end < sql.Length;)
+        var Tokens = new List<SqlToken>();
+        var Keywords = KeywordNames.GetAlternateLookup<ReadOnlySpan<char>>();
+        for (int End = 0; End < Sql.Length;)
         {
-            token.ThrowIfCancellationRequested();
-            int start = end++;
-            char character = sql[start];
-            if (char.IsWhiteSpace(character))
+            Token.ThrowIfCancellationRequested();
+            int Start = End++;
+            char Character = Sql[Start];
+            if (char.IsWhiteSpace(Character))
             {
                 continue;
             }
 
-            var kind = SqlTokenKind.Symbol;
-            bool complete = true;
-            if (character == '-' && end < sql.Length && sql[end] == '-')
+            var Kind = SqlTokenKind.Symbol;
+            bool Complete = true;
+            if (Character == '-' && End < Sql.Length && Sql[End] == '-')
             {
-                int newline = sql.AsSpan(end + 1).IndexOfAny('\r', '\n');
-                end = newline < 0 ? sql.Length : end + 1 + newline;
-                kind = SqlTokenKind.Comment;
+                int Newline = Sql.AsSpan(End + 1).IndexOfAny('\r', '\n');
+                End = Newline < 0 ? Sql.Length : End + 1 + Newline;
+                Kind = SqlTokenKind.Comment;
             }
-            else if (character == '/' && end < sql.Length && sql[end] == '*')
+            else if (Character == '/' && End < Sql.Length && Sql[End] == '*')
             {
-                int close = sql.IndexOf("*/", end + 1, StringComparison.Ordinal);
-                complete = close >= 0;
-                end = complete ? close + 2 : sql.Length;
-                kind = SqlTokenKind.Comment;
+                int Close = Sql.IndexOf("*/", End + 1, StringComparison.Ordinal);
+                Complete = Close >= 0;
+                End = Complete ? Close + 2 : Sql.Length;
+                Kind = SqlTokenKind.Comment;
             }
-            else if (character is '[' or '\'' or '"' or '#')
+            else if (Character is '[' or '\'' or '"' or '#')
             {
-                char delimiter = character == '[' ? ']' : character;
-                complete = ReadDelimited(sql, ref end, delimiter);
-                kind = character == '[' ? SqlTokenKind.QuotedIdentifier : SqlTokenKind.String;
+                char Delimiter = Character == '[' ? ']' : Character;
+                Complete = ReadDelimited(Sql, ref End, Delimiter);
+                Kind = Character == '[' ? SqlTokenKind.QuotedIdentifier : SqlTokenKind.String;
             }
-            else if (char.IsLetter(character) || character == '_')
+            else if (char.IsLetter(Character) || Character == '_')
             {
-                while (end < sql.Length && (char.IsLetterOrDigit(sql[end]) || sql[end] == '_'))
+                while (End < Sql.Length && (char.IsLetterOrDigit(Sql[End]) || Sql[End] == '_'))
                 {
-                    end++;
+                    End++;
                 }
-                kind = keywords.Contains(sql.AsSpan(start, end - start)) ? SqlTokenKind.Keyword : SqlTokenKind.Identifier;
+                Kind = Keywords.Contains(Sql.AsSpan(Start, End - Start)) ? SqlTokenKind.Keyword : SqlTokenKind.Identifier;
             }
-            else if (char.IsAsciiDigit(character) || character == '.' && end < sql.Length && char.IsAsciiDigit(sql[end]))
+            else if (char.IsAsciiDigit(Character) || (Character == '.' && End < Sql.Length && char.IsAsciiDigit(Sql[End])))
             {
-                end = ReadNumber(sql, start);
-                kind = SqlTokenKind.Number;
+                End = ReadNumber(Sql, Start);
+                Kind = SqlTokenKind.Number;
             }
-            tokens.Add(new SqlToken(start, end - start, kind, complete));
+            Tokens.Add(new SqlToken(Start, End - Start, Kind, Complete));
         }
-        return tokens.ToArray();
+        return Tokens.ToArray();
     }
 
-    private static bool ReadDelimited(string sql, ref int end, char delimiter)
+    private static bool ReadDelimited(string Sql, ref int End, char Delimiter)
     {
-        while (end < sql.Length)
+        while (End < Sql.Length)
         {
-            if (sql[end++] != delimiter)
+            if (Sql[End++] != Delimiter)
             {
                 continue;
             }
-            if (delimiter == '#' || end == sql.Length || sql[end] != delimiter)
+            if (Delimiter == '#' || End == Sql.Length || Sql[End] != Delimiter)
             {
                 return true;
             }
-            end++;
+            End++;
         }
         return false;
     }
 
-    private static int ReadNumber(string sql, int index)
+    private static int ReadNumber(string Sql, int Index)
     {
-        index = ReadDigits(sql, index);
-        if (index < sql.Length && sql[index] == '.')
+        Index = ReadDigits(Sql, Index);
+        if (Index < Sql.Length && Sql[Index] == '.')
         {
-            index = ReadDigits(sql, index + 1);
+            Index = ReadDigits(Sql, Index + 1);
         }
-        if (index < sql.Length && sql[index] is 'e' or 'E')
+        if (Index < Sql.Length && Sql[Index] is 'e' or 'E')
         {
-            int exponent = index + 1;
-            if (exponent < sql.Length && sql[exponent] is '+' or '-')
+            int Exponent = Index + 1;
+            if (Exponent < Sql.Length && Sql[Exponent] is '+' or '-')
             {
-                exponent++;
+                Exponent++;
             }
-            int end = ReadDigits(sql, exponent);
-            if (end > exponent)
+            int End = ReadDigits(Sql, Exponent);
+            if (End > Exponent)
             {
-                return end;
+                return End;
             }
         }
-        return index;
+        return Index;
     }
 
-    private static int ReadDigits(string sql, int index)
+    private static int ReadDigits(string Sql, int Index)
     {
-        while (index < sql.Length && char.IsAsciiDigit(sql[index]))
+        while (Index < Sql.Length && char.IsAsciiDigit(Sql[Index]))
         {
-            index++;
+            Index++;
         }
-        return index;
+        return Index;
     }
 }

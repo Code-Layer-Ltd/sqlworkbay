@@ -7,52 +7,52 @@ namespace SqlWorkbay.SqlServer;
 
 public sealed partial class SqlServerCatalog
 {
-    public async Task<ITableDesign> ReadNewTableDesignAsync(string database, string? schema, CancellationToken token)
+    public async Task<ITableDesign> ReadNewTableDesignAsync(string Database, string? Schema, CancellationToken Token)
     {
-        await using var connection = SqlServerSession.CreateConnection(options, database);
-        await connection.OpenAsync(token).ConfigureAwait(false);
-        using var command = new SqlCommand("SELECT SCHEMA_NAME();", connection) { CommandTimeout = 10 };
-        schema ??= await command.ExecuteScalarAsync(token).ConfigureAwait(false) as string ?? "dbo";
-        var design = new SqlServerTableDesign(new DatabaseObject(schema, "", DatabaseObjectKind.Table, database), [], [], false);
-        if (connection.ServerVersion.StartsWith("17.", StringComparison.Ordinal))
+        await using var Connection = SqlServerSession.CreateConnection(OptionsArgument, Database);
+        await Connection.OpenAsync(Token).ConfigureAwait(false);
+        await using var Command = new SqlCommand("SELECT SCHEMA_NAME();", Connection) { CommandTimeout = 10 };
+        Schema ??= await Command.ExecuteScalarAsync(Token).ConfigureAwait(false) as string ?? "dbo";
+        var Design = new SqlServerTableDesign(new DatabaseObject(Schema, "", DatabaseObjectKind.Table, Database), [], [], false);
+        if (Connection.ServerVersion.StartsWith("17.", StringComparison.Ordinal))
         {
-            design.Enable2025Types();
+            Design.Enable2025Types();
         }
-        return design;
+        return Design;
     }
 
-    public async Task<ITableDesign> ReadTableDesignAsync(DatabaseObject table, CancellationToken token)
+    public async Task<ITableDesign> ReadTableDesignAsync(DatabaseObject Table, CancellationToken Token)
     {
-        await using var connection = SqlServerSession.CreateConnection(options, table.DatabaseName);
-        await connection.OpenAsync(token).ConfigureAwait(false);
-        using var columnsCommand = new SqlCommand(ColumnsSql + " AND o.type = 'U' ORDER BY c.column_id;", connection) { CommandTimeout = 10 };
-        AddObjectParameters(columnsCommand, table);
-        var columns = await ReadCommandAsync(columnsCommand, ReadColumn, token).ConfigureAwait(false);
-        if (columns.Count == 0)
+        await using var Connection = SqlServerSession.CreateConnection(OptionsArgument, Table.DatabaseName);
+        await Connection.OpenAsync(Token).ConfigureAwait(false);
+        await using var ColumnsCommand = new SqlCommand(ColumnsSql + " AND o.type = 'U' ORDER BY c.column_id;", Connection) { CommandTimeout = 10 };
+        AddObjectParameters(ColumnsCommand, Table);
+        var Columns = await ReadCommandAsync(ColumnsCommand, ReadColumn, Token).ConfigureAwait(false);
+        if (Columns.Count == 0)
         {
             throw new InvalidOperationException("The table definition is unavailable to this account.");
         }
 
-        using var readOnlyCommand = new SqlCommand("""
+        await using var ReadOnlyCommand = new SqlCommand("""
             SELECT CONVERT(bit, CASE WHEN is_memory_optimized = 1 OR is_filetable = 1 OR temporal_type <> 0 OR
                 ledger_type <> 0 OR is_node = 1 OR is_edge = 1 THEN 1 ELSE 0 END)
             FROM sys.tables WHERE object_id = @object;
-            """, connection) { CommandTimeout = 10 };
-        int id = columns[0].ObjectId;
-        readOnlyCommand.Parameters.Add("@object", System.Data.SqlDbType.Int).Value = id;
-        bool readOnlyTable = await readOnlyCommand.ExecuteScalarAsync(token).ConfigureAwait(false) is true;
-        var (indexes, unsupported) = await ReadIndexesAsync(connection, id, token).ConfigureAwait(false);
-        var design = new SqlServerTableDesign(table, columns, indexes, readOnlyTable, unsupported);
-        if (connection.ServerVersion.StartsWith("17.", StringComparison.Ordinal))
+            """, Connection) { CommandTimeout = 10 };
+        int Id = Columns[0].ObjectId;
+        ReadOnlyCommand.Parameters.Add("@object", System.Data.SqlDbType.Int).Value = Id;
+        bool ReadOnlyTable = await ReadOnlyCommand.ExecuteScalarAsync(Token).ConfigureAwait(false) is true;
+        var (Indexes, Unsupported) = await ReadIndexesAsync(Connection, Id, Token).ConfigureAwait(false);
+        var Design = new SqlServerTableDesign(Table, Columns, Indexes, ReadOnlyTable, Unsupported);
+        if (Connection.ServerVersion.StartsWith("17.", StringComparison.Ordinal))
         {
-            design.Enable2025Types();
+            Design.Enable2025Types();
         }
-        return design;
+        return Design;
     }
 
-    private static async Task<(IReadOnlyList<DesignIndex>, HashSet<string>)> ReadIndexesAsync(SqlConnection connection, int table, CancellationToken token)
+    private static async Task<(IReadOnlyList<DesignIndex>, HashSet<string>)> ReadIndexesAsync(SqlConnection Connection, int Table, CancellationToken Token)
     {
-        using var command = new SqlCommand("""
+        await using var Command = new SqlCommand("""
             SELECT i.index_id, i.name, i.type, i.type_desc, i.is_unique, i.filter_definition, i.has_filter, i.is_disabled,
                 ix.key_ordinal, ix.is_descending_key, ix.is_included_column, c.name,
                 tess.tessellation_scheme, tess.bounding_box_xmin, tess.bounding_box_ymin, tess.bounding_box_xmax, tess.bounding_box_ymax,
@@ -67,44 +67,44 @@ public sealed partial class SqlServerCatalog
             WHERE i.object_id = @object AND i.name IS NOT NULL AND i.is_primary_key = 0 AND
                 i.is_unique_constraint = 0 AND i.is_hypothetical = 0
             ORDER BY i.index_id, ix.key_ordinal, ix.index_column_id;
-            """, connection) { CommandTimeout = 10 };
-        command.Parameters.Add("@object", System.Data.SqlDbType.Int).Value = table;
-        var rows = await ReadCommandAsync(command, row =>
-            new IndexColumn(row.GetInt32(0), row.GetString(1), row.GetByte(2), row.GetString(3), row.GetBoolean(4),
-                OptionalString(row, 5), row.GetBoolean(6), row.GetBoolean(7), row.GetByte(8), row.GetBoolean(9),
-                row.GetBoolean(10), row.GetString(11), SpatialOptions(row), OptionalString(row, 22), OptionalString(row, 23),
-                row.GetByte(24), row.GetBoolean(25), row.GetBoolean(26), row.GetBoolean(27), row.GetBoolean(28), row.GetBoolean(29)),
-            token).ConfigureAwait(false);
-        var indexes = new List<DesignIndex>();
-        var unsupported = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var group in rows.GroupBy(row => row.Id))
+            """, Connection) { CommandTimeout = 10 };
+        Command.Parameters.Add("@object", System.Data.SqlDbType.Int).Value = Table;
+        var Rows = await ReadCommandAsync(Command, Row =>
+            new IndexColumn(Row.GetInt32(0), Row.GetString(1), Row.GetByte(2), Row.GetString(3), Row.GetBoolean(4),
+                OptionalString(Row, 5), Row.GetBoolean(6), Row.GetBoolean(7), Row.GetByte(8), Row.GetBoolean(9),
+                Row.GetBoolean(10), Row.GetString(11), SpatialOptions(Row), OptionalString(Row, 22), OptionalString(Row, 23),
+                Row.GetByte(24), Row.GetBoolean(25), Row.GetBoolean(26), Row.GetBoolean(27), Row.GetBoolean(28), Row.GetBoolean(29)),
+            Token).ConfigureAwait(false);
+        var Indexes = new List<DesignIndex>();
+        var Unsupported = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var Group in Rows.GroupBy(Row => Row.Id))
         {
-            var head = group.First();
-            if (head.Type is not (1 or 2 or 4) || head.Disabled || head.HasFilter && head.Filter is null ||
-                head.DataSpaceType?.TrimEnd() is not (null or "FG") || head.Type == 4 && head.Spatial.Length == 0)
+            var Head = Group.First();
+            if (Head.Type is not (1 or 2 or 4) || Head.Disabled || (Head.HasFilter && Head.Filter is null) ||
+                Head.DataSpaceType?.TrimEnd() is not (null or "FG") || (Head.Type == 4 && Head.Spatial.Length == 0))
             {
-                indexes.Add(new DesignIndex(head.Name, head.TypeName.Replace('_', ' '), "(definition requires a hand-written migration)"));
-                unsupported.Add(head.Name);
+                Indexes.Add(new DesignIndex(Head.Name, Head.TypeName.Replace('_', ' '), "(definition requires a hand-written migration)"));
+                Unsupported.Add(Head.Name);
                 continue;
             }
 
-            var keys = group.Where(column => column.Ordinal > 0).OrderBy(column => column.Ordinal)
-                .Select(column => QuoteIdentifier(column.Column) + (column.Descending ? " DESC" : ""));
-            var includes = group.Where(column => column.Included).Select(column => QuoteIdentifier(column.Column)).ToArray();
-            string kind = (head.Unique ? "UNIQUE " : "") + (head.Type == 1 ? "CLUSTERED" : "NONCLUSTERED");
-            string definition = $"({string.Join(", ", keys)})" + (includes.Length == 0 ? "" : $" INCLUDE ({string.Join(", ", includes)})") +
-                (head.Filter is { } filter ? " WHERE " + filter : "") + Options(head) +
-                (head.DataSpace is { } space ? " ON " + QuoteIdentifier(space) : "");
-            if (head.Type == 4)
+            var Keys = Group.Where(Column => Column.Ordinal > 0).OrderBy(Column => Column.Ordinal)
+                .Select(Column => QuoteIdentifier(Column.Column) + (Column.Descending ? " DESC" : ""));
+            var Includes = Group.Where(Column => Column.Included).Select(Column => QuoteIdentifier(Column.Column)).ToArray();
+            string Kind = (Head.Unique ? "UNIQUE " : "") + (Head.Type == 1 ? "CLUSTERED" : "NONCLUSTERED");
+            string Definition = $"({string.Join(", ", Keys)})" + (Includes.Length == 0 ? "" : $" INCLUDE ({string.Join(", ", Includes)})") +
+                (Head.Filter is { } Filter ? " WHERE " + Filter : "") + Options(Head) +
+                (Head.DataSpace is { } Space ? " ON " + QuoteIdentifier(Space) : "");
+            if (Head.Type == 4)
             {
-                kind = "SPATIAL";
-                definition = $"({QuoteIdentifier(head.Column)})" + head.Spatial +
-                    (head.DataSpace is { } filegroup ? " ON " + QuoteIdentifier(filegroup) : "");
+                Kind = "SPATIAL";
+                Definition = $"({QuoteIdentifier(Head.Column)})" + Head.Spatial +
+                    (Head.DataSpace is { } Filegroup ? " ON " + QuoteIdentifier(Filegroup) : "");
             }
-            indexes.Add(new DesignIndex(head.Name, kind, definition));
+            Indexes.Add(new DesignIndex(Head.Name, Kind, Definition));
         }
 
-        using var fullTextCommand = new SqlCommand("""
+        await using var FullTextCommand = new SqlCommand("""
             SELECT cat.name, i.name, f.change_tracking_state_desc, f.is_enabled, c.name, fc.language_id,
                 tc.name, fc.statistical_semantics, f.stoplist_id, sl.name, pl.name
             FROM sys.fulltext_indexes AS f
@@ -117,69 +117,69 @@ public sealed partial class SqlServerCatalog
             LEFT JOIN sys.registered_search_property_lists AS pl ON pl.property_list_id = f.property_list_id
             WHERE f.object_id = @object
             ORDER BY fc.column_id;
-            """, connection) { CommandTimeout = 10 };
-        fullTextCommand.Parameters.Add("@object", System.Data.SqlDbType.Int).Value = table;
-        var fullText = await ReadCommandAsync(fullTextCommand, row =>
-            (Catalog: row.GetString(0), Key: row.GetString(1), ChangeTracking: row.GetString(2), Enabled: row.GetBoolean(3),
-                Column: QuoteIdentifier(row.GetString(4)) + (OptionalString(row, 6) is { } type ? " TYPE COLUMN " + QuoteIdentifier(type) : "") +
-                    $" LANGUAGE {row.GetInt32(5)}" + (!row.IsDBNull(7) && row.GetBoolean(7) ? " STATISTICAL_SEMANTICS" : ""),
-                StoplistId: row.IsDBNull(8) ? (int?)null : row.GetInt32(8), Stoplist: OptionalString(row, 9), Properties: OptionalString(row, 10)),
-            token).ConfigureAwait(false);
-        if (fullText.Count > 0)
+            """, Connection) { CommandTimeout = 10 };
+        FullTextCommand.Parameters.Add("@object", System.Data.SqlDbType.Int).Value = Table;
+        var FullText = await ReadCommandAsync(FullTextCommand, Row =>
+            (Catalog: Row.GetString(0), Key: Row.GetString(1), ChangeTracking: Row.GetString(2), Enabled: Row.GetBoolean(3),
+                Column: QuoteIdentifier(Row.GetString(4)) + (OptionalString(Row, 6) is { } Type ? " TYPE COLUMN " + QuoteIdentifier(Type) : "") +
+                    $" LANGUAGE {Row.GetInt32(5)}" + (!Row.IsDBNull(7) && Row.GetBoolean(7) ? " STATISTICAL_SEMANTICS" : ""),
+                StoplistId: Row.IsDBNull(8) ? (int?)null : Row.GetInt32(8), Stoplist: OptionalString(Row, 9), Properties: OptionalString(Row, 10)),
+            Token).ConfigureAwait(false);
+        if (FullText.Count > 0)
         {
-            var first = fullText[0];
-            string name = "FULLTEXT";
-            while (indexes.Any(index => index.Name == name))
+            var First = FullText[0];
+            string Name = "FULLTEXT";
+            while (Indexes.Any(Index => Index.Name == Name))
             {
-                name += "_";
+                Name += "_";
             }
-            string stoplist = first.StoplistId switch { null => "OFF", 0 => "SYSTEM", _ => QuoteIdentifier(first.Stoplist ?? "") };
-            string properties = first.Properties is { } list ? ", SEARCH PROPERTY LIST = " + QuoteIdentifier(list) : "";
-            indexes.Add(new DesignIndex(name, "FULLTEXT", $"({string.Join(", ", fullText.Select(item => item.Column))}) " +
-                $"KEY INDEX {QuoteIdentifier(first.Key)} ON {QuoteIdentifier(first.Catalog)} " +
-                $"WITH (CHANGE_TRACKING = {first.ChangeTracking}, STOPLIST = {stoplist}{properties})"));
-            if (!first.Enabled || first.StoplistId is > 0 && first.Stoplist is null)
+            string Stoplist = First.StoplistId switch { null => "OFF", 0 => "SYSTEM", _ => QuoteIdentifier(First.Stoplist ?? "") };
+            string Properties = First.Properties is { } ListValue ? ", SEARCH PROPERTY LIST = " + QuoteIdentifier(ListValue) : "";
+            Indexes.Add(new DesignIndex(Name, "FULLTEXT", $"({string.Join(", ", FullText.Select(Item => Item.Column))}) " +
+                $"KEY INDEX {QuoteIdentifier(First.Key)} ON {QuoteIdentifier(First.Catalog)} " +
+                $"WITH (CHANGE_TRACKING = {First.ChangeTracking}, STOPLIST = {Stoplist}{Properties})"));
+            if (!First.Enabled || (First.StoplistId is > 0 && First.Stoplist is null))
             {
-                unsupported.Add(name);
+                Unsupported.Add(Name);
             }
         }
-        return (indexes, unsupported);
+        return (Indexes, Unsupported);
     }
 
-    private static string Options(IndexColumn index)
+    private static string Options(IndexColumn Index)
     {
-        var options = new List<string>();
-        if (index.Fill > 0) options.Add($"FILLFACTOR = {index.Fill}");
-        if (index.Pad) options.Add("PAD_INDEX = ON");
-        if (index.IgnoreDuplicate) options.Add("IGNORE_DUP_KEY = ON");
-        if (!index.RowLocks) options.Add("ALLOW_ROW_LOCKS = OFF");
-        if (!index.PageLocks) options.Add("ALLOW_PAGE_LOCKS = OFF");
-        if (index.Sequential) options.Add("OPTIMIZE_FOR_SEQUENTIAL_KEY = ON");
-        return options.Count == 0 ? "" : $" WITH ({string.Join(", ", options)})";
+        var Options = new List<string>();
+        if (Index.Fill > 0) Options.Add($"FILLFACTOR = {Index.Fill}");
+        if (Index.Pad) Options.Add("PAD_INDEX = ON");
+        if (Index.IgnoreDuplicate) Options.Add("IGNORE_DUP_KEY = ON");
+        if (!Index.RowLocks) Options.Add("ALLOW_ROW_LOCKS = OFF");
+        if (!Index.PageLocks) Options.Add("ALLOW_PAGE_LOCKS = OFF");
+        if (Index.Sequential) Options.Add("OPTIMIZE_FOR_SEQUENTIAL_KEY = ON");
+        return Options.Count == 0 ? "" : $" WITH ({string.Join(", ", Options)})";
     }
 
-    private static string SpatialOptions(SqlDataReader row)
+    private static string SpatialOptions(SqlDataReader Row)
     {
-        if (OptionalString(row, 12) is not { } scheme)
+        if (OptionalString(Row, 12) is not { } Scheme)
         {
             return "";
         }
-        var options = new List<string>();
-        if (!row.IsDBNull(13))
+        var Options = new List<string>();
+        if (!Row.IsDBNull(13))
         {
-            string range = string.Join(", ", Enumerable.Range(13, 4)
-                .Select(index => row.GetDouble(index).ToString("R", CultureInfo.InvariantCulture)));
-            options.Add($"BOUNDING_BOX = ({range})");
+            string Range = string.Join(", ", Enumerable.Range(13, 4)
+                .Select(Index => Row.GetDouble(Index).ToString("R", CultureInfo.InvariantCulture)));
+            Options.Add($"BOUNDING_BOX = ({Range})");
         }
-        if (!row.IsDBNull(17))
+        if (!Row.IsDBNull(17))
         {
-            options.Add($"GRIDS = ({string.Join(", ", Enumerable.Range(17, 4).Select(row.GetString))})");
+            Options.Add($"GRIDS = ({string.Join(", ", Enumerable.Range(17, 4).Select(Row.GetString))})");
         }
-        if (!row.IsDBNull(21))
+        if (!Row.IsDBNull(21))
         {
-            options.Add($"CELLS_PER_OBJECT = {row.GetInt32(21)}");
+            Options.Add($"CELLS_PER_OBJECT = {Row.GetInt32(21)}");
         }
-        return $" USING {scheme}" + (options.Count == 0 ? "" : $" WITH ({string.Join(", ", options)})");
+        return $" USING {Scheme}" + (Options.Count == 0 ? "" : $" WITH ({string.Join(", ", Options)})");
     }
 
     private sealed record IndexColumn(int Id, string Name, byte Type, string TypeName, bool Unique, string? Filter,

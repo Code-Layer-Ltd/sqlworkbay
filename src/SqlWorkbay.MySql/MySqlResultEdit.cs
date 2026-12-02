@@ -8,11 +8,11 @@ public sealed record MySqlResultChange(MySqlResultEdit Edit, string? Value);
 
 public sealed class MySqlResultUpdate
 {
-    internal MySqlResultUpdate(string sql, string readBackSql, IReadOnlyList<MySqlResultChange> changes)
+    internal MySqlResultUpdate(string SqlArgument, string ReadBackSqlArgument, IReadOnlyList<MySqlResultChange> ChangesArgument)
     {
-        Sql = sql;
-        ReadBackSql = readBackSql;
-        Changes = changes;
+        Sql = SqlArgument;
+        ReadBackSql = ReadBackSqlArgument;
+        Changes = ChangesArgument;
     }
 
     public string Sql { get; }
@@ -22,157 +22,157 @@ public sealed class MySqlResultUpdate
 
 public sealed partial class MySqlResultEdit : IResultEdit
 {
-    private readonly ResultEditColumn _column;
-    private readonly (ResultEditColumn Column, string Value)[] _key;
+    private readonly ResultEditColumn EditColumn;
+    private readonly (ResultEditColumn Column, string Value)[] Key;
 
-    private MySqlResultEdit(ResultColumnOrigin target, ResultEditColumn column, string? originalValue,
-        (ResultEditColumn Column, string Value)[] key)
+    private MySqlResultEdit(ResultColumnOrigin TargetArgument, ResultEditColumn Column, string? OriginalValueArgument,
+        (ResultEditColumn Column, string Value)[] KeyArgument)
     {
-        Target = target;
-        _column = column;
-        OriginalValue = originalValue;
-        _key = key;
+        Target = TargetArgument;
+        EditColumn = Column;
+        OriginalValue = OriginalValueArgument;
+        Key = KeyArgument;
     }
 
     public ResultColumnOrigin Target { get; }
     public string? OriginalValue { get; }
-    public bool AllowsNull => _column.IsNullable;
+    public bool AllowsNull => EditColumn.IsNullable;
 
-    public string BuildSql(string? value) => BuildRowUpdate([new MySqlResultChange(this, value)]).Update;
+    public string BuildSql(string? Value) => BuildRowUpdate([new MySqlResultChange(this, Value)]).Update;
 
-    public static int CountRows(IEnumerable<MySqlResultChange> changes) =>
-        changes.Select(change => change.Edit).Distinct(RowComparer.Instance).Count();
+    public static int CountRows(IEnumerable<MySqlResultChange> Changes) =>
+        Changes.Select(Change => Change.Edit).Distinct(RowComparer.Instance).Count();
 
-    public static IReadOnlyList<MySqlResultUpdate> BuildUpdates(IEnumerable<MySqlResultChange> changes) =>
-        changes.GroupBy(change => change.Edit, RowComparer.Instance).Select(group =>
+    public static IReadOnlyList<MySqlResultUpdate> BuildUpdates(IEnumerable<MySqlResultChange> Changes) =>
+        Changes.GroupBy(Change => Change.Edit, RowComparer.Instance).Select(Group =>
         {
-            var rowChanges = Array.AsReadOnly(group.ToArray());
-            var (update, readBack) = group.Key.BuildRowUpdate(rowChanges);
-            return new MySqlResultUpdate(update, readBack, rowChanges);
+            var RowChanges = Group.ToArray();
+            var (Update, ReadBack) = Group.Key.BuildRowUpdate(RowChanges);
+            return new MySqlResultUpdate(Update, ReadBack, Array.AsReadOnly(RowChanges));
         }).ToArray();
 
-    private (string Update, string ReadBack) BuildRowUpdate(IReadOnlyList<MySqlResultChange> changes)
+    private (string Update, string ReadBack) BuildRowUpdate(MySqlResultChange[] Changes)
     {
-        string table = MySqlStatements.QualifiedName(Target.Schema, Target.Table);
-        var predicates = new List<string>(_key.Length * 2 + changes.Count);
-        foreach (var (keyColumn, keyValue) in _key)
+        string Table = MySqlStatements.QualifiedName(Target.Schema, Target.Table);
+        var Predicates = new List<string>((Key.Length * 2) + Changes.Length);
+        foreach (var (KeyColumn, KeyValue) in Key)
         {
-            string keyName = MySqlStatements.QuoteIdentifier(keyColumn.Name);
-            predicates.Add($"{keyName} = {Literal(keyColumn, keyValue)}");
-            if (keyColumn.IsText)
+            string KeyName = MySqlStatements.QuoteIdentifier(KeyColumn.Name);
+            Predicates.Add($"{KeyName} = {Literal(KeyColumn, KeyValue)}");
+            if (KeyColumn.IsText)
             {
-                predicates.Add(OriginalValuePredicate(keyColumn, keyValue));
+                Predicates.Add(OriginalValuePredicate(KeyColumn, KeyValue));
             }
         }
-        string keyPredicate = string.Join("\r\n  AND ", predicates);
+        string KeyPredicate = string.Join("\r\n  AND ", Predicates);
 
-        var assignments = new List<string>(changes.Count);
-        foreach (var columnChanges in changes.GroupBy(change => change.Edit.Target.Column, StringComparer.Ordinal))
+        var Assignments = new List<string>(Changes.Length);
+        foreach (var ColumnChanges in Changes.GroupBy(Change => Change.Edit.Target.Column, StringComparer.Ordinal))
         {
-            var change = columnChanges.First();
-            var edit = change.Edit;
-            if (columnChanges.Any(candidate => candidate.Value != change.Value || candidate.Edit.OriginalValue != edit.OriginalValue))
+            var Change = ColumnChanges.First();
+            var Edit = Change.Edit;
+            if (ColumnChanges.Any(Candidate => Candidate.Value != Change.Value || Candidate.Edit.OriginalValue != Edit.OriginalValue))
             {
-                throw new InvalidOperationException($"The grid contains conflicting edits for {edit.Target.Table}.{edit.Target.Column} on the same row.");
+                throw new InvalidOperationException($"The grid contains conflicting edits for {Edit.Target.Table}.{Edit.Target.Column} on the same row.");
             }
-            if (change.Value is null && !edit.AllowsNull)
+            if (Change.Value is null && !Edit.AllowsNull)
             {
-                throw new InvalidOperationException($"{edit.Target.Column} requires a value.");
+                throw new InvalidOperationException($"{Edit.Target.Column} requires a value.");
             }
-            string column = MySqlStatements.QuoteIdentifier(edit.Target.Column);
-            assignments.Add($"{column} = {Literal(edit._column, change.Value)}");
-            predicates.Add(OriginalValuePredicate(edit._column, edit.OriginalValue));
+            string Column = MySqlStatements.QuoteIdentifier(Edit.Target.Column);
+            Assignments.Add($"{Column} = {Literal(Edit.EditColumn, Change.Value)}");
+            Predicates.Add(OriginalValuePredicate(Edit.EditColumn, Edit.OriginalValue));
         }
 
-        string update = $"UPDATE {table}\r\nSET {string.Join(",\r\n    ", assignments)}\r\n" +
-            $"WHERE {string.Join("\r\n  AND ", predicates)}\r\nLIMIT 1;";
-        var columns = changes.Select(change => MySqlStatements.QuoteIdentifier(change.Edit.Target.Column));
-        return (update, $"SELECT {string.Join(", ", columns)} FROM {table} WHERE {keyPredicate} LIMIT 1;");
+        string Update = $"UPDATE {Table}\r\nSET {string.Join(",\r\n    ", Assignments)}\r\n" +
+            $"WHERE {string.Join("\r\n  AND ", Predicates)}\r\nLIMIT 1;";
+        var Columns = Changes.Select(Change => MySqlStatements.QuoteIdentifier(Change.Edit.Target.Column));
+        return (Update, $"SELECT {string.Join(", ", Columns)} FROM {Table} WHERE {KeyPredicate} LIMIT 1;");
     }
 
-    internal static MySqlResultEdit Create(ResultColumnOrigin target, IReadOnlyList<ResultColumnOrigin?> origins,
-        ResultRow row, int ordinal, ResultEditMetadata metadata)
+    internal static MySqlResultEdit Create(ResultColumnOrigin Target, IReadOnlyList<ResultColumnOrigin?> Origins,
+        ResultRow Row, int Ordinal, ResultEditMetadata Metadata)
     {
-        var column = metadata.Columns.SingleOrDefault(item => item.Name == target.Column);
-        if (column is null || !column.IsSupported || column.IsGenerated || metadata.KeyNames.Contains(target.Column))
+        var ColumnValue = Metadata.Columns.SingleOrDefault(Item => Item.Name == Target.Column);
+        if (ColumnValue?.IsSupported != true || ColumnValue.IsGenerated || Metadata.KeyNames.Contains(Target.Column))
         {
             throw new InvalidOperationException("This column cannot be edited in the results grid.");
         }
-        if (row.IsTruncated(ordinal))
+        if (Row.IsTruncated(Ordinal))
         {
             throw new InvalidOperationException("The selected cell was shortened in the results grid.");
         }
-        if (metadata.KeyNames.Count == 0)
+        if (Metadata.KeyNames.Count == 0)
         {
             throw new InvalidOperationException("The source table needs a primary key for result editing.");
         }
 
-        var key = new List<(ResultEditColumn, string)>(metadata.KeyNames.Count);
-        foreach (var name in metadata.KeyNames)
+        var Key = new List<(ResultEditColumn, string)>(Metadata.KeyNames.Count);
+        foreach (var Name in Metadata.KeyNames)
         {
-            var keyColumn = metadata.Columns.SingleOrDefault(item => item.Name == name);
-            int position = -1;
-            for (int index = 0; index < origins.Count; index++)
+            var KeyColumn = Metadata.Columns.SingleOrDefault(Item => Item.Name == Name);
+            int Position = -1;
+            for (int Index = 0; Index < Origins.Count; Index++)
             {
-                if (origins[index] == target with { Column = name })
+                if (Origins[Index] == Target with { Column = Name })
                 {
-                    position = index;
+                    Position = Index;
                     break;
                 }
             }
 
-            if (keyColumn is null || !keyColumn.IsSupported || position < 0 ||
-                row.IsTruncated(position) || row[position] is not { } keyValue)
+            if (KeyColumn?.IsSupported != true || Position < 0 ||
+                Row.IsTruncated(Position) || Row[Position] is not { } KeyValue)
             {
                 throw new InvalidOperationException("Select the complete primary key from the same table alias to edit this value.");
             }
-            key.Add((keyColumn, keyValue));
+            Key.Add((KeyColumn, KeyValue));
         }
 
-        return new MySqlResultEdit(target, column, row[ordinal], key.ToArray());
+        return new MySqlResultEdit(Target, ColumnValue, Row[Ordinal], Key.ToArray());
     }
 
-    internal void VerifyMetadata(ResultEditMetadata metadata)
+    internal void VerifyMetadata(ResultEditMetadata Metadata)
     {
-        if (!metadata.KeyNames.SequenceEqual(_key.Select(item => item.Column.Name)) ||
-            !metadata.Columns.Contains(_column) || _key.Any(item => !metadata.Columns.Contains(item.Column)))
+        if (!Metadata.KeyNames.SequenceEqual(Key.Select(Item => Item.Column.Name)) ||
+            !Metadata.Columns.Contains(EditColumn) || Key.Any(Item => !Metadata.Columns.Contains(Item.Column)))
         {
             throw new InvalidOperationException("The table definition changed. Rerun the query before editing.");
         }
     }
 
-    private static string OriginalValuePredicate(ResultEditColumn column, string? value)
+    private static string OriginalValuePredicate(ResultEditColumn Column, string? Value)
     {
-        string name = MySqlStatements.QuoteIdentifier(column.Name);
-        string literal = Literal(column, value);
-        return column.IsText && value is not null
-            ? $"CAST(CONVERT({name} USING utf8mb4) AS BINARY) <=> CAST({literal} AS BINARY)"
-            : $"{name} <=> {literal}";
+        string Name = MySqlStatements.QuoteIdentifier(Column.Name);
+        string LiteralValue = Literal(Column, Value);
+        return Column.IsText && Value is not null
+            ? $"CAST(CONVERT({Name} USING utf8mb4) AS BINARY) <=> CAST({LiteralValue} AS BINARY)"
+            : $"{Name} <=> {LiteralValue}";
     }
 
-    private static string Literal(ResultEditColumn column, string? value)
+    private static string Literal(ResultEditColumn Column, string? Value)
     {
-        if (value is null)
+        if (Value is null)
         {
             return "NULL";
         }
-        if (column.IsNumeric)
+        if (Column.IsNumeric)
         {
-            string number = value.Trim();
-            if (!NumberPattern().IsMatch(number) || (column.TypeName != "decimal" && number.Contains('.')))
+            string Number = Value.Trim();
+            if (!NumberPattern().IsMatch(Number) || (Column.TypeName != "decimal" && Number.Contains('.')))
             {
-                throw new InvalidOperationException($"Enter a valid {column.TypeName} value.");
+                throw new InvalidOperationException($"Enter a valid {Column.TypeName} value.");
             }
-            return number;
+            return Number;
         }
 
         // Backslashes and control characters use a form that is independent of SQL escape modes.
-        if (!value.Contains('\\') && !value.Any(char.IsControl))
+        if (!Value.Contains('\\') && !Value.Any(char.IsControl))
         {
-            Utf8.GetByteCount(value);
-            return "_utf8mb4'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
+            Utf8.GetByteCount(Value);
+            return "_utf8mb4'" + Value.Replace("'", "''", StringComparison.Ordinal) + "'";
         }
-        return $"CONVERT(X'{Convert.ToHexString(Utf8.GetBytes(value))}' USING utf8mb4)";
+        return $"CONVERT(X'{Convert.ToHexString(Utf8.GetBytes(Value))}' USING utf8mb4)";
     }
 
     private static readonly UTF8Encoding Utf8 = new(false, true);
@@ -184,20 +184,20 @@ public sealed partial class MySqlResultEdit : IResultEdit
     {
         internal static RowComparer Instance { get; } = new();
 
-        public bool Equals(MySqlResultEdit? x, MySqlResultEdit? y) => ReferenceEquals(x, y) ||
-            (x is not null && y is not null && x.Target.Schema == y.Target.Schema && x.Target.Table == y.Target.Table &&
-                x._key.AsSpan().SequenceEqual(y._key));
+        public bool Equals(MySqlResultEdit? X, MySqlResultEdit? Y) => ReferenceEquals(X, Y) ||
+            (X is not null && Y is not null && X.Target.Schema == Y.Target.Schema && X.Target.Table == Y.Target.Table &&
+                X.Key.AsSpan().SequenceEqual(Y.Key));
 
-        public int GetHashCode(MySqlResultEdit edit)
+        public int GetHashCode(MySqlResultEdit Edit)
         {
-            var hash = new HashCode();
-            hash.Add(edit.Target.Schema, StringComparer.Ordinal);
-            hash.Add(edit.Target.Table, StringComparer.Ordinal);
-            foreach (var key in edit._key)
+            var Hash = new HashCode();
+            Hash.Add(Edit.Target.Schema, StringComparer.Ordinal);
+            Hash.Add(Edit.Target.Table, StringComparer.Ordinal);
+            foreach (var Key in Edit.Key)
             {
-                hash.Add(key);
+                Hash.Add(Key);
             }
-            return hash.ToHashCode();
+            return Hash.ToHashCode();
         }
     }
 }

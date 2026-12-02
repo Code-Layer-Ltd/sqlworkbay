@@ -5,66 +5,66 @@ namespace SqlWorkbay.App;
 
 public partial class PlanComparisonDialog : Window
 {
-    internal PlanComparisonDialog(IReadOnlyList<CapturedPlan> captures, string engine, ExecutionPlan? current)
+    internal PlanComparisonDialog(IReadOnlyList<CapturedPlan> Captures, string Engine, ExecutionPlan? Current)
     {
         InitializeComponent();
-        Title = $"Compare {engine} Execution Plans";
-        BaselinePlan.ItemsSource = captures;
-        ComparisonPlan.ItemsSource = captures;
-        var comparison = captures.FirstOrDefault(capture => ReferenceEquals(capture.Plan, current)) ?? captures[0];
-        BaselinePlan.SelectedItem = captures.FirstOrDefault(capture => capture.Number < comparison.Number) ?? captures[0];
-        ComparisonPlan.SelectedItem = comparison;
+        Title = $"Compare {Engine} Execution Plans";
+        BaselinePlan.ItemsSource = Captures;
+        ComparisonPlan.ItemsSource = Captures;
+        var Comparison = Captures.FirstOrDefault(Capture => ReferenceEquals(Capture.Plan, Current)) ?? Captures[0];
+        BaselinePlan.SelectedItem = Captures.FirstOrDefault(Capture => Capture.Number < Comparison.Number) ?? Captures[0];
+        ComparisonPlan.SelectedItem = Comparison;
     }
 
-    private void RefreshComparison(object sender, RoutedEventArgs e)
+    private void RefreshComparison(object Sender, RoutedEventArgs E)
     {
-        if (BaselinePlan?.SelectedItem is not CapturedPlan baseline || ComparisonPlan?.SelectedItem is not CapturedPlan comparison)
+        if (BaselinePlan?.SelectedItem is not CapturedPlan Baseline || ComparisonPlan?.SelectedItem is not CapturedPlan Comparison)
         {
             return;
         }
 
-        var before = baseline.Plan;
-        var after = comparison.Plan;
-        var differences = ExecutionPlanComparison.Compare(before, after);
-        var rows = differences.Where(difference => ChangesOnly.IsChecked != true || difference.Change != PlanChange.Unchanged)
-            .Select(difference => new ComparisonRow(difference, Before: ReadSide(difference.Before, before),
-                After: ReadSide(difference.After, after))).ToArray();
-        DifferencesGrid.ItemsSource = rows;
-        DifferencesGrid.SelectedIndex = rows.Length > 0 ? 0 : -1;
-        int changed = differences.Count(row => row.Change == PlanChange.Changed);
-        int runtime = differences.Count(row => row.Change == PlanChange.RuntimeChanged);
-        int added = differences.Count(row => row.Change == PlanChange.Added);
-        int removed = differences.Count(row => row.Change == PlanChange.Removed);
-        int unchanged = differences.Count - changed - runtime - added - removed;
-        ComparisonSummary.Text = ReferenceEquals(baseline, comparison) ? "Select two different captures to compare." :
-            $"{changed} changed · {runtime} runtime only · {added} added · {removed} removed · {unchanged} unchanged";
+        var Before = Baseline.Plan;
+        var After = Comparison.Plan;
+        var Differences = ExecutionPlanComparison.Compare(Before, After);
+        var Rows = Differences.Where(Difference => ChangesOnly.IsChecked != true || Difference.Change != PlanChange.Unchanged)
+            .Select(Difference => new ComparisonRow(Difference, Before: ReadSide(Difference.Before, Before),
+                After: ReadSide(Difference.After, After))).ToArray();
+        DifferencesGrid.ItemsSource = Rows;
+        DifferencesGrid.SelectedIndex = Rows.Length > 0 ? 0 : -1;
+        int Changed = Differences.Count(Row => Row.Change == PlanChange.Changed);
+        int Runtime = Differences.Count(Row => Row.Change == PlanChange.RuntimeChanged);
+        int Added = Differences.Count(Row => Row.Change == PlanChange.Added);
+        int Removed = Differences.Count(Row => Row.Change == PlanChange.Removed);
+        int Unchanged = Differences.Count - Changed - Runtime - Added - Removed;
+        ComparisonSummary.Text = ReferenceEquals(Baseline, Comparison) ? "Select two different captures to compare." :
+            $"{Changed} changed · {Runtime} runtime only · {Added} added · {Removed} removed · {Unchanged} unchanged";
         ComparisonNote.Text = PlanDisplay.Join("Operators are matched by name, object, and position where possible.",
-            before.Format != after.Format ? "MySQL JSON and TREE describe different plan structures and estimates." : null,
-            before.GraphLimited || after.GraphLimited || before.Note is not null || after.Note is not null
+            Before.Format != After.Format ? "MySQL JSON and TREE describe different plan structures and estimates." : null,
+            Before.GraphLimited || After.GraphLimited || Before.Note is not null || After.Note is not null
                 ? "This comparison covers the available diagrammed operators." : null);
     }
 
-    private void ShowOperatorDetails(object sender, RoutedEventArgs e)
+    private void ShowOperatorDetails(object Sender, RoutedEventArgs E)
     {
-        var selected = DifferencesGrid.SelectedItem as ComparisonRow;
-        ChangeDetails.Text = selected is null ? "Operator details" : PlanDisplay.Join("Operator details", selected.Difference.Description);
-        BaselineDetails.Text = selected?.Before.Details ?? "";
-        ComparisonDetails.Text = selected?.After.Details ?? "";
+        var Selected = DifferencesGrid.SelectedItem as ComparisonRow;
+        ChangeDetails.Text = Selected is null ? "Operator details" : PlanDisplay.Join("Operator details", Selected.Difference.Description);
+        BaselineDetails.Text = Selected?.Before.Details ?? "";
+        ComparisonDetails.Text = Selected?.After.Details ?? "";
     }
 
-    private static OperatorSide ReadSide(PlanLocation? location, ExecutionPlan plan)
+    private static OperatorSide ReadSide(PlanLocation? Location, ExecutionPlan Plan)
     {
-        if (location is null)
+        if (Location is null)
         {
             return new OperatorSide("—", "", new Thickness(7, 4, 7, 4), "");
         }
 
-        var operation = location.Operator;
-        bool mysql = plan.Format == "TREE";
-        string title = PlanDisplay.Join(operation.Name, operation.Table, operation.Index);
-        string metrics = PlanDisplay.Join(PlanDisplay.Estimates(operation), PlanDisplay.Runtime(operation, mysql));
-        string details = $"Operator {location.Path} · {title}{Environment.NewLine}{PlanDisplay.Describe(operation, mysql)}";
-        return new OperatorSide(title, metrics, new Thickness(7 + Math.Min(location.Depth, 6) * 10, 4, 7, 4), details);
+        var Operation = Location.Operator;
+        bool Mysql = Plan.Format == "TREE";
+        string Title = PlanDisplay.Join(Operation.Name, Operation.Table, Operation.Index);
+        string Metrics = PlanDisplay.Join(PlanDisplay.Estimates(Operation), PlanDisplay.Runtime(Operation, Mysql));
+        string Details = $"Operator {Location.Path} · {Title}{Environment.NewLine}{PlanDisplay.Describe(Operation, Mysql)}";
+        return new OperatorSide(Title, Metrics, new Thickness(7 + (Math.Min(Location.Depth, 6) * 10), 4, 7, 4), Details);
     }
 
     private sealed record ComparisonRow(PlanDifference Difference, OperatorSide Before, OperatorSide After)

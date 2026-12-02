@@ -5,15 +5,15 @@ namespace SqlWorkbay.App;
 
 public partial class QueryWorkloadDialog : Window
 {
-    internal QueryWorkloadDialog(WorkloadQuery query, QueryWorkloadDetail detail, bool showWaits)
+    internal QueryWorkloadDialog(WorkloadQuery Query, QueryWorkloadDetail Detail, bool ShowWaits)
     {
         InitializeComponent();
-        Title = showWaits ? "Query Store History" : "Observed Statement Intervals";
-        QueryName.Text = showWaits ? $"{query.Database} · Query {query.Key}" : query.Database ?? "Statement digest";
-        WaitTab.Visibility = showWaits ? Visibility.Visible : Visibility.Collapsed;
-        Statement.Text = query.Statement;
-        RuntimeGrid.ItemsSource = detail.Intervals;
-        WaitCategoryGrid.ItemsSource = detail.Waits;
-        DetailsNote.Text = detail.Note ?? "";
+        Title = ShowWaits ? "Query Store History" : "Observed Statement Intervals";
+        QueryName.Text = ShowWaits ? $"{Query.Database} · Query {Query.Key}" : Query.Database ?? "Statement digest";
+        WaitTab.Visibility = ShowWaits ? Visibility.Visible : Visibility.Collapsed;
+        Statement.Text = Query.Statement;
+        RuntimeGrid.ItemsSource = Detail.Intervals;
+        WaitCategoryGrid.ItemsSource = Detail.Waits;
+        DetailsNote.Text = Detail.Note ?? "";
     }
 }

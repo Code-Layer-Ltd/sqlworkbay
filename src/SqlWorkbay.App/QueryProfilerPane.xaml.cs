@@ -7,20 +7,20 @@ namespace SqlWorkbay.App;
 
 public partial class QueryProfilerPane : UserControl
 {
-    private readonly WorkbayServer _server;
-    private readonly Func<ProfileMode, string?, CancellationToken, Task<ProfileSnapshot>> _read;
-    private RunningOperation? _refresh;
-    private bool _loadedSnapshot;
-    private bool _closed;
+    private readonly WorkbayServer Server;
+    private readonly Func<ProfileMode, string?, CancellationToken, Task<ProfileSnapshot>> Read;
+    private RunningOperation? Refresh;
+    private bool LoadedSnapshot;
+    private bool Closed;
 
-    internal QueryProfilerPane(WorkbayServer server)
+    internal QueryProfilerPane(WorkbayServer TargetServer)
     {
-        _server = server;
-        _read = server.CreateProfiler();
+        Server = TargetServer;
+        Read = TargetServer.CreateProfiler();
         InitializeComponent();
-        DatabasePicker.ItemsSource = server.DatabaseNodes.Keys.ToArray();
-        DatabasePicker.SelectedItem = server.Database;
-        if (server.Engine == DatabaseEngine.SqlServer)
+        DatabasePicker.ItemsSource = TargetServer.DatabaseNodes.Keys.ToArray();
+        DatabasePicker.SelectedItem = TargetServer.Database;
+        if (TargetServer.Engine == DatabaseEngine.SqlServer)
         {
             CpuColumn.Visibility = ReadsColumn.Visibility = Visibility.Visible;
             ExaminedColumn.Visibility = Visibility.Collapsed;
@@ -32,24 +32,24 @@ public partial class QueryProfilerPane : UserControl
 
     internal event Action<ProfileRow>? OpenRequested;
 
-    private async void OnLoaded(object sender, RoutedEventArgs e)
+    private async void OnLoadedAsync(object Sender, RoutedEventArgs E)
     {
-        if (!_loadedSnapshot)
+        if (!LoadedSnapshot)
         {
             await RefreshAsync();
         }
     }
 
-    private void OpenStatement(object sender, MouseButtonEventArgs e)
+    private void OpenStatement(object Sender, MouseButtonEventArgs E)
     {
-        if (e.ChangedButton == MouseButton.Left && sender is DataGridRow { Item: ProfileRow row })
+        if (E.ChangedButton == MouseButton.Left && Sender is DataGridRow { Item: ProfileRow Row })
         {
-            e.Handled = true;
-            OpenRequested?.Invoke(row);
+            E.Handled = true;
+            OpenRequested?.Invoke(Row);
         }
     }
 
-    private async void ChangeMode(object sender, SelectionChangedEventArgs e)
+    private async void ChangeModeAsync(object Sender, SelectionChangedEventArgs E)
     {
         if (IsLoaded)
         {
@@ -61,24 +61,24 @@ public partial class QueryProfilerPane : UserControl
 
     private void UpdateColumns()
     {
-        bool top = ModePicker.SelectedIndex == 1;
-        ThreadColumn.Visibility = top ? Visibility.Collapsed : Visibility.Visible;
-        ExecutionsColumn.Visibility = AverageColumn.Visibility = top ? Visibility.Visible : Visibility.Collapsed;
-        DurationColumn.Header = top ? "Total (ms)" : "Duration (ms)";
-        DatabasePicker.Visibility = top && _server.Engine == DatabaseEngine.SqlServer ? Visibility.Visible : Visibility.Collapsed;
+        bool Top = ModePicker.SelectedIndex == 1;
+        ThreadColumn.Visibility = Top ? Visibility.Collapsed : Visibility.Visible;
+        ExecutionsColumn.Visibility = AverageColumn.Visibility = Top ? Visibility.Visible : Visibility.Collapsed;
+        DurationColumn.Header = Top ? "Total (ms)" : "Duration (ms)";
+        DatabasePicker.Visibility = Top && Server.Engine == DatabaseEngine.SqlServer ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private async void RefreshFromButton(object sender, RoutedEventArgs e) => await RefreshAsync();
+    private async void RefreshFromButtonAsync(object Sender, RoutedEventArgs E) => await RefreshAsync();
 
     private async Task RefreshAsync()
     {
-        if (_closed || _refresh is not null || !IsLoaded)
+        if (Closed || Refresh is not null || !IsLoaded)
         {
             return;
         }
 
-        var operation = new RunningOperation(canCancel: true);
-        _refresh = operation;
+        var Operation = new RunningOperation(CanCancelArgument: true);
+        Refresh = Operation;
         AutoRefresh.SetRefreshing(true);
         RefreshButton.IsEnabled = ModePicker.IsEnabled = DatabasePicker.IsEnabled = false;
         if (ProfileGrid.Items.Count == 0)
@@ -87,58 +87,58 @@ public partial class QueryProfilerPane : UserControl
         }
         try
         {
-            var mode = ModePicker.SelectedIndex == 1 ? ProfileMode.TopStatements : ProfileMode.RecentStatements;
-            var snapshot = await _read(mode, (string?)DatabasePicker.SelectedItem, operation.Token);
-            if (!_closed)
+            var Mode = ModePicker.SelectedIndex == 1 ? ProfileMode.TopStatements : ProfileMode.RecentStatements;
+            var Snapshot = await Read(Mode, (string?)DatabasePicker.SelectedItem, Operation.Token);
+            if (!Closed)
             {
-                _loadedSnapshot = true;
-                string? selected = (ProfileGrid.SelectedItem as ProfileRow)?.Key;
-                ProfileGrid.ItemsSource = snapshot.Rows;
-                ProfileGrid.SelectedItem = snapshot.Rows.FirstOrDefault(row => row.Key == selected);
-                ProfilerStatus.Text = snapshot.UnavailableReason ??
-                    $"{snapshot.Rows.Count:N0} statements · {snapshot.Source} · {DateTime.Now:T}";
-                if (snapshot.UnavailableReason is not null)
+                LoadedSnapshot = true;
+                string? Selected = (ProfileGrid.SelectedItem as ProfileRow)?.Key;
+                ProfileGrid.ItemsSource = Snapshot.Rows;
+                ProfileGrid.SelectedItem = Snapshot.Rows.FirstOrDefault(Row => Row.Key == Selected);
+                ProfilerStatus.Text = Snapshot.UnavailableReason ??
+                    $"{Snapshot.Rows.Count:N0} statements · {Snapshot.Source} · {DateTime.Now:T}";
+                if (Snapshot.UnavailableReason is not null)
                 {
                     AutoRefresh.DisableAutoRefresh();
                 }
             }
         }
-        catch (OperationCanceledException) when (operation.Token.IsCancellationRequested)
+        catch (OperationCanceledException) when (Operation.Token.IsCancellationRequested)
         {
         }
-        catch (Exception exception)
+        catch (Exception Error)
         {
-            if (!_closed)
+            if (!Closed)
             {
                 AutoRefresh.DisableAutoRefresh();
-                ProfilerStatus.Text = $"Could not load the profiler. {exception.Message}";
+                ProfilerStatus.Text = $"Could not load the profiler. {Error.Message}";
             }
         }
         finally
         {
             try
             {
-                await operation.FinishCancellationAsync();
+                await Operation.FinishCancellationAsync();
             }
             catch (AggregateException)
             {
                 // Closing the tab releases the profiler operation even if cancellation reported an error.
             }
-            _refresh = null;
-            RefreshButton.IsEnabled = ModePicker.IsEnabled = DatabasePicker.IsEnabled = !_closed;
+            Refresh = null;
+            RefreshButton.IsEnabled = ModePicker.IsEnabled = DatabasePicker.IsEnabled = !Closed;
             AutoRefresh.SetRefreshing(false);
-            operation.Complete();
+            Operation.Complete();
         }
     }
 
     internal async Task CloseAsync()
     {
-        _closed = true;
+        Closed = true;
         AutoRefresh.Stop();
-        if (_refresh is { } refresh)
+        if (Refresh is { } RefreshValue)
         {
-            refresh.Cancel();
-            await refresh.Completion;
+            RefreshValue.Cancel();
+            await RefreshValue.Completion;
         }
     }
 }

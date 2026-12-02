@@ -4,207 +4,207 @@ namespace SqlWorkbay.MySql;
 
 internal sealed record MySqlRoutineReference(string? Schema, string Name, DatabaseObjectKind? RoutineKind);
 
-internal sealed class MySqlRoutineReferences(string sql, MySqlToken[] tokens)
+internal sealed class MySqlRoutineReferences(string Sql, MySqlToken[] Tokens)
 {
-    internal static IReadOnlyCollection<MySqlRoutineReference> Find(string sql, string sqlMode, CancellationToken token,
-        bool includesDeclaration = false)
+    internal static IReadOnlyCollection<MySqlRoutineReference> Find(string Sql, string SqlMode, CancellationToken Token,
+        bool IncludesDeclaration = false)
     {
-        var modes = sqlMode.Split(',');
-        var tokens = MySqlEditorLanguage.Tokenize(sql, modes.Contains("ANSI_QUOTES"), modes.Contains("NO_BACKSLASH_ESCAPES"), token)
-            .Where(item => item.Kind != MySqlTokenKind.Comment).ToArray();
-        var scanner = new MySqlRoutineReferences(sql, tokens);
-        int start = includesDeclaration ? scanner.AfterParameters() : 0;
-        return scanner.Scan(start, token);
+        var Modes = SqlMode.Split(',');
+        var Tokens = MySqlEditorLanguage.Tokenize(Sql, Modes.Contains("ANSI_QUOTES"), Modes.Contains("NO_BACKSLASH_ESCAPES"), Token)
+            .Where(Item => Item.Kind != MySqlTokenKind.Comment).ToArray();
+        var Scanner = new MySqlRoutineReferences(Sql, Tokens);
+        int Start = IncludesDeclaration ? Scanner.AfterParameters() : 0;
+        return Scanner.Scan(Start, Token);
     }
 
     private int AfterParameters()
     {
-        for (int index = 0; index < tokens.Length; index++)
+        for (int Index = 0; Index < Tokens.Length; Index++)
         {
-            if (SymbolAt(index, '('))
+            if (SymbolAt(Index, '('))
             {
-                return AfterParentheses(index, tokens.Length);
+                return AfterParentheses(Index, Tokens.Length);
             }
         }
-        return tokens.Length;
+        return Tokens.Length;
     }
 
-    private IReadOnlyCollection<MySqlRoutineReference> Scan(int start, CancellationToken token)
+    private HashSet<MySqlRoutineReference> Scan(int Start, CancellationToken Token)
     {
-        var references = new HashSet<MySqlRoutineReference>();
-        while (start < tokens.Length)
+        var References = new HashSet<MySqlRoutineReference>();
+        while (Start < Tokens.Length)
         {
-            token.ThrowIfCancellationRequested();
-            int end = start;
-            while (end < tokens.Length && !SymbolAt(end, ';'))
+            Token.ThrowIfCancellationRequested();
+            int End = Start;
+            while (End < Tokens.Length && !SymbolAt(End, ';'))
             {
-                end++;
+                End++;
             }
-            ScanStatement(start, end, references);
-            start = end + 1;
+            ScanStatement(Start, End, References);
+            Start = End + 1;
         }
-        return references;
+        return References;
     }
 
-    private void ScanStatement(int start, int end, HashSet<MySqlRoutineReference> references)
+    private void ScanStatement(int Start, int End, HashSet<MySqlRoutineReference> References)
     {
-        var ctes = ReadCteNames(start, end);
-        var clauses = new Stack<(bool CanReadFrom, bool InFrom)>();
-        bool canReadFrom = false;
-        bool inFrom = false;
-        for (int index = start; index < end; index++)
+        var Ctes = ReadCteNames(Start, End);
+        var Clauses = new Stack<(bool CanReadFrom, bool InFrom)>();
+        bool CanReadFrom = false;
+        bool InFrom = false;
+        for (int Index = Start; Index < End; Index++)
         {
-            if (SymbolAt(index, '('))
+            if (SymbolAt(Index, '('))
             {
-                clauses.Push((canReadFrom, inFrom));
-                canReadFrom = inFrom = false;
+                Clauses.Push((CanReadFrom, InFrom));
+                CanReadFrom = InFrom = false;
             }
-            else if (SymbolAt(index, ')') && clauses.TryPop(out var outer))
+            else if (SymbolAt(Index, ')') && Clauses.TryPop(out var Outer))
             {
-                (canReadFrom, inFrom) = outer;
+                (CanReadFrom, InFrom) = Outer;
             }
-            else if (WordAt(index, "SELECT") || WordAt(index, "DELETE"))
+            else if (WordAt(Index, "SELECT") || WordAt(Index, "DELETE"))
             {
-                canReadFrom = true;
-                inFrom = false;
+                CanReadFrom = true;
+                InFrom = false;
             }
-            else if ((canReadFrom && WordAt(index, "FROM")) || WordAt(index, "JOIN") ||
-                     WordAt(index, "STRAIGHT_JOIN") || (inFrom && SymbolAt(index, ',')))
+            else if ((CanReadFrom && WordAt(Index, "FROM")) || WordAt(Index, "JOIN") ||
+                     WordAt(Index, "STRAIGHT_JOIN") || (InFrom && SymbolAt(Index, ',')))
             {
-                inFrom = true;
-                AddReference(index + 1, null, tableSource: true, ref index);
+                InFrom = true;
+                AddReference(Index + 1, null, TableSource: true, ref Index);
             }
-            else if (WordAt(index, "WHERE") || WordAt(index, "GROUP") || WordAt(index, "ORDER") ||
-                     WordAt(index, "HAVING") || WordAt(index, "LIMIT") || WordAt(index, "UNION") ||
-                     WordAt(index, "SET") || WordAt(index, "ON") || WordAt(index, "WINDOW"))
+            else if (WordAt(Index, "WHERE") || WordAt(Index, "GROUP") || WordAt(Index, "ORDER") ||
+                     WordAt(Index, "HAVING") || WordAt(Index, "LIMIT") || WordAt(Index, "UNION") ||
+                     WordAt(Index, "SET") || WordAt(Index, "ON") || WordAt(Index, "WINDOW"))
             {
-                inFrom = false;
+                InFrom = false;
             }
-            else if (WordAt(index, "CALL"))
+            else if (WordAt(Index, "CALL"))
             {
-                AddReference(index + 1, DatabaseObjectKind.Procedure, tableSource: false, ref index);
+                AddReference(Index + 1, DatabaseObjectKind.Procedure, TableSource: false, ref Index);
             }
-            else if ((WordAt(index, "UPDATE") && !WordAt(index - 1, "FOR") && !WordAt(index - 1, "KEY")) ||
-                     WordAt(index, "INSERT") || WordAt(index, "REPLACE"))
+            else if ((WordAt(Index, "UPDATE") && !WordAt(Index - 1, "FOR") && !WordAt(Index - 1, "KEY")) ||
+                     WordAt(Index, "INSERT") || WordAt(Index, "REPLACE"))
             {
-                int target = index + 1;
-                while (WordAt(target, "LOW_PRIORITY") || WordAt(target, "HIGH_PRIORITY") ||
-                       WordAt(target, "DELAYED") || WordAt(target, "IGNORE") || WordAt(target, "INTO"))
+                int Target = Index + 1;
+                while (WordAt(Target, "LOW_PRIORITY") || WordAt(Target, "HIGH_PRIORITY") ||
+                       WordAt(Target, "DELAYED") || WordAt(Target, "IGNORE") || WordAt(Target, "INTO"))
                 {
-                    target++;
+                    Target++;
                 }
-                AddReference(target, null, tableSource: false, ref index);
+                AddReference(Target, null, TableSource: false, ref Index);
             }
-            else if (!SymbolAt(index - 1, '.') && ReadName(index, end, out var schema, out var name, out int next) &&
-                     SymbolAt(next, '(') && (schema is not null ||
-                     tokens[index].Kind is MySqlTokenKind.Identifier or MySqlTokenKind.QuotedIdentifier && !ctes.Contains(name)))
+            else if (!SymbolAt(Index - 1, '.') && ReadName(Index, End, out var Schema, out var Name, out int Next) &&
+                     SymbolAt(Next, '(') && (Schema is not null ||
+                     (Tokens[Index].Kind is MySqlTokenKind.Identifier or MySqlTokenKind.QuotedIdentifier && !Ctes.Contains(Name))))
             {
-                references.Add(new MySqlRoutineReference(schema, name, DatabaseObjectKind.Function));
-                index = next - 1;
+                References.Add(new MySqlRoutineReference(Schema, Name, DatabaseObjectKind.Function));
+                Index = Next - 1;
             }
         }
 
-        void AddReference(int target, DatabaseObjectKind? kind, bool tableSource, ref int index)
+        void AddReference(int Target, DatabaseObjectKind? Kind, bool TableSource, ref int Index)
         {
-            if (!ReadName(target, end, out var schema, out var name, out int next))
+            if (!ReadName(Target, End, out var Schema, out var Name, out int Next))
             {
                 return;
             }
-            if ((!tableSource || !SymbolAt(next, '(')) && (kind is not null || schema is not null || !ctes.Contains(name)))
+            if ((!TableSource || !SymbolAt(Next, '(')) && (Kind is not null || Schema is not null || !Ctes.Contains(Name)))
             {
-                references.Add(new MySqlRoutineReference(schema, name, kind));
-                index = next - 1;
+                References.Add(new MySqlRoutineReference(Schema, Name, Kind));
+                Index = Next - 1;
             }
         }
     }
 
-    private HashSet<string> ReadCteNames(int start, int end)
+    private HashSet<string> ReadCteNames(int Start, int End)
     {
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        for (int index = start; index < end; index++)
+        var Names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int Index = Start; Index < End; Index++)
         {
-            if (!WordAt(index, "WITH"))
+            if (!WordAt(Index, "WITH"))
             {
                 continue;
             }
-            int next = WordAt(index + 1, "RECURSIVE") ? index + 2 : index + 1;
-            while (next < end && IsIdentifier(tokens[next]))
+            int Next = WordAt(Index + 1, "RECURSIVE") ? Index + 2 : Index + 1;
+            while (Next < End && IsIdentifier(Tokens[Next]))
             {
-                string name = Identifier(tokens[next++]);
-                next = AfterParentheses(next, end);
-                if (!WordAt(next, "AS") || !SymbolAt(next + 1, '('))
+                string Name = Identifier(Tokens[Next++]);
+                Next = AfterParentheses(Next, End);
+                if (!WordAt(Next, "AS") || !SymbolAt(Next + 1, '('))
                 {
                     break;
                 }
-                names.Add(name);
-                next = AfterParentheses(next + 1, end);
-                if (!SymbolAt(next++, ','))
+                Names.Add(Name);
+                Next = AfterParentheses(Next + 1, End);
+                if (!SymbolAt(Next++, ','))
                 {
                     break;
                 }
             }
         }
-        return names;
+        return Names;
     }
 
-    private int AfterParentheses(int start, int end)
+    private int AfterParentheses(int Start, int End)
     {
-        if (!SymbolAt(start, '('))
+        if (!SymbolAt(Start, '('))
         {
-            return start;
+            return Start;
         }
-        int depth = 1;
-        for (int index = start + 1; index < end; index++)
+        int Depth = 1;
+        for (int Index = Start + 1; Index < End; Index++)
         {
-            if (SymbolAt(index, '('))
+            if (SymbolAt(Index, '('))
             {
-                depth++;
+                Depth++;
             }
-            else if (SymbolAt(index, ')') && --depth == 0)
+            else if (SymbolAt(Index, ')') && --Depth == 0)
             {
-                return index + 1;
+                return Index + 1;
             }
         }
-        return end;
+        return End;
     }
 
-    private bool ReadName(int index, int end, out string? schema, out string name, out int next)
+    private bool ReadName(int Index, int End, out string? Schema, out string Name, out int Next)
     {
-        schema = null;
-        name = "";
-        next = index;
-        if (index >= end || !IsIdentifier(tokens[index]))
+        Schema = null;
+        Name = "";
+        Next = Index;
+        if (Index >= End || !IsIdentifier(Tokens[Index]))
         {
             return false;
         }
-        name = Identifier(tokens[index]);
-        next = index + 1;
-        if (next + 1 < end && SymbolAt(next, '.') && IsIdentifier(tokens[next + 1]))
+        Name = Identifier(Tokens[Index]);
+        Next = Index + 1;
+        if (Next + 1 < End && SymbolAt(Next, '.') && IsIdentifier(Tokens[Next + 1]))
         {
-            schema = name;
-            name = Identifier(tokens[next + 1]);
-            next += 2;
+            Schema = Name;
+            Name = Identifier(Tokens[Next + 1]);
+            Next += 2;
         }
         return true;
     }
 
-    private static bool IsIdentifier(MySqlToken token) => token.Complete && token.Kind is
+    private static bool IsIdentifier(MySqlToken Token) => Token.Complete && Token.Kind is
         MySqlTokenKind.Identifier or MySqlTokenKind.QuotedIdentifier or MySqlTokenKind.Keyword or MySqlTokenKind.Function;
 
-    private string Identifier(MySqlToken token)
+    private string Identifier(MySqlToken Token)
     {
-        if (token.Kind != MySqlTokenKind.QuotedIdentifier)
+        if (Token.Kind != MySqlTokenKind.QuotedIdentifier)
         {
-            return sql[token.Start..token.End];
+            return Sql[Token.Start..Token.End];
         }
-        string quote = sql[token.Start].ToString();
-        return sql[(token.Start + 1)..(token.End - 1)].Replace(quote + quote, quote, StringComparison.Ordinal);
+        string Quote = Sql[Token.Start].ToString();
+        return Sql[(Token.Start + 1)..(Token.End - 1)].Replace(Quote + Quote, Quote, StringComparison.Ordinal);
     }
 
-    private bool SymbolAt(int index, char symbol) => (uint)index < (uint)tokens.Length &&
-        tokens[index].Kind == MySqlTokenKind.Symbol && sql[tokens[index].Start] == symbol;
+    private bool SymbolAt(int Index, char Symbol) => (uint)Index < (uint)Tokens.Length &&
+        Tokens[Index].Kind == MySqlTokenKind.Symbol && Sql[Tokens[Index].Start] == Symbol;
 
-    private bool WordAt(int index, string word) => (uint)index < (uint)tokens.Length &&
-        tokens[index].Kind is MySqlTokenKind.Identifier or MySqlTokenKind.Keyword &&
-        sql.AsSpan(tokens[index].Start, tokens[index].Length).Equals(word, StringComparison.OrdinalIgnoreCase);
+    private bool WordAt(int Index, string Word) => (uint)Index < (uint)Tokens.Length &&
+        Tokens[Index].Kind is MySqlTokenKind.Identifier or MySqlTokenKind.Keyword &&
+        Sql.AsSpan(Tokens[Index].Start, Tokens[Index].Length).Equals(Word, StringComparison.OrdinalIgnoreCase);
 }

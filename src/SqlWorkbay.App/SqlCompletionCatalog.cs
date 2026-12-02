@@ -5,167 +5,167 @@ namespace SqlWorkbay.App;
 
 internal sealed record SqlCompletionOption(string Label, string InsertText, string Detail, int Priority);
 
-internal sealed class SqlCompletionCatalog(WorkbayServer server, IReadOnlyList<string> databases)
+internal sealed class SqlCompletionCatalog(WorkbayServer Server, IReadOnlyList<string> Databases)
 {
     private static readonly TimeSpan CacheLifetime = TimeSpan.FromMinutes(2);
-    private readonly ConcurrentDictionary<string, CacheEntry<DatabaseObject>> _objects = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, CacheEntry<string>> _schemas = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<(string Database, string? Schema, string Table), CacheEntry<CatalogColumn>> _columns = [];
-    private bool SuggestDatabases => server.Provider.HasServerFields &&
-        (!server.Supports(DatabaseFeatures.Schemas) || server.Provider.DatabaseQualifier);
+    private readonly ConcurrentDictionary<string, CacheEntry<DatabaseObject>> Objects = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, CacheEntry<string>> Schemas = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<(string Database, string? Schema, string Table), CacheEntry<CatalogColumn>> Columns = [];
+    private bool SuggestDatabases => Server.Provider.HasServerFields &&
+        (!Server.Supports(DatabaseFeatures.Schemas) || Server.Provider.DatabaseQualifier);
 
-    internal async Task<IReadOnlyList<SqlCompletionOption>> FindAsync(SqlCompletionContext context, string? database, CancellationToken token)
+    internal async Task<IReadOnlyList<SqlCompletionOption>> FindAsync(SqlCompletionContext Context, string? Database, CancellationToken Token)
     {
-        string prefix = context.Prefix;
-        if (context.SchemaPosition)
+        string Prefix = Context.Prefix;
+        if (Context.SchemaPosition)
         {
-            return SuggestDatabases ? Names(databases, prefix, "Database", suffix: "").ToArray() : [];
+            return SuggestDatabases ? Names(Databases, Prefix, "Database", Suffix: "").ToArray() : [];
         }
-        if (context.TablePosition)
+        if (Context.TablePosition)
         {
-            return await FindTablesAsync(context, database, token).ConfigureAwait(false);
+            return await FindTablesAsync(Context, Database, Token).ConfigureAwait(false);
         }
-        if (context.Qualifiers.Count > 0)
+        if (Context.Qualifiers.Count > 0)
         {
-            string name = context.Qualifiers[^1];
-            var source = context.Qualifiers.Count switch
+            string Name = Context.Qualifiers[^1];
+            var Source = Context.Qualifiers.Count switch
             {
-                3 => new SqlCompletionSource(context.Qualifiers[1], name, name, Database: context.Qualifiers[0]),
-                2 => new SqlCompletionSource(context.Qualifiers[0], name, name),
-                _ => context.Sources.FirstOrDefault(item => item.Alias.Equals(name, StringComparison.Ordinal)) ??
-                    UniqueAlias(context.Sources, name) ?? new SqlCompletionSource(null, name, name)
+                3 => new SqlCompletionSource(Context.Qualifiers[1], Name, Name, Database: Context.Qualifiers[0]),
+                2 => new SqlCompletionSource(Context.Qualifiers[0], Name, Name),
+                _ => Context.Sources.FirstOrDefault(Item => Item.Alias.Equals(Name, StringComparison.Ordinal)) ??
+                    UniqueAlias(Context.Sources, Name) ?? new SqlCompletionSource(null, Name, Name)
             };
-            var columns = await ReadColumnsAsync(source, database, token).ConfigureAwait(false);
-            return columns.Where(column => Matches(column.Name, prefix))
-                .Select(column => Named(column.Name, column.Definition, 0)).ToArray();
+            var Columns = await ReadColumnsAsync(Source, Database, Token).ConfigureAwait(false);
+            return Columns.Where(Column => Matches(Column.Name, Prefix))
+                .Select(Column => Named(Column.Name, Column.Definition, 0)).ToArray();
         }
 
-        var matchesBySource = new List<(string Alias, CatalogColumn Column)>();
-        foreach (var group in context.Sources.Chunk(6))
+        var MatchesBySource = new List<(string Alias, CatalogColumn Column)>();
+        foreach (var Group in Context.Sources.Chunk(6))
         {
-            var matches = await Task.WhenAll(group.Select(async source =>
+            var MatchesValue = await Task.WhenAll(Group.Select(async Source =>
             {
-                var columns = await ReadColumnsAsync(source, database, token).ConfigureAwait(false);
-                return columns.Where(column => Matches(column.Name, prefix)).Select(column => (source.Alias, Column: column));
+                var Columns = await ReadColumnsAsync(Source, Database, Token).ConfigureAwait(false);
+                return Columns.Where(Column => Matches(Column.Name, Prefix)).Select(Column => (Source.Alias, Column: Column));
             })).ConfigureAwait(false);
-            matchesBySource.AddRange(matches.SelectMany(items => items));
+            MatchesBySource.AddRange(MatchesValue.SelectMany(Items => Items));
         }
-        return matchesBySource.GroupBy(item => item.Column.Name, StringComparer.OrdinalIgnoreCase)
-            .SelectMany(group => group.Count() == 1
-                ? group.Select(item => Named(item.Column.Name, item.Column.Definition, 1))
-                : group.Select(item => new SqlCompletionOption($"{item.Alias}.{item.Column.Name}",
-                    $"{server.Quote(item.Alias)}.{server.Quote(item.Column.Name)}", item.Column.Definition, 1)))
+        return MatchesBySource.GroupBy(Item => Item.Column.Name, StringComparer.OrdinalIgnoreCase)
+            .SelectMany(Group => Group.Count() == 1
+                ? Group.Select(Item => Named(Item.Column.Name, Item.Column.Definition, 1))
+                : Group.Select(Item => new SqlCompletionOption($"{Item.Alias}.{Item.Column.Name}",
+                    $"{Server.Quote(Item.Alias)}.{Server.Quote(Item.Column.Name)}", Item.Column.Definition, 1)))
             .ToArray();
     }
 
-    private async Task<IReadOnlyList<SqlCompletionOption>> FindTablesAsync(SqlCompletionContext context, string? database, CancellationToken token)
+    private async Task<IReadOnlyList<SqlCompletionOption>> FindTablesAsync(SqlCompletionContext Context, string? Database, CancellationToken Token)
     {
-        string prefix = context.Prefix;
-        var qualifiers = context.Qualifiers;
-        var results = qualifiers.Count == 0 && SuggestDatabases ? Names(databases, prefix, "Database", ".").ToList() : [];
-        if (!server.Supports(DatabaseFeatures.Schemas))
+        string Prefix = Context.Prefix;
+        var Qualifiers = Context.Qualifiers;
+        var Results = Qualifiers.Count == 0 && SuggestDatabases ? Names(Databases, Prefix, "Database", ".").ToList() : [];
+        if (!Server.Supports(DatabaseFeatures.Schemas))
         {
-            string? target = qualifiers.Count switch
+            string? Target = Qualifiers.Count switch
             {
-                0 => database,
-                1 when server.Provider.HasServerFields => qualifiers[0],
-                1 when server.Provider.FixedSchema?.Equals(qualifiers[0], StringComparison.OrdinalIgnoreCase) == true => database,
+                0 => Database,
+                1 when Server.Provider.HasServerFields => Qualifiers[0],
+                1 when Server.Provider.FixedSchema?.Equals(Qualifiers[0], StringComparison.OrdinalIgnoreCase) == true => Database,
                 _ => null
             };
-            if (target is not null)
+            if (Target is not null)
             {
-                var objects = await ReadObjectsAsync(target, token).ConfigureAwait(false);
-                results.AddRange(objects.Where(item => Matches(item.Name, prefix)).Select(item => Named(item.Name, ObjectLabel(item), 1)));
+                var Objects = await ReadObjectsAsync(Target, Token).ConfigureAwait(false);
+                Results.AddRange(Objects.Where(Item => Matches(Item.Name, Prefix)).Select(Item => Named(Item.Name, ObjectLabel(Item), 1)));
             }
-            return results;
+            return Results;
         }
 
-        if (server.Provider.DatabaseQualifier && qualifiers.Count == 1 && FindName(databases, qualifiers[0]) is { } namedDatabase)
+        if (Server.Provider.DatabaseQualifier && Qualifiers.Count == 1 && FindName(Databases, Qualifiers[0]) is { } NamedDatabase)
         {
-            var schemas = await ReadSchemasAsync(namedDatabase, token).ConfigureAwait(false);
-            results.AddRange(Names(schemas, prefix, "Schema", "."));
+            var Schemas = await ReadSchemasAsync(NamedDatabase, Token).ConfigureAwait(false);
+            Results.AddRange(Names(Schemas, Prefix, "Schema", "."));
         }
-        string? objectDatabase = qualifiers.Count == 2 ? FindName(databases, qualifiers[0]) ?? qualifiers[0] : database;
-        if (objectDatabase is null || qualifiers.Count > (server.Provider.DatabaseQualifier ? 2 : 1))
+        string? ObjectDatabase = Qualifiers.Count == 2 ? FindName(Databases, Qualifiers[0]) ?? Qualifiers[0] : Database;
+        if (ObjectDatabase is null || Qualifiers.Count > (Server.Provider.DatabaseQualifier ? 2 : 1))
         {
-            return results;
+            return Results;
         }
 
-        string? requestedSchema = qualifiers.LastOrDefault();
-        if (requestedSchema is null)
+        string? RequestedSchema = Qualifiers.Count > 0 ? Qualifiers[^1] : null;
+        if (RequestedSchema is null)
         {
-            var schemas = await ReadSchemasAsync(objectDatabase, token).ConfigureAwait(false);
-            results.AddRange(Names(schemas, prefix, "Schema", "."));
+            var Schemas = await ReadSchemasAsync(ObjectDatabase, Token).ConfigureAwait(false);
+            Results.AddRange(Names(Schemas, Prefix, "Schema", "."));
         }
-        var objectsInDatabase = await ReadObjectsAsync(objectDatabase, token).ConfigureAwait(false);
-        string? exactSchema = requestedSchema is null ? null : FindName(objectsInDatabase.Select(item => item.Schema).Distinct(), requestedSchema);
-        results.AddRange(objectsInDatabase.Where(item => (requestedSchema is null || item.Schema == exactSchema) && Matches(item.Name, prefix))
-            .Select(item => requestedSchema is null && item.Schema.Length > 0
-                ? new SqlCompletionOption(item.Name, $"{server.Quote(item.Schema)}.{server.Quote(item.Name)}",
-                    $"{ObjectLabel(item)} · {item.Schema}", 1)
-                : Named(item.Name, ObjectLabel(item), 1)));
-        return results;
+        var ObjectsInDatabase = await ReadObjectsAsync(ObjectDatabase, Token).ConfigureAwait(false);
+        string? ExactSchema = RequestedSchema is null ? null : FindName(ObjectsInDatabase.Select(Item => Item.Schema).Distinct(), RequestedSchema);
+        Results.AddRange(ObjectsInDatabase.Where(Item => (RequestedSchema is null || Item.Schema == ExactSchema) && Matches(Item.Name, Prefix))
+            .Select(Item => RequestedSchema is null && Item.Schema.Length > 0
+                ? new SqlCompletionOption(Item.Name, $"{Server.Quote(Item.Schema)}.{Server.Quote(Item.Name)}",
+                    $"{ObjectLabel(Item)} · {Item.Schema}", 1)
+                : Named(Item.Name, ObjectLabel(Item), 1)));
+        return Results;
     }
 
-    private Task<IReadOnlyList<string>> ReadSchemasAsync(string database, CancellationToken token) =>
-        ReadCachedAsync(_schemas, database, key => server.Connection.ListSchemasAsync(key, token), token);
+    private Task<IReadOnlyList<string>> ReadSchemasAsync(string Database, CancellationToken Token) =>
+        ReadCachedAsync(Schemas, Database, Key => Server.Connection.ListSchemasAsync(Key, Token), Token);
 
-    private Task<IReadOnlyList<DatabaseObject>> ReadObjectsAsync(string database, CancellationToken token) =>
-        ReadCachedAsync(_objects, database, key => server.ListObjectsAsync(key, token), token);
+    private Task<IReadOnlyList<DatabaseObject>> ReadObjectsAsync(string Database, CancellationToken Token) =>
+        ReadCachedAsync(Objects, Database, Key => Server.ListObjectsAsync(Key, Token), Token);
 
-    private Task<IReadOnlyList<CatalogColumn>> ReadColumnsAsync(SqlCompletionSource source, string? database, CancellationToken token)
+    private Task<IReadOnlyList<CatalogColumn>> ReadColumnsAsync(SqlCompletionSource Source, string? Database, CancellationToken Token)
     {
-        if (source.ProjectedColumns is not null)
+        if (Source.ProjectedColumns is not null)
         {
-            return Task.FromResult<IReadOnlyList<CatalogColumn>>(source.ProjectedColumns.Select(name => new CatalogColumn(name, "Column")).ToArray());
+            return Task.FromResult<IReadOnlyList<CatalogColumn>>(Source.ProjectedColumns.Select(Name => new CatalogColumn(Name, "Column")).ToArray());
         }
-        if ((server.Provider.IsFile && source.Schema is not null &&
-                server.Provider.FixedSchema?.Equals(source.Schema, StringComparison.OrdinalIgnoreCase) != true) ||
-            (!server.Provider.DatabaseQualifier && source.Database is not null))
+        if ((Server.Provider.IsFile && Source.Schema is not null &&
+                Server.Provider.FixedSchema?.Equals(Source.Schema, StringComparison.OrdinalIgnoreCase) != true) ||
+            (!Server.Provider.DatabaseQualifier && Source.Database is not null))
         {
             return Task.FromResult<IReadOnlyList<CatalogColumn>>([]);
         }
-        bool schemas = server.Supports(DatabaseFeatures.Schemas);
-        string? target = schemas || server.Provider.IsFile ? source.Database ?? database : source.Schema ?? database;
-        return target is null || server.Provider.DatabaseQualifier && source.Table.StartsWith('#')
+        bool Schemas = Server.Supports(DatabaseFeatures.Schemas);
+        string? Target = Schemas || Server.Provider.IsFile ? Source.Database ?? Database : Source.Schema ?? Database;
+        return Target is null || (Server.Provider.DatabaseQualifier && Source.Table.StartsWith('#'))
             ? Task.FromResult<IReadOnlyList<CatalogColumn>>([]) :
-            ReadCachedAsync(_columns, (Database: target, source.Schema, source.Table),
-                key => server.Connection.ListCompletionColumnsAsync(key.Database, key.Schema, key.Table, token), token);
+            ReadCachedAsync(Columns, (Database: Target, Source.Schema, Source.Table),
+                Key => Server.Connection.ListCompletionColumnsAsync(Key.Database, Key.Schema, Key.Table, Token), Token);
     }
 
-    private static async Task<IReadOnlyList<T>> ReadCachedAsync<TKey, T>(ConcurrentDictionary<TKey, CacheEntry<T>> cache,
-        TKey key, Func<TKey, Task<IReadOnlyList<T>>> read, CancellationToken token) where TKey : notnull
+    private static async Task<IReadOnlyList<T>> ReadCachedAsync<TKey, T>(ConcurrentDictionary<TKey, CacheEntry<T>> Cache,
+        TKey Key, Func<TKey, Task<IReadOnlyList<T>>> Read, CancellationToken Token) where TKey : notnull
     {
-        token.ThrowIfCancellationRequested();
-        if (cache.TryGetValue(key, out var item) && DateTime.UtcNow - item.CachedAt <= CacheLifetime)
+        Token.ThrowIfCancellationRequested();
+        if (Cache.TryGetValue(Key, out var Item) && DateTime.UtcNow - Item.CachedAt <= CacheLifetime)
         {
-            return item.Value;
+            return Item.Value;
         }
-        var values = await read(key).ConfigureAwait(false);
-        token.ThrowIfCancellationRequested();
-        cache[key] = new CacheEntry<T>(values, DateTime.UtcNow);
-        return values;
+        var Values = await Read(Key).ConfigureAwait(false);
+        Token.ThrowIfCancellationRequested();
+        Cache[Key] = new CacheEntry<T>(Values, DateTime.UtcNow);
+        return Values;
     }
 
-    private IEnumerable<SqlCompletionOption> Names(IEnumerable<string> names, string prefix, string detail, string suffix) =>
-        names.Where(name => Matches(name, prefix)).Select(name => new SqlCompletionOption(name, server.Quote(name) + suffix, detail, 2));
+    private IEnumerable<SqlCompletionOption> Names(IEnumerable<string> Names, string Prefix, string Detail, string Suffix) =>
+        Names.Where(Name => Matches(Name, Prefix)).Select(Name => new SqlCompletionOption(Name, Server.Quote(Name) + Suffix, Detail, 2));
 
-    private SqlCompletionOption Named(string name, string detail, int priority) => new(name, server.Quote(name), detail, priority);
+    private SqlCompletionOption Named(string Name, string Detail, int Priority) => new(Name, Server.Quote(Name), Detail, Priority);
 
-    internal static bool Matches(string name, string prefix) => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+    internal static bool Matches(string Name, string Prefix) => Name.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase);
 
-    private static string ObjectLabel(DatabaseObject item) => item.Kind == DatabaseObjectKind.View ? "View" : "Table";
+    private static string ObjectLabel(DatabaseObject Item) => Item.Kind == DatabaseObjectKind.View ? "View" : "Table";
 
-    private static string? FindName(IEnumerable<string> names, string name)
+    private static string? FindName(IEnumerable<string> Names, string Name)
     {
-        var matches = names.Where(candidate => candidate.Equals(name, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
-        return matches.Contains(name, StringComparer.Ordinal) ? name : matches.Length == 1 ? matches[0] : null;
+        var Matches = Names.Where(Candidate => Candidate.Equals(Name, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+        return Matches.Contains(Name, StringComparer.Ordinal) ? Name : Matches.Length == 1 ? Matches[0] : null;
     }
 
-    private static SqlCompletionSource? UniqueAlias(IEnumerable<SqlCompletionSource> sources, string name)
+    private static SqlCompletionSource? UniqueAlias(IEnumerable<SqlCompletionSource> Sources, string Name)
     {
-        var matches = sources.Where(source => source.Alias.Equals(name, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
-        return matches.Length == 1 ? matches[0] : null;
+        var Matches = Sources.Where(Source => Source.Alias.Equals(Name, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+        return Matches.Length == 1 ? Matches[0] : null;
     }
 
     private sealed record CacheEntry<T>(IReadOnlyList<T> Value, DateTime CachedAt);

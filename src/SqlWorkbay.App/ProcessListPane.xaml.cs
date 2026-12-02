@@ -6,88 +6,88 @@ namespace SqlWorkbay.App;
 
 public partial class ProcessListPane : UserControl
 {
-    private readonly WorkbayServer _catalog;
-    private ProcessSnapshot _snapshot = new([]);
-    private RunningOperation? _refresh;
-    private DateTimeOffset? _sampleTime;
-    private bool _closed;
+    private readonly WorkbayServer Catalog;
+    private ProcessSnapshot Snapshot = new([]);
+    private RunningOperation? Refresh;
+    private DateTimeOffset? SampleTime;
+    private bool Closed;
 
-    internal ProcessListPane(WorkbayServer catalog)
+    internal ProcessListPane(WorkbayServer CatalogArgument)
     {
-        _catalog = catalog;
+        Catalog = CatalogArgument;
         InitializeComponent();
-        if (catalog.Engine == DatabaseEngine.SqlServer)
+        if (CatalogArgument.Engine == DatabaseEngine.SqlServer)
         {
             RequestColumn.Visibility = BlockerColumn.Visibility = Visibility.Visible;
         }
-        AutoRefresh.RefreshRequested += () => RefreshAsync(automatic: true);
+        AutoRefresh.RefreshRequested += () => RefreshAsync(Automatic: true);
     }
 
-    private async void OnLoaded(object sender, RoutedEventArgs e)
+    private async void OnLoadedAsync(object Sender, RoutedEventArgs E)
     {
-        if (_sampleTime is null)
+        if (SampleTime is null)
         {
             await RefreshAsync();
         }
     }
 
-    private async void RefreshProcesses(object sender, RoutedEventArgs e) => await RefreshAsync();
+    private async void RefreshProcessesAsync(object Sender, RoutedEventArgs E) => await RefreshAsync();
 
-    private void ChangeProcessFilter(object sender, RoutedEventArgs e)
+    private void ChangeProcessFilter(object Sender, RoutedEventArgs E)
     {
-        if (_refresh is null && _sampleTime is not null)
+        if (Refresh is null && SampleTime is not null)
         {
             ShowSnapshot();
         }
     }
 
-    private async Task RefreshAsync(bool automatic = false)
+    private async Task RefreshAsync(bool Automatic = false)
     {
-        if (_refresh is not null || _closed || (automatic && (!IsLoaded || !AutoRefresh.IsEnabledByUser)))
+        if (Refresh is not null || Closed || (Automatic && (!IsLoaded || !AutoRefresh.IsEnabledByUser)))
         {
             return;
         }
 
-        var refresh = new RunningOperation(canCancel: true);
-        _refresh = refresh;
+        var RefreshValue = new RunningOperation(CanCancelArgument: true);
+        Refresh = RefreshValue;
         AutoRefresh.SetRefreshing(true);
         RefreshProcessesButton.IsEnabled = false;
         IncludeIdle.IsEnabled = false;
-        if (!automatic || _sampleTime is null)
+        if (!Automatic || SampleTime is null)
         {
             ProcessStatus.Text = "Loading processes…";
         }
         try
         {
-            _snapshot = await _catalog.ListProcessesAsync(refresh.Token);
-            _sampleTime = DateTimeOffset.Now;
-            if (!_closed)
+            Snapshot = await Catalog.ListProcessesAsync(RefreshValue.Token);
+            SampleTime = DateTimeOffset.Now;
+            if (!Closed)
             {
                 ShowSnapshot();
             }
         }
-        catch (Exception exception)
+        catch (Exception Error)
         {
-            if (!_closed)
+            if (!Closed)
             {
-                string snapshot = _sampleTime is { } time ? $" Showing the snapshot from {time:T}." : "";
-                ProcessStatus.Text = $"Could not load processes. {exception.Message}{snapshot}";
+                string SnapshotValue = SampleTime is { } Time ? $" Showing the snapshot from {Time:T}." : "";
+                ProcessStatus.Text = $"Could not load processes. {Error.Message}{SnapshotValue}";
             }
         }
         finally
         {
             try
             {
-                await refresh.FinishCancellationAsync();
+                await RefreshValue.FinishCancellationAsync();
             }
             catch (AggregateException)
             {
                 // A closed window has no UI to update.
             }
 
-            _refresh = null;
-            refresh.Complete();
-            if (!_closed)
+            Refresh = null;
+            RefreshValue.Complete();
+            if (!Closed)
             {
                 RefreshProcessesButton.IsEnabled = true;
                 IncludeIdle.IsEnabled = true;
@@ -98,23 +98,23 @@ public partial class ProcessListPane : UserControl
 
     private void ShowSnapshot()
     {
-        var visible = IncludeIdle.IsChecked == true ? _snapshot.Processes :
-            _snapshot.Processes.Where(process => !process.Command.Equals("Sleep", StringComparison.OrdinalIgnoreCase) &&
-                !process.Command.Equals("Idle", StringComparison.OrdinalIgnoreCase)).ToArray();
-        var selected = ProcessesGrid.SelectedItem as ServerProcess;
-        ProcessesGrid.ItemsSource = visible;
-        ProcessesGrid.SelectedItem = visible.FirstOrDefault(process => process.Id == selected?.Id && process.RequestId == selected.RequestId);
-        ProcessStatus.Text = _snapshot.Visibility ?? $"{visible.Count:N0} visible processes · Updated {_sampleTime:T}";
+        var Visible = IncludeIdle.IsChecked == true ? Snapshot.Processes :
+            Snapshot.Processes.Where(Process => !Process.Command.Equals("Sleep", StringComparison.OrdinalIgnoreCase) &&
+                !Process.Command.Equals("Idle", StringComparison.OrdinalIgnoreCase)).ToArray();
+        var Selected = ProcessesGrid.SelectedItem as ServerProcess;
+        ProcessesGrid.ItemsSource = Visible;
+        ProcessesGrid.SelectedItem = Visible.FirstOrDefault(Process => Process.Id == Selected?.Id && Process.RequestId == Selected.RequestId);
+        ProcessStatus.Text = Snapshot.Visibility ?? $"{Visible.Count:N0} visible processes · Updated {SampleTime:T}";
     }
 
     internal async Task CloseAsync()
     {
-        _closed = true;
+        Closed = true;
         AutoRefresh.Stop();
-        if (_refresh is { } refresh)
+        if (Refresh is { } RefreshValue)
         {
-            refresh.Cancel();
-            await refresh.Completion;
+            RefreshValue.Cancel();
+            await RefreshValue.Completion;
         }
     }
 }

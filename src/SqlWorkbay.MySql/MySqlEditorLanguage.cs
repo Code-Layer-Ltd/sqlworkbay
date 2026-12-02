@@ -47,154 +47,154 @@ public static partial class MySqlEditorLanguage
     public static IReadOnlyList<string> CompletionKeywords { get; } = Array.AsReadOnly(KeywordNames);
     public static IReadOnlyList<string> CompletionFunctions { get; } = Array.AsReadOnly(FunctionNames);
 
-    public static MySqlToken[] Tokenize(string sql, CancellationToken cancellationToken = default) =>
-        Tokenize(sql, ansiQuotes: false, noBackslashEscapes: false, cancellationToken);
+    public static MySqlToken[] Tokenize(string Sql, CancellationToken Token = default) =>
+        Tokenize(Sql, AnsiQuotes: false, NoBackslashEscapes: false, Token);
 
-    internal static MySqlToken[] Tokenize(string sql, bool ansiQuotes, bool noBackslashEscapes,
-        CancellationToken cancellationToken)
+    internal static MySqlToken[] Tokenize(string Sql, bool AnsiQuotes, bool NoBackslashEscapes,
+        CancellationToken Token)
     {
-        var tokens = new List<MySqlToken>();
-        var keywords = Keywords.GetAlternateLookup<ReadOnlySpan<char>>();
-        var functions = Functions.GetAlternateLookup<ReadOnlySpan<char>>();
-        int nextCancellationCheck = 0;
-        int index = 0;
-        while (index < sql.Length)
+        var Tokens = new List<MySqlToken>();
+        var KeywordsValue = Keywords.GetAlternateLookup<ReadOnlySpan<char>>();
+        var FunctionsValue = Functions.GetAlternateLookup<ReadOnlySpan<char>>();
+        int NextCancellationCheck = 0;
+        int Index = 0;
+        while (Index < Sql.Length)
         {
-            if (index >= nextCancellationCheck)
+            if (Index >= NextCancellationCheck)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                nextCancellationCheck = index + 4096;
+                Token.ThrowIfCancellationRequested();
+                NextCancellationCheck = Index + 4096;
             }
-            int start = index++;
-            char character = sql[start];
-            if (char.IsWhiteSpace(character))
+            int Start = Index++;
+            char Character = Sql[Start];
+            if (char.IsWhiteSpace(Character))
             {
                 continue;
             }
 
-            MySqlTokenKind kind;
-            bool complete = true;
-            if (MySqlLexicalRules.IsLineComment(sql, start, sql.Length))
+            MySqlTokenKind Kind;
+            bool Complete = true;
+            if (MySqlLexicalRules.IsLineComment(Sql, Start, Sql.Length))
             {
-                while (index < sql.Length && sql[index] is not ('\r' or '\n'))
+                while (Index < Sql.Length && Sql[Index] is not ('\r' or '\n'))
                 {
-                    index++;
+                    Index++;
                 }
-                kind = MySqlTokenKind.Comment;
-                complete = false;
+                Kind = MySqlTokenKind.Comment;
+                Complete = false;
             }
-            else if (character == '/' && index < sql.Length && sql[index] == '*')
+            else if (Character == '/' && Index < Sql.Length && Sql[Index] == '*')
             {
-                int close = sql.IndexOf("*/", index + 1, StringComparison.Ordinal);
-                complete = close >= 0;
-                index = complete ? close + 2 : sql.Length;
-                kind = MySqlTokenKind.Comment;
+                int Close = Sql.IndexOf("*/", Index + 1, StringComparison.Ordinal);
+                Complete = Close >= 0;
+                Index = Complete ? Close + 2 : Sql.Length;
+                Kind = MySqlTokenKind.Comment;
             }
-            else if (character is '\'' or '"' or '\u0060')
+            else if (Character is '\'' or '"' or '\u0060')
             {
-                bool identifier = character == '\u0060' || character == '"' && ansiQuotes;
-                complete = MySqlLexicalRules.SkipQuoted(sql, ref index, sql.Length, character,
-                    backslashEscapes: !identifier && !noBackslashEscapes);
-                kind = identifier ? MySqlTokenKind.QuotedIdentifier : MySqlTokenKind.String;
+                bool Identifier = Character == '\u0060' || (Character == '"' && AnsiQuotes);
+                Complete = MySqlLexicalRules.SkipQuoted(Sql, ref Index, Sql.Length, Character,
+                    BackslashEscapes: !Identifier && !NoBackslashEscapes);
+                Kind = Identifier ? MySqlTokenKind.QuotedIdentifier : MySqlTokenKind.String;
             }
-            else if (character == '@')
+            else if (Character == '@')
             {
-                while (index < sql.Length && (MySqlLexicalRules.IsIdentifierCharacter(sql[index]) || sql[index] == '@'))
+                while (Index < Sql.Length && (MySqlLexicalRules.IsIdentifierCharacter(Sql[Index]) || Sql[Index] == '@'))
                 {
-                    index++;
+                    Index++;
                 }
-                kind = MySqlTokenKind.Variable;
+                Kind = MySqlTokenKind.Variable;
             }
-            else if (char.IsAsciiDigit(character) ||
-                (character == '.' && index < sql.Length && char.IsAsciiDigit(sql[index]) &&
-                 (start == 0 || !MySqlLexicalRules.IsIdentifierCharacter(sql[start - 1]))))
+            else if (char.IsAsciiDigit(Character) ||
+                (Character == '.' && Index < Sql.Length && char.IsAsciiDigit(Sql[Index]) &&
+                 (Start == 0 || !MySqlLexicalRules.IsIdentifierCharacter(Sql[Start - 1]))))
             {
-                index = ReadNumber(sql, start);
-                if (character != '.' && index < sql.Length && MySqlLexicalRules.IsIdentifierCharacter(sql[index]))
+                Index = ReadNumber(Sql, Start);
+                if (Character != '.' && Index < Sql.Length && MySqlLexicalRules.IsIdentifierCharacter(Sql[Index]))
                 {
-                    index = ReadWord(sql, index);
-                    kind = MySqlTokenKind.Identifier;
+                    Index = ReadWord(Sql, Index);
+                    Kind = MySqlTokenKind.Identifier;
                 }
                 else
                 {
-                    kind = MySqlTokenKind.Number;
+                    Kind = MySqlTokenKind.Number;
                 }
             }
-            else if (MySqlLexicalRules.IsIdentifierCharacter(character))
+            else if (MySqlLexicalRules.IsIdentifierCharacter(Character))
             {
-                index = ReadWord(sql, index);
-                var name = sql.AsSpan(start, index - start);
-                int next = index;
-                while (next < sql.Length && char.IsWhiteSpace(sql[next]))
+                Index = ReadWord(Sql, Index);
+                var Name = Sql.AsSpan(Start, Index - Start);
+                int Next = Index;
+                while (Next < Sql.Length && char.IsWhiteSpace(Sql[Next]))
                 {
-                    next++;
+                    Next++;
                 }
-                kind = next < sql.Length && sql[next] == '(' && functions.Contains(name) ? MySqlTokenKind.Function :
-                    keywords.Contains(name) ? MySqlTokenKind.Keyword : MySqlTokenKind.Identifier;
+                Kind = Next < Sql.Length && Sql[Next] == '(' && FunctionsValue.Contains(Name) ? MySqlTokenKind.Function :
+                    KeywordsValue.Contains(Name) ? MySqlTokenKind.Keyword : MySqlTokenKind.Identifier;
             }
             else
             {
-                kind = MySqlTokenKind.Symbol;
+                Kind = MySqlTokenKind.Symbol;
             }
 
-            tokens.Add(new MySqlToken(start, index - start, kind, complete));
+            Tokens.Add(new MySqlToken(Start, Index - Start, Kind, Complete));
         }
-        return tokens.ToArray();
+        return Tokens.ToArray();
     }
 
-    private static int ReadWord(string sql, int index)
+    private static int ReadWord(string Sql, int Index)
     {
-        while (index < sql.Length && MySqlLexicalRules.IsIdentifierCharacter(sql[index]))
+        while (Index < Sql.Length && MySqlLexicalRules.IsIdentifierCharacter(Sql[Index]))
         {
-            index++;
+            Index++;
         }
-        return index;
+        return Index;
     }
 
-    private static int ReadNumber(string sql, int start)
+    private static int ReadNumber(string Sql, int Start)
     {
-        if (sql[start] == '0' && start + 2 < sql.Length && sql[start + 1] is 'x' or 'X' or 'b' or 'B')
+        if (Sql[Start] == '0' && Start + 2 < Sql.Length && Sql[Start + 1] is 'x' or 'X' or 'b' or 'B')
         {
-            bool hex = sql[start + 1] is 'x' or 'X';
-            int end = start + 2;
-            while (end < sql.Length && (hex ? char.IsAsciiHexDigit(sql[end]) : sql[end] is '0' or '1'))
+            bool Hex = Sql[Start + 1] is 'x' or 'X';
+            int End = Start + 2;
+            while (End < Sql.Length && (Hex ? char.IsAsciiHexDigit(Sql[End]) : Sql[End] is '0' or '1'))
             {
-                end++;
+                End++;
             }
-            if (end > start + 2)
+            if (End > Start + 2)
             {
-                return end;
+                return End;
             }
         }
-        int index = ReadDigits(sql, start);
-        if (index < sql.Length && sql[index] == '.')
+        int Index = ReadDigits(Sql, Start);
+        if (Index < Sql.Length && Sql[Index] == '.')
         {
-            index = ReadDigits(sql, index + 1);
+            Index = ReadDigits(Sql, Index + 1);
         }
-        if (index < sql.Length && sql[index] is 'e' or 'E')
+        if (Index < Sql.Length && Sql[Index] is 'e' or 'E')
         {
-            int exponent = index + 1;
-            if (exponent < sql.Length && sql[exponent] is '+' or '-')
+            int Exponent = Index + 1;
+            if (Exponent < Sql.Length && Sql[Exponent] is '+' or '-')
             {
-                exponent++;
+                Exponent++;
             }
-            int end = ReadDigits(sql, exponent);
-            if (end > exponent)
+            int End = ReadDigits(Sql, Exponent);
+            if (End > Exponent)
             {
-                index = end;
+                Index = End;
             }
         }
-        return index;
+        return Index;
     }
 
-    private static int ReadDigits(string sql, int index)
+    private static int ReadDigits(string Sql, int Index)
     {
-        while (index < sql.Length && char.IsAsciiDigit(sql[index]))
+        while (Index < Sql.Length && char.IsAsciiDigit(Sql[Index]))
         {
-            index++;
+            Index++;
         }
-        return index;
+        return Index;
     }
 
-    private static string[] Words(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+    private static string[] Words(string Text) => Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 }

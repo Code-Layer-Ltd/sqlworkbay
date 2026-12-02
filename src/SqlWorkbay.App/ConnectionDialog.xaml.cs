@@ -11,104 +11,104 @@ namespace SqlWorkbay.App;
 
 public partial class ConnectionDialog : Window
 {
-    private bool _initializing;
-    private ushort _previousServerDefaultPort;
-    private readonly string? _reconnectTarget;
-    private ConnectionPreferences? _loadedPreferences;
-    private CancellationTokenSource? _connectionAttempt;
+    private bool Initializing;
+    private ushort PreviousServerDefaultPort;
+    private readonly string? ReconnectTarget;
+    private ConnectionPreferences? LoadedPreferences;
+    private CancellationTokenSource? ConnectionAttempt;
 
-    internal ConnectionDialog(ConnectionPreferences? previous, IReadOnlyList<ConnectionPreferences>? profiles = null,
-        DatabaseEngine? selectedEngine = null, string? reconnectTarget = null, string? startupError = null)
+    internal ConnectionDialog(ConnectionPreferences? Previous, IReadOnlyList<ConnectionPreferences>? Profiles = null,
+        DatabaseEngine? SelectedEngine = null, string? ReconnectTargetArgument = null, string? StartupError = null)
     {
-        _reconnectTarget = reconnectTarget;
-        _initializing = true;
+        ReconnectTarget = ReconnectTargetArgument;
+        Initializing = true;
         InitializeComponent();
         EngineInput.ItemsSource = DatabaseProviders.All;
-        ProfileInput.ItemsSource = profiles ?? [];
-        if (previous?.ProfileId is { } id && profiles?.FirstOrDefault(profile => profile.ProfileId == id) is { } saved)
+        ProfileInput.ItemsSource = Profiles ?? [];
+        if (Previous?.ProfileId is { } Id && Profiles?.FirstOrDefault(Profile => Profile.ProfileId == Id) is { } Saved)
         {
-            ProfileInput.SelectedItem = saved;
+            ProfileInput.SelectedItem = Saved;
         }
-        var provider = DatabaseProviders.Get(selectedEngine ?? DatabaseEngine.MySql);
-        Load(previous ?? new ConnectionPreferences("localhost", provider.DefaultPort,
-            "", "", MySqlTlsMode.VerifyIdentity, "", provider.Engine));
-        _initializing = false;
+        var ProviderValue = DatabaseProviders.Get(SelectedEngine ?? DatabaseEngine.MySql);
+        Load(Previous ?? new ConnectionPreferences("localhost", ProviderValue.DefaultPort,
+            "", "", MySqlTlsMode.VerifyIdentity, "", ProviderValue.Engine));
+        Initializing = false;
         UpdateFields();
-        if (startupError is not null)
+        if (StartupError is not null)
         {
-            DisplayStatus(startupError);
+            DisplayStatus(StartupError);
         }
 
-        UIElement initialField = Provider.UsesConnectionString ? ConnectionStringInput :
-            Provider.IsFile ? FileInput : previous is null || Integrated ? HostInput : PasswordInput;
-        FocusManager.SetFocusedElement(this, initialField);
-        ContentRendered += (_, _) => Keyboard.Focus(initialField);
-        Closed += (_, _) => { _connectionAttempt?.Cancel(); PasswordInput.Clear(); ConnectionStringInput.Clear(); };
+        UIElement InitialField = Provider.UsesConnectionString ? ConnectionStringInput :
+            Provider.IsFile ? FileInput : Previous is null || Integrated ? HostInput : PasswordInput;
+        FocusManager.SetFocusedElement(this, InitialField);
+        ContentRendered += (_, _) => Keyboard.Focus(InitialField);
+        Closed += (_, _) => { ConnectionAttempt?.Cancel(); PasswordInput.Clear(); ConnectionStringInput.Clear(); };
     }
 
     internal (ConnectionRequest Request, WorkbayServer Server, IDatabaseSession Session)? Connection { get; private set; }
     private DatabaseProvider Provider => (DatabaseProvider)EngineInput.SelectedItem;
     private bool Integrated => Provider.WindowsAuthentication && AuthenticationInput.SelectedIndex == 1;
 
-    private void Load(ConnectionPreferences preferences)
+    private void Load(ConnectionPreferences Preferences)
     {
-        _loadedPreferences = preferences;
-        ProfileNameInput.Text = preferences.Name ?? "";
-        var provider = DatabaseProviders.Get(preferences.Engine);
-        EngineInput.SelectedItem = provider;
-        _previousServerDefaultPort = provider.DefaultPort;
-        FileInput.Text = preferences.FilePath ?? "";
-        HostInput.Text = preferences.Host;
-        PortInput.Text = preferences.Port == 0 ? "" : preferences.Port.ToString(CultureInfo.InvariantCulture);
-        UserInput.Text = preferences.User;
-        string secret = preferences is { RememberPassword: true, ProfileId: { } id } ? WindowsCredentials.Read(id) ?? "" : "";
-        PasswordInput.Password = provider.UsesConnectionString ? "" : secret;
-        ConnectionStringInput.Password = provider.UsesConnectionString ? secret : "";
-        DatabaseInput.Text = preferences.Database;
-        CaInput.Text = preferences.CaCertificateFile;
-        CertificateNameInput.Text = preferences.CertificateHostName ?? "";
-        AuthenticationInput.SelectedIndex = preferences.IntegratedSecurity ? 1 : 0;
-        TlsInput.SelectedIndex = preferences.DisableTls ? 2 : preferences.TlsMode == MySqlTlsMode.VerifyIdentity ? 0 : 1;
-        RememberPasswordInput.IsChecked = preferences.RememberPassword;
+        LoadedPreferences = Preferences;
+        ProfileNameInput.Text = Preferences.Name ?? "";
+        var Provider = DatabaseProviders.Get(Preferences.Engine);
+        EngineInput.SelectedItem = Provider;
+        PreviousServerDefaultPort = Provider.DefaultPort;
+        FileInput.Text = Preferences.FilePath ?? "";
+        HostInput.Text = Preferences.Host;
+        PortInput.Text = Preferences.Port == 0 ? "" : Preferences.Port.ToString(CultureInfo.InvariantCulture);
+        UserInput.Text = Preferences.User;
+        string Secret = Preferences is { RememberPassword: true, ProfileId: { } Id } ? WindowsCredentials.Read(Id) ?? "" : "";
+        PasswordInput.Password = Provider.UsesConnectionString ? "" : Secret;
+        ConnectionStringInput.Password = Provider.UsesConnectionString ? Secret : "";
+        DatabaseInput.Text = Preferences.Database;
+        CaInput.Text = Preferences.CaCertificateFile;
+        CertificateNameInput.Text = Preferences.CertificateHostName ?? "";
+        AuthenticationInput.SelectedIndex = Preferences.IntegratedSecurity ? 1 : 0;
+        TlsInput.SelectedIndex = Preferences.DisableTls ? 2 : Preferences.TlsMode == MySqlTlsMode.VerifyIdentity ? 0 : 1;
+        RememberPasswordInput.IsChecked = Preferences.RememberPassword;
     }
 
-    private void ChangeProfile(object sender, SelectionChangedEventArgs e)
+    private void ChangeProfile(object Sender, SelectionChangedEventArgs E)
     {
-        if (!_initializing && ProfileInput.SelectedItem is ConnectionPreferences preferences)
+        if (!Initializing && ProfileInput.SelectedItem is ConnectionPreferences Preferences)
         {
-            _initializing = true;
-            Load(preferences);
-            _initializing = false;
+            Initializing = true;
+            Load(Preferences);
+            Initializing = false;
             UpdateFields();
         }
     }
 
-    private void ChangeEngine(object sender, SelectionChangedEventArgs e)
+    private void ChangeEngine(object Sender, SelectionChangedEventArgs E)
     {
-        if (!_initializing)
+        if (!Initializing)
         {
             DatabaseInput.Clear();
-            if (Provider.UsesConnectionString || e.RemovedItems.OfType<DatabaseProvider>().Any(item => item.UsesConnectionString))
+            if (Provider.UsesConnectionString || E.RemovedItems.OfType<DatabaseProvider>().Any(Item => Item.UsesConnectionString))
             {
                 ConnectionStringInput.Clear();
                 RememberPasswordInput.IsChecked = false;
             }
             if (Provider.HasServerFields)
             {
-                if (PortInput.Text.Length == 0 || _previousServerDefaultPort > 0 &&
-                    PortInput.Text == _previousServerDefaultPort.ToString(CultureInfo.InvariantCulture))
+                if (PortInput.Text.Length == 0 || (PreviousServerDefaultPort > 0 &&
+                    PortInput.Text == PreviousServerDefaultPort.ToString(CultureInfo.InvariantCulture)))
                 {
                     PortInput.Text = Provider.DefaultPort == 0 ? "" : Provider.DefaultPort.ToString(CultureInfo.InvariantCulture);
                 }
-                _previousServerDefaultPort = Provider.DefaultPort;
+                PreviousServerDefaultPort = Provider.DefaultPort;
             }
             UpdateFields();
         }
     }
 
-    private void ChangeAuthentication(object sender, SelectionChangedEventArgs e)
+    private void ChangeAuthentication(object Sender, SelectionChangedEventArgs E)
     {
-        if (!_initializing)
+        if (!Initializing)
         {
             UpdateFields();
         }
@@ -116,100 +116,100 @@ public partial class ConnectionDialog : Window
 
     private void UpdateFields()
     {
-        bool file = Provider.IsFile;
-        bool connectionString = Provider.UsesConnectionString;
-        bool serverFields = Provider.HasServerFields;
-        bool sqlServer = Provider.WindowsAuthentication;
-        HostLabel.Content = sqlServer ? "_Host or named instance" : "_Host";
+        bool File = Provider.IsFile;
+        bool ConnectionString = Provider.UsesConnectionString;
+        bool ServerFields = Provider.HasServerFields;
+        bool SqlServer = Provider.WindowsAuthentication;
+        HostLabel.Content = SqlServer ? "_Host or named instance" : "_Host";
         PortLabel.Content = Provider.DefaultPort == 0 ? "_TCP port (optional)" : "_Port";
         HostInput.Visibility = HostLabel.Visibility = PortInput.Visibility = PortLabel.Visibility =
-            DatabaseLabel.Visibility = DatabaseInput.Visibility = TlsLabel.Visibility = TlsInput.Visibility = Show(serverFields);
-        FileLabel.Visibility = FilePanel.Visibility = Show(file);
-        ConnectionStringLabel.Visibility = ConnectionStringInput.Visibility = ConnectionStringHint.Visibility = Show(connectionString);
+            DatabaseLabel.Visibility = DatabaseInput.Visibility = TlsLabel.Visibility = TlsInput.Visibility = Show(ServerFields);
+        FileLabel.Visibility = FilePanel.Visibility = Show(File);
+        ConnectionStringLabel.Visibility = ConnectionStringInput.Visibility = ConnectionStringHint.Visibility = Show(ConnectionString);
         ConnectionStringHint.Text = Provider.ConnectionStringHint;
-        AuthenticationLabel.Visibility = AuthenticationInput.Visibility = sqlServer ? Visibility.Visible : Visibility.Collapsed;
-        CertificateNameLabel.Visibility = CertificateNameInput.Visibility = sqlServer ? Visibility.Visible : Visibility.Collapsed;
+        AuthenticationLabel.Visibility = AuthenticationInput.Visibility = SqlServer ? Visibility.Visible : Visibility.Collapsed;
+        CertificateNameLabel.Visibility = CertificateNameInput.Visibility = SqlServer ? Visibility.Visible : Visibility.Collapsed;
         DisableTlsOption.Visibility = Show(Provider.AllowsDisabledTls);
         if (!Provider.AllowsDisabledTls && TlsInput.SelectedIndex == 2)
         {
             TlsInput.SelectedIndex = 0;
         }
-        CaLabel.Visibility = CaPanel.Visibility = Show(serverFields && !sqlServer);
-        UserInput.Visibility = UserLabel.Visibility = PasswordInput.Visibility = PasswordLabel.Visibility = Show(serverFields && !Integrated);
-        RememberPasswordInput.Visibility = Show(connectionString || serverFields && !Integrated);
-        RememberPasswordInput.Content = connectionString ? "Save connection string in Windows Credential Manager" :
+        CaLabel.Visibility = CaPanel.Visibility = Show(ServerFields && !SqlServer);
+        UserInput.Visibility = UserLabel.Visibility = PasswordInput.Visibility = PasswordLabel.Visibility = Show(ServerFields && !Integrated);
+        RememberPasswordInput.Visibility = Show(ConnectionString || (ServerFields && !Integrated));
+        RememberPasswordInput.Content = ConnectionString ? "Save connection string in Windows Credential Manager" :
             "Save password in Windows Credential Manager";
         WindowsAccountHint.Visibility = Integrated ? Visibility.Visible : Visibility.Collapsed;
-        SubmitButton.Content = file ? "Open" : "Connect";
-        TestButton.Visibility = Show(!file);
+        SubmitButton.Content = File ? "Open" : "Connect";
+        TestButton.Visibility = Show(!File);
     }
 
-    private static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
+    private static Visibility Show(bool Visible) => Visible ? Visibility.Visible : Visibility.Collapsed;
 
-    private void BrowseDatabaseFile(object sender, RoutedEventArgs e)
+    private void BrowseDatabaseFile(object Sender, RoutedEventArgs E)
     {
-        var picker = new OpenFileDialog { Filter = Provider.FileFilter!, CheckFileExists = true };
-        if (picker.ShowDialog(this) == true)
+        var Picker = new OpenFileDialog { Filter = Provider.FileFilter!, CheckFileExists = true };
+        if (Picker.ShowDialog(this) == true)
         {
-            FileInput.Text = picker.FileName;
+            FileInput.Text = Picker.FileName;
         }
     }
 
-    private void BrowseCaFile(object sender, RoutedEventArgs e)
+    private void BrowseCaFile(object Sender, RoutedEventArgs E)
     {
-        var picker = new OpenFileDialog { Filter = "Certificate files (*.pem;*.crt)|*.pem;*.crt|All files (*.*)|*.*" };
-        if (picker.ShowDialog(this) == true)
+        var Picker = new OpenFileDialog { Filter = "Certificate files (*.pem;*.crt)|*.pem;*.crt|All files (*.*)|*.*" };
+        if (Picker.ShowDialog(this) == true)
         {
-            CaInput.Text = picker.FileName;
+            CaInput.Text = Picker.FileName;
         }
     }
 
-    private async void Submit(object sender, RoutedEventArgs e) => await ConnectAsync(testOnly: false);
+    private async void SubmitAsync(object Sender, RoutedEventArgs E) => await ConnectAsync(TestOnly: false);
 
-    private async void TestConnection(object sender, RoutedEventArgs e) => await ConnectAsync(testOnly: true);
+    private async void TestConnectionAsync(object Sender, RoutedEventArgs E) => await ConnectAsync(TestOnly: true);
 
-    private async Task ConnectAsync(bool testOnly)
+    private async Task ConnectAsync(bool TestOnly)
     {
-        if (_connectionAttempt is not null || ReadRequest() is not { } request)
+        if (ConnectionAttempt is not null || ReadRequest() is not { } Request)
         {
             return;
         }
 
-        using var attempt = new CancellationTokenSource();
-        _connectionAttempt = attempt;
+        using var Attempt = new CancellationTokenSource();
+        ConnectionAttempt = Attempt;
         ConnectionFields.IsEnabled = SubmitButton.IsEnabled = TestButton.IsEnabled = false;
-        DisplayStatus(testOnly ? "Testing connection…" : "Connecting…", isError: false);
+        DisplayStatus(TestOnly ? "Testing connection…" : "Connecting…", IsError: false);
         try
         {
-            var server = new WorkbayServer(request);
-            var session = await server.ConnectAsync(null, attempt.Token);
-            if (!testOnly && !attempt.IsCancellationRequested)
+            var Server = new WorkbayServer(Request);
+            var Session = await Server.ConnectAsync(null, Attempt.Token);
+            if (!TestOnly && !Attempt.IsCancellationRequested)
             {
-                Connection = (request, server, session);
+                Connection = (Request, Server, Session);
             }
             else
             {
-                string? version;
-                await using (session)
+                string? Version;
+                await using (Session)
                 {
-                    version = attempt.IsCancellationRequested ? null : session.ServerVersion;
+                    Version = Attempt.IsCancellationRequested ? null : Session.ServerVersion;
                 }
-                if (!attempt.IsCancellationRequested)
+                if (!Attempt.IsCancellationRequested)
                 {
-                    DisplayStatus($"Connected to {server.Name} {version}.", isError: false);
+                    DisplayStatus($"Connected to {Server.Name} {Version}.", IsError: false);
                 }
             }
         }
-        catch (Exception exception)
+        catch (Exception Error)
         {
-            if (!attempt.IsCancellationRequested)
+            if (!Attempt.IsCancellationRequested)
             {
-                DisplayStatus($"Connection failed. {exception.Message}");
+                DisplayStatus($"Connection failed. {Error.Message}");
             }
         }
         finally
         {
-            _connectionAttempt = null;
+            ConnectionAttempt = null;
             ConnectionFields.IsEnabled = SubmitButton.IsEnabled = TestButton.IsEnabled = true;
         }
 
@@ -221,123 +221,123 @@ public partial class ConnectionDialog : Window
 
     internal ConnectionRequest? ReadRequest()
     {
-        string name = ProfileNameInput.Text.Trim();
-        string? profileName = name.Length == 0 ? null : name;
-        Guid? profileId = profileName is null ? null : ProfileInput.SelectedItem is ConnectionPreferences saved &&
-            !saved.Name!.Equals(name, StringComparison.Ordinal) ? Guid.NewGuid() : _loadedPreferences?.ProfileId ?? Guid.NewGuid();
+        string Name = ProfileNameInput.Text.Trim();
+        string? ProfileName = Name.Length == 0 ? null : Name;
+        Guid? ProfileId = ProfileName is null ? null : ProfileInput.SelectedItem is ConnectionPreferences Saved &&
+            !Saved.Name!.Equals(Name, StringComparison.Ordinal) ? Guid.NewGuid() : LoadedPreferences?.ProfileId ?? Guid.NewGuid();
 
         if (Provider.UsesConnectionString)
         {
-            string connectionString = ConnectionStringInput.Password;
-            if (string.IsNullOrWhiteSpace(connectionString) || connectionString.Contains('\0'))
+            string ConnectionString = ConnectionStringInput.Password;
+            if (string.IsNullOrWhiteSpace(ConnectionString) || ConnectionString.Contains('\0'))
             {
                 ShowValidation("Enter a valid connection string.", ConnectionStringInput);
                 return null;
             }
 
-            bool saveString = RememberPasswordInput.IsChecked == true;
-            if (saveString && profileName is null)
+            bool SaveString = RememberPasswordInput.IsChecked == true;
+            if (SaveString && ProfileName is null)
             {
                 ShowValidation("Enter a profile name to save the connection string.", ProfileNameInput);
                 return null;
             }
-            if (saveString && connectionString.Length > WindowsCredentials.MaxSecretLength)
+            if (SaveString && ConnectionString.Length > WindowsCredentials.MaxSecretLength)
             {
                 ShowValidation("This connection string is too long to save in Windows Credential Manager. Clear the save checkbox to connect.", ConnectionStringInput);
                 return null;
             }
 
-            Guid connectionId = Guid.NewGuid();
-            if (_loadedPreferences is { DriverConnectionId: { } previousId } previous &&
-                previous.Engine == Provider.Engine && previous.ProfileId == profileId)
+            Guid ConnectionId = Guid.NewGuid();
+            if (LoadedPreferences is { DriverConnectionId: { } PreviousId } Previous &&
+                Previous.Engine == Provider.Engine && Previous.ProfileId == ProfileId)
             {
-                string? savedString = previous is { RememberPassword: true, ProfileId: { } savedId }
-                    ? WindowsCredentials.Read(savedId) : null;
-                if (savedString is null ? previous.Endpoint == _reconnectTarget : savedString == connectionString)
+                string? SavedString = Previous is { RememberPassword: true, ProfileId: { } SavedId }
+                    ? WindowsCredentials.Read(SavedId) : null;
+                if (SavedString is null ? Previous.Endpoint == ReconnectTarget : SavedString == ConnectionString)
                 {
-                    connectionId = previousId;
+                    ConnectionId = PreviousId;
                 }
             }
             return new ConnectionRequest(new ConnectionPreferences("", 0, "", "", MySqlTlsMode.VerifyIdentity, "",
-                Provider.Engine, Name: profileName, ProfileId: profileId, RememberPassword: saveString,
-                DriverConnectionId: connectionId), connectionString);
+                Provider.Engine, Name: ProfileName, ProfileId: ProfileId, RememberPassword: SaveString,
+                DriverConnectionId: ConnectionId), ConnectionString);
         }
 
         if (Provider.IsFile)
         {
-            string path = FileInput.Text.Trim();
-            if (!File.Exists(path))
+            string FilePath = FileInput.Text.Trim();
+            if (!File.Exists(FilePath))
             {
                 ShowValidation("Choose an existing database file.", FileInput);
                 return null;
             }
             return new ConnectionRequest(new ConnectionPreferences("", 0, "", "", MySqlTlsMode.VerifyIdentity, "",
-                Provider.Engine, Name: profileName, ProfileId: profileId, FilePath: Path.GetFullPath(path)), "");
+                Provider.Engine, Name: ProfileName, ProfileId: ProfileId, FilePath: Path.GetFullPath(FilePath)), "");
         }
 
-        bool sqlServer = Provider.WindowsAuthentication;
-        string host = HostInput.Text.Trim();
-        if (host.Length == 0 || host.Contains(','))
+        bool SqlServer = Provider.WindowsAuthentication;
+        string Host = HostInput.Text.Trim();
+        if (Host.Length == 0 || Host.Contains(','))
         {
-            ShowValidation(sqlServer ? "Enter a SQL Server host or named instance." : $"Enter a single {Provider.Name} host name or IP address.", HostInput);
+            ShowValidation(SqlServer ? "Enter a SQL Server host or named instance." : $"Enter a single {Provider.Name} host name or IP address.", HostInput);
             return null;
         }
 
-        string portText = PortInput.Text.Trim();
-        ushort port = 0;
-        if ((Provider.DefaultPort > 0 || portText.Length > 0) &&
-            (!ushort.TryParse(portText, NumberStyles.None, CultureInfo.InvariantCulture, out port) || port == 0))
+        string PortText = PortInput.Text.Trim();
+        ushort Port = 0;
+        if ((Provider.DefaultPort > 0 || PortText.Length > 0) &&
+            (!ushort.TryParse(PortText, NumberStyles.None, CultureInfo.InvariantCulture, out Port) || Port == 0))
         {
             ShowValidation("Enter a port between 1 and 65535.", PortInput);
             return null;
         }
 
-        if (sqlServer && port > 0 && (host.Contains('\\') || host.StartsWith("tcp:", StringComparison.OrdinalIgnoreCase)))
+        if (SqlServer && Port > 0 && (Host.Contains('\\') || Host.StartsWith("tcp:", StringComparison.OrdinalIgnoreCase)))
         {
             ShowValidation("With an explicit TCP port, enter the host name by itself.", HostInput);
             return null;
         }
 
-        string user = Integrated ? "" : UserInput.Text;
-        if (!Integrated && string.IsNullOrWhiteSpace(user))
+        string User = Integrated ? "" : UserInput.Text;
+        if (!Integrated && string.IsNullOrWhiteSpace(User))
         {
             ShowValidation($"Enter the {Provider.Name} account name.", UserInput);
             return null;
         }
 
-        bool disableTls = Provider.AllowsDisabledTls && TlsInput.SelectedIndex == 2;
-        bool verifyIdentity = TlsInput.SelectedIndex == 0;
-        string caFile = verifyIdentity && !sqlServer ? CaInput.Text.Trim() : "";
-        if (caFile.Length > 0 && !File.Exists(caFile))
+        bool DisableTls = Provider.AllowsDisabledTls && TlsInput.SelectedIndex == 2;
+        bool VerifyIdentity = TlsInput.SelectedIndex == 0;
+        string CaFile = VerifyIdentity && !SqlServer ? CaInput.Text.Trim() : "";
+        if (CaFile.Length > 0 && !File.Exists(CaFile))
         {
             ShowValidation("Choose an existing CA certificate file.", CaInput);
             return null;
         }
 
-        bool remember = !Integrated && RememberPasswordInput.IsChecked == true;
-        if (remember && name.Length == 0)
+        bool Remember = !Integrated && RememberPasswordInput.IsChecked == true;
+        if (Remember && Name.Length == 0)
         {
             ShowValidation("Enter a profile name to save a password.", ProfileNameInput);
             return null;
         }
-        var preferences = new ConnectionPreferences(host, port, user, DatabaseInput.Text,
-            verifyIdentity || disableTls ? MySqlTlsMode.VerifyIdentity : MySqlTlsMode.RequireEncryption, caFile,
+        var Preferences = new ConnectionPreferences(Host, Port, User, DatabaseInput.Text,
+            VerifyIdentity || DisableTls ? MySqlTlsMode.VerifyIdentity : MySqlTlsMode.RequireEncryption, CaFile,
             Provider.Engine, Integrated,
-            verifyIdentity && sqlServer && CertificateNameInput.Text.Trim() is { Length: > 0 } certificateName ? certificateName : null,
-            profileName, profileId, remember, DisableTls: disableTls);
-        return new ConnectionRequest(preferences, Integrated ? "" : PasswordInput.Password);
+            VerifyIdentity && SqlServer && CertificateNameInput.Text.Trim() is { Length: > 0 } CertificateName ? CertificateName : null,
+            ProfileName, ProfileId, Remember, DisableTls: DisableTls);
+        return new ConnectionRequest(Preferences, Integrated ? "" : PasswordInput.Password);
     }
 
-    private void ShowValidation(string message, UIElement input)
+    private void ShowValidation(string Message, UIElement Input)
     {
-        DisplayStatus(message);
-        input.Focus();
+        DisplayStatus(Message);
+        Input.Focus();
     }
 
-    private void DisplayStatus(string message, bool isError = true)
+    private void DisplayStatus(string Message, bool IsError = true)
     {
-        ValidationText.SetResourceReference(TextBlock.ForegroundProperty, isError ? "Danger" : "SecondaryInk");
-        ValidationText.Text = message;
+        ValidationText.SetResourceReference(TextBlock.ForegroundProperty, IsError ? "Danger" : "SecondaryInk");
+        ValidationText.Text = Message;
         ValidationText.Visibility = Visibility.Visible;
     }
 }

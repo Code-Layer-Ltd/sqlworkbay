@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Width="660" MinWidth="490" SizeToContent="Height" MaxHeight="790" ShowInTaskbar="False"
-        WindowStartupLocation="CenterOwner" Style="{StaticResource WorkbayWindow}" Loaded="LoadForm" Closed="CloseForm">
+        WindowStartupLocation="CenterOwner" Style="{StaticResource WorkbayWindow}" Loaded="LoadFormAsync" Closed="CloseForm">
     <Grid Margin="18">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -50,10 +50,10 @@
                     </StackPanel>
                     <StackPanel x:Name="PermissionRows" Visibility="Collapsed">
                         <Label Content="_Target type" Target="{Binding ElementName=TargetPicker}" />
-                        <ComboBox x:Name="TargetPicker" DisplayMemberPath="Label" SelectionChanged="ChangePermissionScope" />
+                        <ComboBox x:Name="TargetPicker" DisplayMemberPath="Label" SelectionChanged="ChangePermissionScopeAsync" />
                         <StackPanel x:Name="DatabaseRow" Visibility="Collapsed">
                             <Label Content="_Database" Target="{Binding ElementName=DatabasePicker}" />
-                            <ComboBox x:Name="DatabasePicker" SelectionChanged="ChangePermissionScope" />
+                            <ComboBox x:Name="DatabasePicker" SelectionChanged="ChangePermissionScopeAsync" />
                         </StackPanel>
                         <StackPanel x:Name="SchemaRow" Visibility="Collapsed">
                             <Label Content="_Schema" Target="{Binding ElementName=SchemaPicker}" />
@@ -61,7 +61,7 @@
                         </StackPanel>
                         <StackPanel x:Name="ObjectRow" Visibility="Collapsed">
                             <Label Content="_Object" Target="{Binding ElementName=ObjectPicker}" />
-                            <ComboBox x:Name="ObjectPicker" DisplayMemberPath="Label" SelectionChanged="ChangePermissionObject" />
+                            <ComboBox x:Name="ObjectPicker" DisplayMemberPath="Label" SelectionChanged="ChangePermissionObjectAsync" />
                         </StackPanel>
                         <StackPanel x:Name="ColumnRow" Visibility="Collapsed">
                             <Label Content="_Column" Target="{Binding ElementName=ColumnPicker}" />
@@ -86,7 +86,7 @@
             <Button Content="Cancel" IsCancel="True" Style="{StaticResource WorkbayButton}" Margin="0,0,8,0" />
             <Button x:Name="BackButton" Content="_Back" Style="{StaticResource WorkbayButton}" Click="BackToForm"
                     Margin="0,0,8,0" Visibility="Collapsed" />
-            <Button x:Name="ReviewButton" Content="_Review SQL" Style="{StaticResource PrimaryButton}" Click="ReviewChange" IsDefault="True" />
+            <Button x:Name="ReviewButton" Content="_Review SQL" Style="{StaticResource PrimaryButton}" Click="ReviewChangeAsync" IsDefault="True" />
             <Button x:Name="ApplyButton" Content="_Apply Change" Style="{StaticResource PrimaryButton}" Visibility="Collapsed" Click="ApplyChange" />
         </StackPanel>
     </Grid>

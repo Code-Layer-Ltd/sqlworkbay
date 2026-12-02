@@ -10,18 +10,18 @@ public sealed partial class MySqlTableDesign
 {
     private static readonly string[] IndexKinds = ["INDEX", "UNIQUE", "FULLTEXT", "SPATIAL"];
     private static readonly string[] KeyPrefixes = ["KEY ", "UNIQUE KEY ", "FULLTEXT KEY ", "SPATIAL KEY "];
-    private readonly bool _backslashEscapes;
-    private readonly bool _ansiQuotes;
+    private readonly bool BackslashEscapes;
+    private readonly bool AnsiQuotes;
 
-    private MySqlTableDesign(DatabaseObject table, bool backslashEscapes, bool ansiQuotes,
-        IReadOnlyList<MySqlColumnDefinition> columns, IReadOnlyList<MySqlIndexDefinition> indexes, string? primaryKey)
+    private MySqlTableDesign(DatabaseObject TableArgument, bool BackslashEscapesArgument, bool AnsiQuotesArgument,
+        IReadOnlyList<MySqlColumnDefinition> ColumnsArgument, IReadOnlyList<MySqlIndexDefinition> IndexesArgument, string? PrimaryKeyArgument)
     {
-        Table = table;
-        _backslashEscapes = backslashEscapes;
-        _ansiQuotes = ansiQuotes;
-        Columns = columns;
-        Indexes = indexes;
-        PrimaryKey = primaryKey;
+        Table = TableArgument;
+        BackslashEscapes = BackslashEscapesArgument;
+        AnsiQuotes = AnsiQuotesArgument;
+        Columns = ColumnsArgument;
+        Indexes = IndexesArgument;
+        PrimaryKey = PrimaryKeyArgument;
     }
 
     public DatabaseObject Table { get; }
@@ -30,300 +30,300 @@ public sealed partial class MySqlTableDesign
     public string? PrimaryKey { get; }
     public bool IsNewTable => Table.Name.Length == 0;
 
-    public static MySqlTableDesign ForNewTable(string schema, string sqlMode = "")
+    public static MySqlTableDesign ForNewTable(string Schema, string SqlMode = "")
     {
-        string[] modes = sqlMode.Split(',');
-        return new MySqlTableDesign(new DatabaseObject(schema, "", DatabaseObjectKind.Table),
-            !modes.Contains("NO_BACKSLASH_ESCAPES"), modes.Contains("ANSI_QUOTES"), [], [], null);
+        string[] Modes = SqlMode.Split(',');
+        return new MySqlTableDesign(new DatabaseObject(Schema, "", DatabaseObjectKind.Table),
+            !Modes.Contains("NO_BACKSLASH_ESCAPES"), Modes.Contains("ANSI_QUOTES"), [], [], null);
     }
 
-    public string BuildCreate(string tableName, IEnumerable<MySqlColumnDefinition> columns,
-        IEnumerable<MySqlIndexDefinition> indexes, IEnumerable<string> primaryKey)
+    public string BuildCreate(string TableName, IEnumerable<MySqlColumnDefinition> Columns,
+        IEnumerable<MySqlIndexDefinition> Indexes, IEnumerable<string> PrimaryKey)
     {
-        ValidateIdentifier(tableName, "table");
-        var definitions = new List<string>();
-        var columnNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var column in columns)
+        ValidateIdentifier(TableName, "table");
+        var Definitions = new List<string>();
+        var ColumnNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var Column in Columns)
         {
-            ValidateName(column.Name, columnNames, "column");
-            ValidateDefinition(column.Definition, $"column {column.Name}");
-            definitions.Add($"{MySqlStatements.QuoteIdentifier(column.Name)} {column.Definition}");
+            ValidateName(Column.Name, ColumnNames, "column");
+            ValidateDefinition(Column.Definition, $"column {Column.Name}");
+            Definitions.Add($"{MySqlStatements.QuoteIdentifier(Column.Name)} {Column.Definition}");
         }
-        if (columnNames.Count == 0)
+        if (ColumnNames.Count == 0)
         {
             throw new InvalidOperationException("A table needs at least one column.");
         }
 
-        var keyNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var keyColumns = new List<string>();
-        foreach (string column in primaryKey)
+        var KeyNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var KeyColumns = new List<string>();
+        foreach (string Column in PrimaryKey)
         {
-            if (!columnNames.Contains(column) || !keyNames.Add(column))
+            if (!ColumnNames.Contains(Column) || !KeyNames.Add(Column))
             {
                 throw new InvalidOperationException("The primary key must name distinct columns in the new table.");
             }
-            keyColumns.Add(MySqlStatements.QuoteIdentifier(column));
+            KeyColumns.Add(MySqlStatements.QuoteIdentifier(Column));
         }
-        if (keyColumns.Count > 0)
+        if (KeyColumns.Count > 0)
         {
-            definitions.Add($"PRIMARY KEY ({string.Join(", ", keyColumns)})");
+            Definitions.Add($"PRIMARY KEY ({string.Join(", ", KeyColumns)})");
         }
 
-        var indexNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "PRIMARY" };
-        foreach (var index in indexes)
+        var IndexNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "PRIMARY" };
+        foreach (var Index in Indexes)
         {
-            ValidateName(index.Name, indexNames, "index");
-            definitions.Add(FormatIndex(index));
+            ValidateName(Index.Name, IndexNames, "index");
+            Definitions.Add(FormatIndex(Index));
         }
 
-        return $"CREATE TABLE {MySqlStatements.QualifiedName(Table.Schema, tableName)} (\r\n" +
-            $"    {string.Join(",\r\n    ", definitions)}\r\n);";
+        return $"CREATE TABLE {MySqlStatements.QualifiedName(Table.Schema, TableName)} (\r\n" +
+            $"    {string.Join(",\r\n    ", Definitions)}\r\n);";
     }
 
-    internal static MySqlTableDesign Parse(DatabaseObject table, string createSql, string sqlMode)
+    internal static MySqlTableDesign Parse(DatabaseObject Table, string CreateSql, string SqlMode)
     {
-        string[] modes = sqlMode.Split(',');
-        bool backslashEscapes = !modes.Contains("NO_BACKSLASH_ESCAPES");
-        bool ansiQuotes = modes.Contains("ANSI_QUOTES");
-        var columns = new List<MySqlColumnDefinition>();
-        var indexes = new List<MySqlIndexDefinition>();
-        string? primaryKey = null;
-        int depth = 0;
-        int start = -1;
-        foreach (var (position, symbol) in Punctuation(createSql, backslashEscapes, ansiQuotes))
+        string[] Modes = SqlMode.Split(',');
+        bool BackslashEscapes = !Modes.Contains("NO_BACKSLASH_ESCAPES");
+        bool AnsiQuotes = Modes.Contains("ANSI_QUOTES");
+        var Columns = new List<MySqlColumnDefinition>();
+        var Indexes = new List<MySqlIndexDefinition>();
+        string? PrimaryKey = null;
+        int Depth = 0;
+        int Start = -1;
+        foreach (var (Position, Symbol) in Punctuation(CreateSql, BackslashEscapes, AnsiQuotes))
         {
-            if (symbol == '(' && depth++ == 0)
+            if (Symbol == '(' && Depth++ == 0)
             {
-                start = position + 1;
+                Start = Position + 1;
             }
-            if ((symbol == ',' && depth == 1) || (symbol == ')' && --depth == 0))
+            if ((Symbol == ',' && Depth == 1) || (Symbol == ')' && --Depth == 0))
             {
-                string clause = createSql[start..position].Trim();
-                if (ReadIdentifier(clause, out string name, out string definition))
+                string Clause = CreateSql[Start..Position].Trim();
+                if (ReadIdentifier(Clause, out string Name, out string Definition))
                 {
-                    columns.Add(new MySqlColumnDefinition(name, definition));
+                    Columns.Add(new MySqlColumnDefinition(Name, Definition));
                 }
-                else if (clause.StartsWith("PRIMARY KEY ", StringComparison.Ordinal))
+                else if (Clause.StartsWith("PRIMARY KEY ", StringComparison.Ordinal))
                 {
-                    primaryKey = clause;
+                    PrimaryKey = Clause;
                 }
                 else
                 {
-                    for (int index = 0; index < KeyPrefixes.Length; index++)
+                    for (int Index = 0; Index < KeyPrefixes.Length; Index++)
                     {
-                        string prefix = KeyPrefixes[index];
-                        if (clause.StartsWith(prefix, StringComparison.Ordinal) &&
-                            ReadIdentifier(clause[prefix.Length..], out name, out definition))
+                        string Prefix = KeyPrefixes[Index];
+                        if (Clause.StartsWith(Prefix, StringComparison.Ordinal) &&
+                            ReadIdentifier(Clause[Prefix.Length..], out Name, out Definition))
                         {
-                            indexes.Add(new MySqlIndexDefinition(name, IndexKinds[index], definition));
+                            Indexes.Add(new MySqlIndexDefinition(Name, IndexKinds[Index], Definition));
                             break;
                         }
                     }
                 }
-                start = position + 1;
-                if (symbol == ')')
+                Start = Position + 1;
+                if (Symbol == ')')
                 {
                     break;
                 }
             }
         }
 
-        if (depth != 0 || columns.Count == 0)
+        if (Depth != 0 || Columns.Count == 0)
         {
             throw new InvalidOperationException("MySQL did not return a usable table definition.");
         }
-        return new MySqlTableDesign(table, backslashEscapes, ansiQuotes, columns, indexes, primaryKey);
+        return new MySqlTableDesign(Table, BackslashEscapes, AnsiQuotes, Columns, Indexes, PrimaryKey);
     }
 
     public string BuildAlter(
-        IEnumerable<(MySqlColumnDefinition? Original, MySqlColumnDefinition? Current)> columns,
-        IEnumerable<(MySqlIndexDefinition? Original, MySqlIndexDefinition? Current)> indexes)
+        IEnumerable<(MySqlColumnDefinition? Original, MySqlColumnDefinition? Current)> Columns,
+        IEnumerable<(MySqlIndexDefinition? Original, MySqlIndexDefinition? Current)> Indexes)
     {
-        var columnClauses = new List<string>();
-        var indexRemovals = new List<string>();
-        var indexAdditions = new List<string>();
-        var columnNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var indexNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "PRIMARY" };
-        foreach (var (original, current) in columns)
+        var ColumnClauses = new List<string>();
+        var IndexRemovals = new List<string>();
+        var IndexAdditions = new List<string>();
+        var ColumnNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var IndexNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "PRIMARY" };
+        foreach (var (Original, Current) in Columns)
         {
-            if (current is null)
+            if (Current is null)
             {
-                if (original is not null)
+                if (Original is not null)
                 {
-                    columnClauses.Add($"DROP COLUMN {MySqlStatements.QuoteIdentifier(original.Name)}");
+                    ColumnClauses.Add($"DROP COLUMN {MySqlStatements.QuoteIdentifier(Original.Name)}");
                 }
                 continue;
             }
 
-            ValidateName(current.Name, columnNames, "column");
-            if (original == current)
+            ValidateName(Current.Name, ColumnNames, "column");
+            if (Original == Current)
             {
                 continue;
             }
 
-            ValidateDefinition(current.Definition, $"column {current.Name}");
-            string name = MySqlStatements.QuoteIdentifier(current.Name);
-            string clause = original is null ? $"ADD COLUMN {name}" :
-                original.Name == current.Name ? $"MODIFY COLUMN {name}" :
-                $"CHANGE COLUMN {MySqlStatements.QuoteIdentifier(original.Name)} {name}";
-            columnClauses.Add($"{clause} {current.Definition}");
+            ValidateDefinition(Current.Definition, $"column {Current.Name}");
+            string Name = MySqlStatements.QuoteIdentifier(Current.Name);
+            string Clause = Original is null ? $"ADD COLUMN {Name}" :
+                Original.Name == Current.Name ? $"MODIFY COLUMN {Name}" :
+                $"CHANGE COLUMN {MySqlStatements.QuoteIdentifier(Original.Name)} {Name}";
+            ColumnClauses.Add($"{Clause} {Current.Definition}");
         }
 
-        if (columnNames.Count == 0)
+        if (ColumnNames.Count == 0)
         {
             throw new InvalidOperationException("A table needs at least one column.");
         }
 
-        foreach (var (original, current) in indexes)
+        foreach (var (Original, Current) in Indexes)
         {
-            if (current is not null)
+            if (Current is not null)
             {
-                ValidateName(current.Name, indexNames, "index");
+                ValidateName(Current.Name, IndexNames, "index");
             }
-            if (original == current)
+            if (Original == Current)
             {
                 continue;
             }
 
-            if (original is not null)
+            if (Original is not null)
             {
-                indexRemovals.Add($"DROP INDEX {MySqlStatements.QuoteIdentifier(original.Name)}");
+                IndexRemovals.Add($"DROP INDEX {MySqlStatements.QuoteIdentifier(Original.Name)}");
             }
-            if (current is not null)
+            if (Current is not null)
             {
-                indexAdditions.Add($"ADD {FormatIndex(current)}");
+                IndexAdditions.Add($"ADD {FormatIndex(Current)}");
             }
         }
 
         // Drop replaced indexes before changing the columns they refer to.
-        var clauses = indexRemovals.Concat(columnClauses).Concat(indexAdditions).ToArray();
-        return clauses.Length == 0 ? "" :
-            $"ALTER TABLE {MySqlStatements.QualifiedName(Table.Schema, Table.Name)}\r\n    {string.Join(",\r\n    ", clauses)};";
+        var Clauses = IndexRemovals.Concat(ColumnClauses).Concat(IndexAdditions).ToArray();
+        return Clauses.Length == 0 ? "" :
+            $"ALTER TABLE {MySqlStatements.QualifiedName(Table.Schema, Table.Name)}\r\n    {string.Join(",\r\n    ", Clauses)};";
     }
 
-    private static void ValidateName(string name, HashSet<string> names, string kind)
+    private static void ValidateName(string Name, HashSet<string> Names, string Kind)
     {
-        ValidateIdentifier(name, kind);
-        if (!names.Add(name))
+        ValidateIdentifier(Name, Kind);
+        if (!Names.Add(Name))
         {
-            throw new InvalidOperationException($"The {kind} name {name} is already in use.");
+            throw new InvalidOperationException($"The {Kind} name {Name} is already in use.");
         }
     }
 
-    private static void ValidateIdentifier(string name, string kind)
+    private static void ValidateIdentifier(string Name, string Kind)
     {
-        if (string.IsNullOrWhiteSpace(name) || name.Length > 64 || name.Contains('\0'))
+        if (string.IsNullOrWhiteSpace(Name) || Name.Length > 64 || Name.Contains('\0'))
         {
-            throw new InvalidOperationException($"Enter a valid {kind} name of 1–64 characters.");
+            throw new InvalidOperationException($"Enter a valid {Kind} name of 1–64 characters.");
         }
     }
 
-    private string FormatIndex(MySqlIndexDefinition index)
+    private string FormatIndex(MySqlIndexDefinition Index)
     {
-        string kind = index.Kind.Trim().ToUpperInvariant();
-        if (!IndexKinds.Contains(kind) || !index.Definition.TrimStart().StartsWith('('))
+        string Kind = Index.Kind.Trim().ToUpperInvariant();
+        if (!IndexKinds.Contains(Kind) || !Index.Definition.TrimStart().StartsWith('('))
         {
-            throw new InvalidOperationException($"Specify INDEX, UNIQUE, FULLTEXT, or SPATIAL and a parenthesized definition for {index.Name}.");
+            throw new InvalidOperationException($"Specify INDEX, UNIQUE, FULLTEXT, or SPATIAL and a parenthesized definition for {Index.Name}.");
         }
 
-        ValidateDefinition(index.Definition, $"index {index.Name}");
-        string name = MySqlStatements.QuoteIdentifier(index.Name);
-        string prefix = kind == "INDEX" ? "INDEX" : $"{kind} INDEX";
-        return $"{prefix} {name} {index.Definition}";
+        ValidateDefinition(Index.Definition, $"index {Index.Name}");
+        string Name = MySqlStatements.QuoteIdentifier(Index.Name);
+        string Prefix = Kind == "INDEX" ? "INDEX" : $"{Kind} INDEX";
+        return $"{Prefix} {Name} {Index.Definition}";
     }
 
-    private void ValidateDefinition(string definition, string description)
+    private void ValidateDefinition(string Definition, string Description)
     {
-        int depth = 0;
-        foreach (var (_, symbol) in Punctuation(definition, _backslashEscapes, _ansiQuotes))
+        int Depth = 0;
+        foreach (var (_, Symbol) in Punctuation(Definition, BackslashEscapes, AnsiQuotes))
         {
-            if (symbol == '(')
+            if (Symbol == '(')
             {
-                depth++;
+                Depth++;
             }
-            if (symbol == ';' || (symbol == ',' && depth == 0) || (symbol == ')' && --depth < 0))
+            if (Symbol == ';' || (Symbol == ',' && Depth == 0) || (Symbol == ')' && --Depth < 0))
             {
-                throw new InvalidOperationException($"Enter a single definition for {description}.");
+                throw new InvalidOperationException($"Enter a single definition for {Description}.");
             }
         }
-        if (depth != 0 || string.IsNullOrWhiteSpace(definition))
+        if (Depth != 0 || string.IsNullOrWhiteSpace(Definition))
         {
-            throw new InvalidOperationException($"Complete the definition for {description}.");
+            throw new InvalidOperationException($"Complete the definition for {Description}.");
         }
     }
 
-    private static bool ReadIdentifier(string clause, out string name, out string definition)
+    private static bool ReadIdentifier(string Clause, out string Name, out string Definition)
     {
-        name = definition = "";
-        if (clause.Length == 0 || clause[0] is not ('\u0060' or '"'))
+        Name = Definition = "";
+        if (Clause.Length == 0 || Clause[0] is not ('\u0060' or '"'))
         {
             return false;
         }
-        char quote = clause[0];
-        var identifier = new StringBuilder();
-        for (int index = 1; index < clause.Length; index++)
+        char Quote = Clause[0];
+        var Identifier = new StringBuilder();
+        for (int Index = 1; Index < Clause.Length; Index++)
         {
-            char character = clause[index];
-            if (character == quote)
+            char Character = Clause[Index];
+            if (Character == Quote)
             {
-                if (index + 1 == clause.Length || clause[index + 1] != quote)
+                if (Index + 1 == Clause.Length || Clause[Index + 1] != Quote)
                 {
-                    name = identifier.ToString();
-                    definition = clause[(index + 1)..].Trim();
+                    Name = Identifier.ToString();
+                    Definition = Clause[(Index + 1)..].Trim();
                     return true;
                 }
-                index++;
+                Index++;
             }
-            identifier.Append(character);
+            Identifier.Append(Character);
         }
         return false;
     }
 
-    private static IEnumerable<(int Index, char Symbol)> Punctuation(string sql, bool backslashEscapes, bool ansiQuotes)
+    private static IEnumerable<(int Index, char Symbol)> Punctuation(string Sql, bool BackslashEscapes, bool AnsiQuotes)
     {
-        for (int index = 0; index < sql.Length; index++)
+        for (int Index = 0; Index < Sql.Length; Index++)
         {
-            char current = sql[index];
-            if (current is '\u0060' or '"' or '\'')
+            char Current = Sql[Index];
+            if (Current is '\u0060' or '"' or '\'')
             {
-                bool stringLiteral = current == '\'' || current == '"' && !ansiQuotes;
-                int start = index++;
-                while (index < sql.Length)
+                bool StringLiteral = Current == '\'' || (Current == '"' && !AnsiQuotes);
+                int Start = Index++;
+                while (Index < Sql.Length)
                 {
-                    if (sql[index] == '\\' && stringLiteral && backslashEscapes)
+                    if (Sql[Index] == '\\' && StringLiteral && BackslashEscapes)
                     {
-                        index += 2;
+                        Index += 2;
                     }
-                    else if (sql[index] != current)
+                    else if (Sql[Index] != Current)
                     {
-                        index++;
+                        Index++;
                     }
-                    else if (index + 1 < sql.Length && sql[index + 1] == current)
+                    else if (Index + 1 < Sql.Length && Sql[Index + 1] == Current)
                     {
-                        index += 2;
+                        Index += 2;
                     }
                     else
                     {
                         break;
                     }
                 }
-                if (index >= sql.Length)
+                if (Index >= Sql.Length)
                 {
-                    throw new InvalidOperationException($"Close the quote at character {start + 1}.");
+                    throw new InvalidOperationException($"Close the quote at character {Start + 1}.");
                 }
             }
-            else if (current == '/' && index + 1 < sql.Length && sql[index + 1] == '*')
+            else if (Current == '/' && Index + 1 < Sql.Length && Sql[Index + 1] == '*')
             {
-                int end = sql.IndexOf("*/", index + 2, StringComparison.Ordinal);
-                if (end < 0)
+                int End = Sql.IndexOf("*/", Index + 2, StringComparison.Ordinal);
+                if (End < 0)
                 {
                     throw new InvalidOperationException("Close the SQL comment.");
                 }
-                index = end + 1;
+                Index = End + 1;
             }
-            else if (current is '(' or ')' or ',' or ';')
+            else if (Current is '(' or ')' or ',' or ';')
             {
-                yield return (index, current);
+                yield return (Index, Current);
             }
         }
     }

@@ -9,100 +9,100 @@ namespace SqlWorkbay.SmokeTests;
 
 internal static partial class WindowChecks
 {
-    private static async Task CheckMdbWindowAsync(string directory)
+    private static async Task CheckMdbWindowAsync(string Directory)
     {
-        string path = Program.WriteMdbFixture(directory);
-        string settingsPath = Path.Combine(directory, "mdb-connection.json");
-        var window = CreateWindow(settingsPath);
+        string FilePath = Program.WriteMdbFixture(Directory);
+        string SettingsPath = Path.Combine(Directory, "mdb-connection.json");
+        var Window = CreateWindow(SettingsPath);
         try
         {
-            window.Show();
-            await OpenConnectDialogAsync(window, dialog =>
+            Window.Show();
+            await OpenConnectDialogAsync(Window, Dialog =>
             {
-                dialog.EngineInput.SelectedItem = DatabaseProviders.Get(DatabaseEngine.Mdb);
-                Program.Check(dialog.FileInput.IsVisible && !dialog.HostInput.IsVisible && !dialog.PasswordInput.IsVisible,
+                Dialog.EngineInput.SelectedItem = DatabaseProviders.Get(DatabaseEngine.Mdb);
+                Program.Check(Dialog.FileInput.IsVisible && !Dialog.HostInput.IsVisible && !Dialog.PasswordInput.IsVisible,
                     "Access MDB should ask for a file using the connection picker.");
-                dialog.FileInput.Text = path;
-                Click(dialog.SubmitButton);
+                Dialog.FileInput.Text = FilePath;
+                Click(Dialog.SubmitButton);
             });
 
-            var query = GetActiveQuery(window);
-            await WaitUntilAsync(() => query.Server?.Engine == DatabaseEngine.Mdb &&
-                MainWindow.ExecuteQueryCommand.CanExecute(null, window), "The Access file did not connect.");
-            string database = Path.GetFileName(path);
-            var connection = new ConnectionPreferencesFile(settingsPath).Load();
-            Program.Check(connection is { Engine: DatabaseEngine.Mdb } && connection.FilePath == path &&
-                query.Database == database && !MainWindow.ExplainQueryCommand.CanExecute(null, window) &&
-                !MainWindow.ExecuteActualPlanCommand.CanExecute(null, window),
+            var Query = GetActiveQuery(Window);
+            await WaitUntilAsync(() => Query.Server?.Engine == DatabaseEngine.Mdb &&
+                MainWindow.ExecuteQueryCommand.CanExecute(null, Window), "The Access file did not connect.");
+            string Database = Path.GetFileName(FilePath);
+            var Connection = new ConnectionPreferencesFile(SettingsPath).Load();
+            Program.Check(Connection is { Engine: DatabaseEngine.Mdb } && Connection.FilePath == FilePath &&
+                Query.Database == Database && !MainWindow.ExplainQueryCommand.CanExecute(null, Window) &&
+                !MainWindow.ExecuteActualPlanCommand.CanExecute(null, Window),
                 "The file connection should persist its path, select its database, and disable plans.");
 
-            var server = query.Server!;
-            var tree = Find<TreeView>(window, "ObjectTree");
-            Program.Check(server.Root?.Children is [{ Kind: ExplorerNodeKind.DatabasesFolder }],
+            var Server = Query.Server!;
+            var Tree = Find<TreeView>(Window, "ObjectTree");
+            Program.Check(Server.Root?.Children is [{ Kind: ExplorerNodeKind.DatabasesFolder }],
                 "The file connection should omit server tools.");
-            var root = GetChildContainer(window, tree, 0);
-            var databases = GetChildContainer(window, root, 0);
-            var databaseRow = FindDatabase(window, databases, database);
-            databaseRow.IsExpanded = true;
-            await WaitUntilAsync(() => !server.DatabaseNodes[database].NeedsLoad, "Access tables did not load.");
-            var tables = GetChildContainer(window, databaseRow, 0);
-            tables.IsExpanded = true;
-            var table = GetChildContainer(window, tables, 0);
-            table.IsExpanded = true;
-            var columns = GetChildContainer(window, table, 0);
-            columns.IsExpanded = true;
-            await WaitUntilAsync(() => columns.Items.OfType<ExplorerNode>().Any(node => node.Member?.Name == "Item ID"),
+            var Root = GetChildContainer(Window, Tree, 0);
+            var Databases = GetChildContainer(Window, Root, 0);
+            var DatabaseRow = FindDatabase(Window, Databases, Database);
+            DatabaseRow.IsExpanded = true;
+            await WaitUntilAsync(() => !Server.DatabaseNodes[Database].NeedsLoad, "Access tables did not load.");
+            var Tables = GetChildContainer(Window, DatabaseRow, 0);
+            Tables.IsExpanded = true;
+            var Table = GetChildContainer(Window, Tables, 0);
+            Table.IsExpanded = true;
+            var Columns = GetChildContainer(Window, Table, 0);
+            Columns.IsExpanded = true;
+            await WaitUntilAsync(() => Columns.Items.OfType<ExplorerNode>().Any(Node => Node.Member?.Name == "Item ID"),
                 "Access table columns did not load.");
-            Program.Check(table.Items.Count == 1, "The file provider should expose only its supported catalog parts.");
+            Program.Check(Table.Items.Count == 1, "The file provider should expose only its supported catalog parts.");
 
-            query.Editor.Text = "SELECT * FROM [Inventory list] WHERE ";
-            query.Editor.CaretIndex = query.Editor.Text.Length;
-            await query.Editor.RequestCompletionAsync();
-            Program.Check(query.Editor.Suggestions.Any(item => item.InsertText == "[Item ID]"),
+            Query.Editor.Text = "SELECT * FROM [Inventory list] WHERE ";
+            Query.Editor.CaretIndex = Query.Editor.Text.Length;
+            await Query.Editor.RequestCompletionAsync();
+            Program.Check(Query.Editor.Suggestions.Any(Item => Item.InsertText == "[Item ID]"),
                 "The editor should suggest Access columns after WHERE.");
-            query.Editor.ResetCompletion();
+            Query.Editor.ResetCompletion();
 
-            columns.IsExpanded = false;
-            var row = GetNodeRow(window, table);
-            var menu = row.ContextMenu!;
-            menu.PlacementTarget = row;
-            menu.IsOpen = true;
+            Columns.IsExpanded = false;
+            var Row = GetNodeRow(Window, Table);
+            var Menu = Row.ContextMenu!;
+            Menu.PlacementTarget = Row;
+            Menu.IsOpen = true;
             try
             {
                 await Dispatcher.Yield(DispatcherPriority.Background);
-                var items = menu.Items.OfType<MenuItem>().Where(item => item.Visibility == Visibility.Visible).ToArray();
-                Program.Check(items is [{ IsEnabled: true }], "The Access table menu should offer a read-only row preview.");
-                items[0].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                var Items = Menu.Items.OfType<MenuItem>().Where(Item => Item.Visibility == Visibility.Visible).ToArray();
+                Program.Check(Items is [{ IsEnabled: true }], "The Access table menu should offer a read-only row preview.");
+                Items[0].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             }
             finally
             {
-                menu.IsOpen = false;
+                Menu.IsOpen = false;
             }
-            var preview = GetActiveQuery(window);
-            await WaitUntilAsync(() => preview.Operation is null && preview.HasResults, "Access preview did not reach the grid.");
-            var result = (ResultView)GetResultTabs(preview).Single().Tag;
-            Program.Check(preview != query && result.FirstPage.Count == 3 && result.Origins is null,
+            var Preview = GetActiveQuery(Window);
+            await WaitUntilAsync(() => Preview.Operation is null && Preview.HasResults, "Access preview did not reach the grid.");
+            var Result = (ResultView)GetResultTabs(Preview).Single().Tag;
+            Program.Check(Preview != Query && Result.FirstPage.Count == 3 && Result.Origins is null,
                 "The Access preview should open a new tab with read-only results.");
-            var warning = Find<TextBlock>(preview, "QueryWarnings");
-            Program.Check(warning.Visibility == Visibility.Collapsed, "Ordinary MDB queries should omit the LIKE warning.");
-            preview.Editor.Text = "SELECT [Item ID] FROM [Inventory list] WHERE Label LIKE 'cof%';";
-            MainWindow.ExecuteQueryCommand.Execute(null, window);
-            await WaitUntilAsync(() => preview.Operation is null && warning.IsVisible &&
-                GetResultTabs(preview) is [{ Tag: ResultView filtered }] && filtered.FirstPage.Count == 1,
+            var Warning = Find<TextBlock>(Preview, "QueryWarnings");
+            Program.Check(Warning.Visibility == Visibility.Collapsed, "Ordinary MDB queries should omit the LIKE warning.");
+            Preview.Editor.Text = "SELECT [Item ID] FROM [Inventory list] WHERE Label LIKE 'cof%';";
+            MainWindow.ExecuteQueryCommand.Execute(null, Window);
+            await WaitUntilAsync(() => Preview.Operation is null && Warning.IsVisible &&
+                GetResultTabs(Preview) is [{ Tag: ResultView Filtered }] && Filtered.FirstPage.Count == 1,
                 "The MDB LIKE query did not show its result and warning.");
-            Program.Check(((ResultView)GetResultTabs(preview).Single().Tag).FirstPage[0][0] == "2" &&
-                warning.Text.Contains("C# pattern matcher", StringComparison.Ordinal) &&
-                preview.Messages.Text.Contains(warning.Text, StringComparison.Ordinal),
+            Program.Check(((ResultView)GetResultTabs(Preview).Single().Tag).FirstPage[0][0] == "2" &&
+                Warning.Text.Contains("C# pattern matcher", StringComparison.Ordinal) &&
+                Preview.Messages.Text.Contains(Warning.Text, StringComparison.Ordinal),
                 "MDB LIKE must show the C# warning alongside results and in Messages.");
-            preview.Editor.Text = "SELECT TOP 2 [Item ID] FROM [Inventory list];";
-            MainWindow.ExecuteQueryCommand.Execute(null, window);
-            await WaitUntilAsync(() => preview.Operation is null && warning.Visibility == Visibility.Collapsed &&
-                GetResultTabs(preview) is [{ Tag: ResultView normal }] && normal.FirstPage.Count == 2,
+            Preview.Editor.Text = "SELECT TOP 2 [Item ID] FROM [Inventory list];";
+            MainWindow.ExecuteQueryCommand.Execute(null, Window);
+            await WaitUntilAsync(() => Preview.Operation is null && Warning.Visibility == Visibility.Collapsed &&
+                GetResultTabs(Preview) is [{ Tag: ResultView Normal }] && Normal.FirstPage.Count == 2,
                 "Running an ordinary query should clear the LIKE warning.");
         }
         finally
         {
-            await CloseAsync(window);
+            await CloseAsync(Window);
         }
         Console.WriteLine("PASS Access MDB connection dialog, explorer, SQL completion, read-only results, and visible LIKE warning");
     }

@@ -10,16 +10,16 @@ public sealed partial class SqlQueryEditor
         }
 
         ResetCompletion();
-        string sql = Text;
-        int start = SelectionStart;
-        int length = SelectionLength;
-        var engine = Engine;
-        var format = sql.Length <= SynchronousCompletionLimit
-            ? SqlQueryFormatter.Format(sql, engine, start, length)
-            : await Task.Run(() => SqlQueryFormatter.Format(sql, engine, start, length));
+        string Sql = Text;
+        int Start = SelectionStart;
+        int Length = SelectionLength;
+        var EngineValue = Engine;
+        var Format = Sql.Length <= SynchronousCompletionLimit
+            ? SqlQueryFormatter.Format(Sql, EngineValue, Start, Length)
+            : await Task.Run(() => SqlQueryFormatter.Format(Sql, EngineValue, Start, Length));
 
-        if (format is not { } result || !IsVisible || IsReadOnly ||
-            !ReferenceEquals(Text, sql) || SelectionStart != start || SelectionLength != length || Engine != engine)
+        if (Format is not { } Result || !IsVisible || IsReadOnly ||
+            !ReferenceEquals(Text, Sql) || SelectionStart != Start || SelectionLength != Length || Engine != EngineValue)
         {
             return;
         }
@@ -27,17 +27,17 @@ public sealed partial class SqlQueryEditor
         BeginChange();
         try
         {
-            if (length == 0)
+            if (Length == 0)
             {
                 SelectAll();
-                SelectedText = result.Text;
-                CaretIndex = result.Caret;
+                SelectedText = Result.Text;
+                CaretIndex = Result.Caret;
             }
             else
             {
-                int replacementLength = result.Text.Length - (sql.Length - length);
-                SelectedText = result.Text.Substring(start, replacementLength);
-                Select(start, replacementLength);
+                int ReplacementLength = Result.Text.Length - (Sql.Length - Length);
+                SelectedText = Result.Text.Substring(Start, ReplacementLength);
+                Select(Start, ReplacementLength);
             }
         }
         finally

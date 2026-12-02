@@ -11,309 +11,309 @@ namespace SqlWorkbay.App;
 
 public partial class QueryPane
 {
-    private CellDraft? _activeCellDraft;
-    private bool _preparingEdit;
-    private bool _applyingEdits;
+    private CellDraft? ActiveCellDraft;
+    private bool PreparingEdit;
+    private bool ApplyingEdits;
 
     internal Func<QueryPane, ResultView, ResultRow, int, Task<IResultEdit?>>? PrepareEditAsync { get; set; }
     internal Func<QueryPane, ResultView, IReadOnlyList<IResultUpdate>, Task<IReadOnlyDictionary<IResultUpdate, ResultRow?>>>? ApplyEditsAsync { get; set; }
-    internal bool HasPendingEdits => _resultTabs.Any(tab => ((ResultView)tab.Tag).PendingEdits.Count > 0);
+    internal bool HasPendingEdits => ResultTabs.Any(Tab => ((ResultView)Tab.Tag).PendingEdits.Count > 0);
 
-    private void OnCellMenuOpened(object sender, RoutedEventArgs e)
+    private void OnCellMenuOpened(object Sender, RoutedEventArgs E)
     {
-        var menu = (ContextMenu)sender;
-        bool editable = GetEditableCell(ResultsGrid.CurrentCell) is not null;
-        ((MenuItem)menu.Items[1]).IsEnabled = editable;
-        ((MenuItem)menu.Items[2]).IsEnabled = editable;
+        var Menu = (ContextMenu)Sender;
+        bool Editable = GetEditableCell(ResultsGrid.CurrentCell) is not null;
+        ((MenuItem)Menu.Items[1]).IsEnabled = Editable;
+        ((MenuItem)Menu.Items[2]).IsEnabled = Editable;
     }
 
-    private void OnResultsKeyDown(object sender, KeyEventArgs e)
+    private void OnResultsKeyDown(object Sender, KeyEventArgs E)
     {
-        if (e.Key == Key.Escape && _activeCellDraft is not null)
+        if (E.Key == Key.Escape && ActiveCellDraft is not null)
         {
-            e.Handled = true;
+            E.Handled = true;
             ResultsGrid.CancelEdit(DataGridEditingUnit.Cell);
-            FinishCellDraft(cancelled: true);
+            FinishCellDraft(Cancelled: true);
         }
     }
 
-    private void EditCellFromMenu(object sender, RoutedEventArgs e)
+    private void EditCellFromMenu(object Sender, RoutedEventArgs E)
     {
-        var current = ResultsGrid.CurrentCell;
-        if (GetEditableCell(current) is not null)
+        var Current = ResultsGrid.CurrentCell;
+        if (GetEditableCell(Current) is not null)
         {
-            ResultsGrid.ScrollIntoView(current.Item, current.Column);
+            ResultsGrid.ScrollIntoView(Current.Item, Current.Column);
             ResultsGrid.UpdateLayout();
             ResultsGrid.Focus();
             ResultsGrid.BeginEdit();
         }
     }
 
-    private EditableCell? GetEditableCell(DataGridCellInfo cell)
+    private EditableCell? GetEditableCell(DataGridCellInfo Cell)
     {
-        if (_applyingEdits || _loadingPage || Operation is not null || Session is not { IsConnected: true } session ||
-            SelectedResult is not { Completion: not null, EditsRequireRefresh: false, Origins: { } origins } result || !ReferenceEquals(result.Session, session) ||
-            cell is not { Item: ResultGridRow row, Column: { } column })
+        if (ApplyingEdits || LoadingPage || Operation is not null || Session is not { IsConnected: true } SessionValue ||
+            SelectedResult is not { Completion: not null, EditsRequireRefresh: false, Origins: { } Origins } Result || !ReferenceEquals(Result.Session, SessionValue) ||
+            Cell is not { Item: ResultGridRow Row, Column: { } Column })
         {
             return null;
         }
 
-        int ordinal = ResultsGrid.Columns.IndexOf(column);
-        return ordinal >= 0 && origins[ordinal] is not null && !row.IsTruncated(ordinal) ? new(result, row, ordinal) : null;
+        int Ordinal = ResultsGrid.Columns.IndexOf(Column);
+        return Ordinal >= 0 && Origins[Ordinal] is not null && !Row.IsTruncated(Ordinal) ? new(Result, Row, Ordinal) : null;
     }
 
-    private async void BeginResultCellEdit(object sender, DataGridBeginningEditEventArgs e)
+    private async void BeginResultCellEditAsync(object Sender, DataGridBeginningEditEventArgs E)
     {
-        if (GetEditableCell(new DataGridCellInfo(e.Row.Item, e.Column)) is not { } cell)
+        if (GetEditableCell(new DataGridCellInfo(E.Row.Item, E.Column)) is not { } Cell)
         {
-            e.Cancel = true;
+            E.Cancel = true;
             return;
         }
-        if (_activeCellDraft is { } draft && draft.Cell == cell)
+        if (ActiveCellDraft is { } Draft && Draft.Cell == Cell)
         {
             return;
         }
 
-        e.Cancel = true;
+        E.Cancel = true;
         CommitActiveEdit();
-        int request = _pageRequest;
-        string? typedText = (e.EditingEventArgs as TextCompositionEventArgs)?.Text;
-        var plan = await PrepareCellAsync(cell);
+        int Request = PageRequest;
+        string? TypedText = (E.EditingEventArgs as TextCompositionEventArgs)?.Text;
+        var Plan = await PrepareCellAsync(Cell);
         await Dispatcher.Yield(DispatcherPriority.Input);
-        if (plan is null || request != _pageRequest || !IsVisible || !IsOutputVisible ||
-            !ReferenceEquals(ResultsGrid.CurrentCell.Item, cell.Row) || !ReferenceEquals(ResultsGrid.CurrentCell.Column, e.Column) ||
-            GetEditableCell(ResultsGrid.CurrentCell) != cell)
+        if (Plan is null || Request != PageRequest || !IsVisible || !IsOutputVisible ||
+            !ReferenceEquals(ResultsGrid.CurrentCell.Item, Cell.Row) || !ReferenceEquals(ResultsGrid.CurrentCell.Column, E.Column) ||
+            GetEditableCell(ResultsGrid.CurrentCell) != Cell)
         {
             return;
         }
 
-        _activeCellDraft = new CellDraft(cell, plan, cell.Row[cell.Ordinal]);
-        cell.Row.BeginDraft(cell.Ordinal, plan);
-        cell.Row.PropertyChanged += OnDraftValueChanged;
-        if (!string.IsNullOrEmpty(typedText))
+        ActiveCellDraft = new CellDraft(Cell, Plan, Cell.Row[Cell.Ordinal]);
+        Cell.Row.BeginDraft(Cell.Ordinal, Plan);
+        Cell.Row.PropertyChanged += OnDraftValueChanged;
+        if (!string.IsNullOrEmpty(TypedText))
         {
-            cell.Row[cell.Ordinal] = typedText;
+            Cell.Row[Cell.Ordinal] = TypedText;
         }
         UpdateEditPanel();
         if (!ResultsGrid.BeginEdit())
         {
-            FinishCellDraft(cancelled: true);
+            FinishCellDraft(Cancelled: true);
         }
     }
 
-    private async void SetNullFromMenu(object sender, RoutedEventArgs e)
+    private async void SetNullFromMenuAsync(object Sender, RoutedEventArgs E)
     {
-        if (GetEditableCell(ResultsGrid.CurrentCell) is not { } cell)
+        if (GetEditableCell(ResultsGrid.CurrentCell) is not { } Cell)
         {
             return;
         }
         CommitActiveEdit();
-        int request = _pageRequest;
-        var plan = await PrepareCellAsync(cell);
-        if (plan is null || request != _pageRequest)
+        int Request = PageRequest;
+        var Plan = await PrepareCellAsync(Cell);
+        if (Plan is null || Request != PageRequest)
         {
             return;
         }
-        if (!plan.AllowsNull)
+        if (!Plan.AllowsNull)
         {
-            ShowResultHint(cell.Result, $"{plan.Target.Column} requires a value.");
+            ShowResultHint(Cell.Result, $"{Plan.Target.Column} requires a value.");
             return;
         }
-        cell.Row.SetDraftValue(cell.Ordinal, plan, null);
+        Cell.Row.SetDraftValue(Cell.Ordinal, Plan, null);
         UpdateEditPanel();
     }
 
-    private async Task<IResultEdit?> PrepareCellAsync(EditableCell cell)
+    private async Task<IResultEdit?> PrepareCellAsync(EditableCell Cell)
     {
-        if (cell.Result.PendingEdits.TryGetValue((cell.Row.RowIndex, cell.Ordinal), out var existing))
+        if (Cell.Result.PendingEdits.TryGetValue((Cell.Row.RowIndex, Cell.Ordinal), out var Existing))
         {
-            return existing.Edit;
+            return Existing.Edit;
         }
-        if (_preparingEdit || PrepareEditAsync is not { } prepare)
+        if (PreparingEdit || PrepareEditAsync is not { } Prepare)
         {
             return null;
         }
 
-        _preparingEdit = true;
+        PreparingEdit = true;
         try
         {
-            return await prepare(this, cell.Result, cell.Row.Source, cell.Ordinal);
+            return await Prepare(this, Cell.Result, Cell.Row.Source, Cell.Ordinal);
         }
         finally
         {
-            _preparingEdit = false;
+            PreparingEdit = false;
         }
     }
 
-    private void OnDraftValueChanged(object? sender, PropertyChangedEventArgs e) => UpdateEditPanel();
+    private void OnDraftValueChanged(object? Sender, PropertyChangedEventArgs E) => UpdateEditPanel();
 
-    private void OnResultCellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
+    private void OnResultCellEditEnding(object Sender, DataGridCellEditEndingEventArgs E)
     {
-        if (_activeCellDraft is { } draft && ReferenceEquals(e.Row.Item, draft.Cell.Row) &&
-            ResultsGrid.Columns.IndexOf(e.Column) == draft.Cell.Ordinal)
+        if (ActiveCellDraft is { } Draft && ReferenceEquals(E.Row.Item, Draft.Cell.Row) &&
+            ResultsGrid.Columns.IndexOf(E.Column) == Draft.Cell.Ordinal)
         {
-            FinishCellDraft(e.EditAction == DataGridEditAction.Cancel);
+            FinishCellDraft(E.EditAction == DataGridEditAction.Cancel);
         }
     }
 
     internal void CommitActiveEdit()
     {
-        if (_activeCellDraft is not null)
+        if (ActiveCellDraft is not null)
         {
             ResultsGrid.CommitEdit(DataGridEditingUnit.Cell, true);
-            FinishCellDraft(cancelled: false);
+            FinishCellDraft(Cancelled: false);
         }
     }
 
-    private void FinishCellDraft(bool cancelled)
+    private void FinishCellDraft(bool Cancelled)
     {
-        if (_activeCellDraft is not { } draft)
+        if (ActiveCellDraft is not { } Draft)
         {
             return;
         }
-        _activeCellDraft = null;
-        var cell = draft.Cell;
-        cell.Row.PropertyChanged -= OnDraftValueChanged;
-        cell.Row.EndDraft();
-        if (cancelled)
+        ActiveCellDraft = null;
+        var Cell = Draft.Cell;
+        Cell.Row.PropertyChanged -= OnDraftValueChanged;
+        Cell.Row.EndDraft();
+        if (Cancelled)
         {
-            cell.Row.SetDraftValue(cell.Ordinal, draft.Plan, draft.ValueBeforeEdit);
+            Cell.Row.SetDraftValue(Cell.Ordinal, Draft.Plan, Draft.ValueBeforeEdit);
         }
         UpdateEditPanel();
     }
 
     private void UpdateEditPanel()
     {
-        var result = SelectedResult;
-        int count = result is null ? 0 : ResultUpdates.CountRows(result.PendingEdits.Values);
-        bool show = count > 0 || result is not null && (result.EditError is not null || _activeCellDraft?.Cell.Result == result);
-        ResultEditPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        OutputRow.MinHeight = IsOutputVisible ? (show ? 132 : 92) : 0;
-        EditTarget.Text = count switch
+        var Result = SelectedResult;
+        int Count = Result is null ? 0 : ResultUpdates.CountRows(Result.PendingEdits.Values);
+        bool Show = Count > 0 || (Result is not null && (Result.EditError is not null || ActiveCellDraft?.Cell.Result == Result));
+        ResultEditPanel.Visibility = Show ? Visibility.Visible : Visibility.Collapsed;
+        OutputRow.MinHeight = IsOutputVisible ? (Show ? 132 : 92) : 0;
+        EditTarget.Text = Count switch
         {
             0 => "Edit a cell, then preview your changes.",
             1 => "1 edited row",
-            _ => $"{count:N0} edited rows"
+            _ => $"{Count:N0} edited rows"
         };
-        PreviewEditsButton.IsEnabled = count > 0 && !_applyingEdits;
-        DiscardEditsButton.IsEnabled = count > 0 && !_applyingEdits;
-        EditProblem.Text = result?.EditError ?? "";
-        EditProblem.Visibility = result?.EditError is not null ? Visibility.Visible : Visibility.Collapsed;
+        PreviewEditsButton.IsEnabled = Count > 0 && !ApplyingEdits;
+        DiscardEditsButton.IsEnabled = Count > 0 && !ApplyingEdits;
+        EditProblem.Text = Result?.EditError ?? "";
+        EditProblem.Visibility = Result?.EditError is not null ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void DiscardEdits(object sender, RoutedEventArgs e)
+    private void DiscardEdits(object Sender, RoutedEventArgs E)
     {
-        if (SelectedResult is not { } result || _applyingEdits)
+        if (SelectedResult is not { } Result || ApplyingEdits)
         {
             return;
         }
         CommitActiveEdit();
-        result.PendingEdits.Clear();
-        result.EditError = null;
-        RefreshVisibleEdits(result);
+        Result.PendingEdits.Clear();
+        Result.EditError = null;
+        RefreshVisibleEdits(Result);
     }
 
-    private async void PreviewEdits(object sender, RoutedEventArgs e)
+    private async void PreviewEditsAsync(object Sender, RoutedEventArgs E)
     {
-        if (SelectedResult is not { } result || _applyingEdits || Operation is not null ||
-            ApplyEditsAsync is not { } apply || Window.GetWindow(this) is not { } owner)
+        if (SelectedResult is not { } Result || ApplyingEdits || Operation is not null ||
+            ApplyEditsAsync is not { } Apply || Window.GetWindow(this) is not { } OwnerValue)
         {
             return;
         }
 
         CommitActiveEdit();
-        if (result.PendingEdits.Count == 0)
+        if (Result.PendingEdits.Count == 0)
         {
             return;
         }
 
-        IReadOnlyList<IResultUpdate> updates;
+        IReadOnlyList<IResultUpdate> Updates;
         try
         {
-            updates = ResultUpdates.Build(result.PendingEdits.OrderBy(entry => entry.Key.Row)
-                .ThenBy(entry => entry.Key.Column).Select(entry => entry.Value), Engine);
-            result.EditError = null;
+            Updates = ResultUpdates.Build(Result.PendingEdits.OrderBy(Entry => Entry.Key.Row)
+                .ThenBy(Entry => Entry.Key.Column).Select(Entry => Entry.Value), Engine);
+            Result.EditError = null;
         }
-        catch (Exception exception) when (exception is InvalidOperationException or EncoderFallbackException)
+        catch (Exception Error) when (Error is InvalidOperationException or EncoderFallbackException)
         {
-            result.EditError = exception.Message;
+            Result.EditError = Error.Message;
             UpdateEditPanel();
             return;
         }
 
-        bool canExecute = !result.EditsRequireRefresh && Session is { IsConnected: true } && ReferenceEquals(Session, result.Session);
-        var dialog = new ResultUpdatePreview(updates, Engine, canExecute) { Owner = owner };
-        if (dialog.ShowDialog() != true)
+        bool CanExecute = !Result.EditsRequireRefresh && Session is { IsConnected: true } && ReferenceEquals(Session, Result.Session);
+        var Dialog = new ResultUpdatePreview(Updates, Engine, CanExecute) { Owner = OwnerValue };
+        if (Dialog.ShowDialog() != true)
         {
             UpdateEditPanel();
             return;
         }
 
-        _applyingEdits = true;
+        ApplyingEdits = true;
         UpdateEditPanel();
         try
         {
-            var applied = await apply(this, result, updates);
-            var storedCells = new Dictionary<ResultEditChange, ResultView.StoredCell?>();
-            var rowVersions = new Dictionary<ResultEditChange, (ResultColumnOrigin Origin, string? Value)>();
-            foreach (var (update, row) in applied)
+            var Applied = await Apply(this, Result, Updates);
+            var StoredCells = new Dictionary<ResultEditChange, ResultView.StoredCell?>();
+            var RowVersions = new Dictionary<ResultEditChange, (ResultColumnOrigin Origin, string? Value)>();
+            foreach (var (Update, Row) in Applied)
             {
-                for (int ordinal = 0; ordinal < update.Changes.Count; ordinal++)
+                for (int Ordinal = 0; Ordinal < Update.Changes.Count; Ordinal++)
                 {
-                    var change = update.Changes[ordinal];
-                    storedCells[change] = row is null && update is SqlServerResultUpdate ? null :
-                        row is null ? new(change.Value, false) : new(row[ordinal], row.IsTruncated(ordinal));
-                    if (update is SqlServerResultUpdate { RowVersion: { } revision } && row is not null)
+                    var Change = Update.Changes[Ordinal];
+                    StoredCells[Change] = Row is null && Update is SqlServerResultUpdate ? null :
+                        Row is null ? new(Change.Value, false) : new(Row[Ordinal], Row.IsTruncated(Ordinal));
+                    if (Update is SqlServerResultUpdate { RowVersion: { } Revision } && Row is not null)
                     {
-                        rowVersions[change] = (revision, row[update.Changes.Count]);
+                        RowVersions[Change] = (Revision, Row[Update.Changes.Count]);
                     }
                 }
             }
-            foreach (var (address, change) in result.PendingEdits)
+            foreach (var (Address, Change) in Result.PendingEdits)
             {
-                if (storedCells.TryGetValue(change, out var stored))
+                if (StoredCells.TryGetValue(Change, out var Stored))
                 {
-                    if (stored is { } value)
+                    if (Stored is { } Value)
                     {
-                        result.UpdateStoredCell(address.Row, address.Column, value);
+                        Result.UpdateStoredCell(Address.Row, Address.Column, Value);
                     }
                     else
                     {
-                        result.EditsRequireRefresh = true;
+                        Result.EditsRequireRefresh = true;
                     }
-                    if (rowVersions.TryGetValue(change, out var version) && result.Origins is { } origins)
+                    if (RowVersions.TryGetValue(Change, out var Version) && Result.Origins is { } Origins)
                     {
-                        for (int ordinal = 0; ordinal < origins.Count; ordinal++)
+                        for (int Ordinal = 0; Ordinal < Origins.Count; Ordinal++)
                         {
-                            if (origins[ordinal] == version.Origin)
+                            if (Origins[Ordinal] == Version.Origin)
                             {
-                                result.UpdateStoredCell(address.Row, ordinal, new ResultView.StoredCell(version.Value, false));
+                                Result.UpdateStoredCell(Address.Row, Ordinal, new ResultView.StoredCell(Version.Value, false));
                             }
                         }
                     }
-                    result.PendingEdits.Remove(address);
+                    Result.PendingEdits.Remove(Address);
                 }
             }
-            if (applied.Count > 0)
+            if (Applied.Count > 0)
             {
-                MarkResultChanged(result);
+                MarkResultChanged(Result);
             }
-            result.EditError = applied.Count < updates.Count || applied.Values.Any(row => row is null) ? Messages.Text : null;
+            Result.EditError = Applied.Count < Updates.Count || Applied.Values.Any(Row => Row is null) ? Messages.Text : null;
         }
         finally
         {
-            _applyingEdits = false;
-            RefreshVisibleEdits(result);
+            ApplyingEdits = false;
+            RefreshVisibleEdits(Result);
         }
     }
 
-    private void RefreshVisibleEdits(ResultView result)
+    private void RefreshVisibleEdits(ResultView Result)
     {
-        if (ReferenceEquals(result, SelectedResult))
+        if (ReferenceEquals(Result, SelectedResult))
         {
-            foreach (var row in ResultsGrid.Items.OfType<ResultGridRow>())
+            foreach (var Row in ResultsGrid.Items.OfType<ResultGridRow>())
             {
-                row.RefreshValues();
+                Row.RefreshValues();
             }
             UpdateEditPanel();
         }

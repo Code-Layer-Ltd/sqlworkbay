@@ -21,279 +21,279 @@ public sealed record SqlCompletionContext(
 
 public static class SqlCompletionAnalyzer
 {
-    public static SqlCompletionContext? FindCompletionContext(string sql, int caret,
-        IReadOnlyList<SqlToken> lexicalTokens, CancellationToken cancellationToken = default, bool supportsDatabaseQualifier = false)
+    public static SqlCompletionContext? FindCompletionContext(string Sql, int Caret,
+        IReadOnlyList<SqlToken> LexicalTokens, CancellationToken CancellationTokenArgument = default, bool SupportsDatabaseQualifier = false)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(caret);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(caret, sql.Length);
-        var tokens = new List<SqlToken>();
-        foreach (var token in lexicalTokens)
+        ArgumentOutOfRangeException.ThrowIfNegative(Caret);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(Caret, Sql.Length);
+        var Tokens = new List<SqlToken>();
+        foreach (var Token in LexicalTokens)
         {
-            if (token.Kind is SqlTokenKind.String or SqlTokenKind.Comment &&
-                token.Start < caret && (caret < token.End || caret == token.End && !token.Complete))
+            if (Token.Kind is SqlTokenKind.String or SqlTokenKind.Comment &&
+                Token.Start < Caret && (Caret < Token.End || (Caret == Token.End && !Token.Complete)))
             {
                 return null;
             }
-            if (IsSymbol(sql, token, ';') || token.Kind == SqlTokenKind.BatchSeparator)
+            if (IsSymbol(Sql, Token, ';') || Token.Kind == SqlTokenKind.BatchSeparator)
             {
-                if (token.Start >= caret)
+                if (Token.Start >= Caret)
                 {
                     break;
                 }
-                tokens.Clear();
+                Tokens.Clear();
             }
-            else if (token.Kind != SqlTokenKind.Comment)
+            else if (Token.Kind != SqlTokenKind.Comment)
             {
-                tokens.Add(token);
+                Tokens.Add(Token);
             }
         }
 
-        int word = tokens.FindIndex(token => token.Start <= caret && caret <= token.End &&
-            (IsName(token) || token.Kind == SqlTokenKind.Variable));
-        int start = word < 0 ? caret : tokens[word].Start;
-        int length = word < 0 ? 0 : tokens[word].Length;
-        string prefix = word < 0 ? "" : ReadIdentifier(sql, tokens[word], caret);
-        int previous = word >= 0 ? word - 1 : tokens.FindLastIndex(token => token.End <= start);
-        var qualifiers = new List<string>(2);
-        while (previous >= 1 && IsSymbol(sql, tokens[previous], '.') && IsName(tokens[previous - 1]))
+        int Word = Tokens.FindIndex(Token => Token.Start <= Caret && Caret <= Token.End &&
+            (IsName(Token) || Token.Kind == SqlTokenKind.Variable));
+        int Start = Word < 0 ? Caret : Tokens[Word].Start;
+        int Length = Word < 0 ? 0 : Tokens[Word].Length;
+        string Prefix = Word < 0 ? "" : ReadIdentifier(Sql, Tokens[Word], Caret);
+        int Previous = Word >= 0 ? Word - 1 : Tokens.FindLastIndex(Token => Token.End <= Start);
+        var Qualifiers = new List<string>(2);
+        while (Previous >= 1 && IsSymbol(Sql, Tokens[Previous], '.') && IsName(Tokens[Previous - 1]))
         {
-            qualifiers.Insert(0, ReadIdentifier(sql, tokens[previous - 1]));
-            previous -= 2;
+            Qualifiers.Insert(0, ReadIdentifier(Sql, Tokens[Previous - 1]));
+            Previous -= 2;
         }
-        if (qualifiers.Count > (supportsDatabaseQualifier ? 3 : 2))
+        if (Qualifiers.Count > (SupportsDatabaseQualifier ? 3 : 2))
         {
             return null;
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
-        var parentheses = MatchParentheses(sql, tokens);
-        var scopes = FindScopes(sql, caret, tokens, parentheses);
-        var localTables = new Dictionary<string, SqlCompletionSource>(StringComparer.OrdinalIgnoreCase);
-        foreach (var scope in scopes)
+        CancellationTokenArgument.ThrowIfCancellationRequested();
+        var Parentheses = MatchParentheses(Sql, Tokens);
+        var Scopes = FindScopes(Sql, Caret, Tokens, Parentheses);
+        var LocalTables = new Dictionary<string, SqlCompletionSource>(StringComparer.OrdinalIgnoreCase);
+        foreach (var Scope in Scopes)
         {
-            ReadCtes(sql, tokens, parentheses, scope, localTables);
+            ReadCtes(Sql, Tokens, Parentheses, Scope, LocalTables);
         }
 
-        var sources = new List<SqlCompletionSource>();
-        var aliases = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var scope in scopes.AsEnumerable().Reverse())
+        var Sources = new List<SqlCompletionSource>();
+        var Aliases = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var Scope in Scopes.AsEnumerable().Reverse())
         {
-            foreach (var source in ReadSources(sql, tokens, parentheses, scope, localTables, supportsDatabaseQualifier))
+            foreach (var Source in ReadSources(Sql, Tokens, Parentheses, Scope, LocalTables, SupportsDatabaseQualifier))
             {
-                if (aliases.Add(source.Alias))
+                if (Aliases.Add(Source.Alias))
                 {
-                    sources.Add(source);
+                    Sources.Add(Source);
                 }
             }
         }
 
-        bool table = previous >= 0 && (ExpectsTable(sql, tokens[previous]) ||
-            IsSymbol(sql, tokens[previous], ',') && IsFromList(sql, tokens, parentheses, scopes[^1], previous));
-        bool schema = previous >= 0 && IsWord(sql, tokens[previous], "USE");
-        return new SqlCompletionContext(start, length, prefix, table, schema, qualifiers, sources, localTables.Values.ToArray())
+        bool Table = Previous >= 0 && (ExpectsTable(Sql, Tokens[Previous]) ||
+            (IsSymbol(Sql, Tokens[Previous], ',') && IsFromList(Sql, Tokens, Parentheses, Scopes[^1], Previous)));
+        bool Schema = Previous >= 0 && IsWord(Sql, Tokens[Previous], "USE");
+        return new SqlCompletionContext(Start, Length, Prefix, Table, Schema, Qualifiers, Sources, LocalTables.Values.ToArray())
         {
-            StartsPredicate = word < 0 && sources.Count > 0 && previous >= 0 &&
-                (IsWord(sql, tokens[previous], "WHERE") || IsWord(sql, tokens[previous], "ON") || IsWord(sql, tokens[previous], "HAVING"))
+            StartsPredicate = Word < 0 && Sources.Count > 0 && Previous >= 0 &&
+                (IsWord(Sql, Tokens[Previous], "WHERE") || IsWord(Sql, Tokens[Previous], "ON") || IsWord(Sql, Tokens[Previous], "HAVING"))
         };
     }
 
-    private static Dictionary<int, int> MatchParentheses(string sql, List<SqlToken> tokens)
+    private static Dictionary<int, int> MatchParentheses(string Sql, List<SqlToken> Tokens)
     {
-        var result = new Dictionary<int, int>();
-        var opens = new Stack<int>();
-        for (int i = 0; i < tokens.Count; i++)
+        var Result = new Dictionary<int, int>();
+        var Opens = new Stack<int>();
+        for (int I = 0; I < Tokens.Count; I++)
         {
-            if (IsSymbol(sql, tokens[i], '('))
+            if (IsSymbol(Sql, Tokens[I], '('))
             {
-                opens.Push(i);
+                Opens.Push(I);
             }
-            else if (IsSymbol(sql, tokens[i], ')') && opens.TryPop(out int open))
+            else if (IsSymbol(Sql, Tokens[I], ')') && Opens.TryPop(out int Open))
             {
-                result.Add(open, i);
+                Result.Add(Open, I);
             }
         }
-        foreach (int open in opens)
+        foreach (int Open in Opens)
         {
-            result.Add(open, tokens.Count);
+            Result.Add(Open, Tokens.Count);
         }
-        return result;
+        return Result;
     }
 
-    private static List<QueryScope> FindScopes(string sql, int caret, List<SqlToken> tokens, Dictionary<int, int> parentheses)
+    private static List<QueryScope> FindScopes(string Sql, int Caret, List<SqlToken> Tokens, Dictionary<int, int> Parentheses)
     {
-        var scopes = new List<QueryScope> { new(0, tokens.Count) };
-        foreach (var (open, close) in parentheses.OrderBy(pair => pair.Key))
+        var Scopes = new List<QueryScope> { new(0, Tokens.Count) };
+        foreach (var (Open, Close) in Parentheses.OrderBy(Pair => Pair.Key))
         {
-            if (open + 1 < close && tokens[open].End <= caret && (close == tokens.Count || caret <= tokens[close].Start) &&
-                (IsWord(sql, tokens[open + 1], "SELECT") || IsWord(sql, tokens[open + 1], "WITH")))
+            if (Open + 1 < Close && Tokens[Open].End <= Caret && (Close == Tokens.Count || Caret <= Tokens[Close].Start) &&
+                (IsWord(Sql, Tokens[Open + 1], "SELECT") || IsWord(Sql, Tokens[Open + 1], "WITH")))
             {
-                scopes.Add(new QueryScope(open + 1, close));
+                Scopes.Add(new QueryScope(Open + 1, Close));
             }
         }
-        return scopes;
+        return Scopes;
     }
 
-    private static void ReadCtes(string sql, List<SqlToken> tokens, Dictionary<int, int> parentheses,
-        QueryScope scope, Dictionary<string, SqlCompletionSource> locals)
+    private static void ReadCtes(string Sql, List<SqlToken> Tokens, Dictionary<int, int> Parentheses,
+        QueryScope Scope, Dictionary<string, SqlCompletionSource> Locals)
     {
-        int index = scope.Start;
-        if (index >= scope.End || !IsWord(sql, tokens[index++], "WITH"))
+        int Index = Scope.Start;
+        if (Index >= Scope.End || !IsWord(Sql, Tokens[Index++], "WITH"))
         {
             return;
         }
-        if (index < scope.End && IsWord(sql, tokens[index], "RECURSIVE"))
+        if (Index < Scope.End && IsWord(Sql, Tokens[Index], "RECURSIVE"))
         {
-            index++;
+            Index++;
         }
 
-        while (index < scope.End && IsName(tokens[index]))
+        while (Index < Scope.End && IsName(Tokens[Index]))
         {
-            string name = ReadIdentifier(sql, tokens[index++]);
-            IReadOnlyList<string>? columns = null;
-            if (index < scope.End && parentheses.TryGetValue(index, out int endColumns))
+            string Name = ReadIdentifier(Sql, Tokens[Index++]);
+            IReadOnlyList<string>? Columns = null;
+            if (Index < Scope.End && Parentheses.TryGetValue(Index, out int EndColumns))
             {
-                columns = tokens.Skip(index + 1).Take(endColumns - index - 1).Where(IsName)
-                    .Select(token => ReadIdentifier(sql, token)).ToArray();
-                index = endColumns + 1;
+                Columns = Tokens.Skip(Index + 1).Take(EndColumns - Index - 1).Where(IsName)
+                    .Select(Token => ReadIdentifier(Sql, Token)).ToArray();
+                Index = EndColumns + 1;
             }
-            if (index + 1 >= scope.End || !IsWord(sql, tokens[index], "AS") ||
-                !parentheses.TryGetValue(index + 1, out int endQuery))
-            {
-                break;
-            }
-            columns ??= ReadProjection(sql, tokens, parentheses, index + 2, endQuery);
-            locals[name] = new SqlCompletionSource(null, name, name, columns);
-            index = endQuery + 1;
-            if (index >= scope.End || !IsSymbol(sql, tokens[index++], ','))
+            if (Index + 1 >= Scope.End || !IsWord(Sql, Tokens[Index], "AS") ||
+                !Parentheses.TryGetValue(Index + 1, out int EndQuery))
             {
                 break;
             }
+            Columns ??= ReadProjection(Sql, Tokens, Parentheses, Index + 2, EndQuery);
+            Locals[Name] = new SqlCompletionSource(null, Name, Name, Columns);
+            Index = EndQuery + 1;
+            if (Index >= Scope.End || !IsSymbol(Sql, Tokens[Index++], ','))
+            {
+                break;
+            }
         }
     }
 
-    private static IEnumerable<SqlCompletionSource> ReadSources(string sql, List<SqlToken> tokens, Dictionary<int, int> parentheses,
-        QueryScope scope, Dictionary<string, SqlCompletionSource> locals, bool supportsDatabaseQualifier)
+    private static IEnumerable<SqlCompletionSource> ReadSources(string Sql, List<SqlToken> Tokens, Dictionary<int, int> Parentheses,
+        QueryScope Scope, Dictionary<string, SqlCompletionSource> Locals, bool SupportsDatabaseQualifier)
     {
-        bool fromList = false;
-        for (int index = scope.Start; index < scope.End; index++)
+        bool FromList = false;
+        for (int Index = Scope.Start; Index < Scope.End; Index++)
         {
-            var token = tokens[index];
-            bool from = IsWord(sql, token, "FROM");
-            bool join = IsWord(sql, token, "JOIN") || IsWord(sql, token, "STRAIGHT_JOIN");
-            bool dml = index == scope.Start && IsWord(sql, token, "UPDATE") ||
-                IsWord(sql, token, "INTO") && (IsWord(sql, tokens[scope.Start], "INSERT") || IsWord(sql, tokens[scope.Start], "REPLACE"));
-            if ((from || join || dml || fromList && IsSymbol(sql, token, ',')) &&
-                TryReadSource(sql, tokens, parentheses, index + 1, scope.End, locals, supportsDatabaseQualifier) is { } source)
+            var Token = Tokens[Index];
+            bool From = IsWord(Sql, Token, "FROM");
+            bool Join = IsWord(Sql, Token, "JOIN") || IsWord(Sql, Token, "STRAIGHT_JOIN");
+            bool Dml = (Index == Scope.Start && IsWord(Sql, Token, "UPDATE")) ||
+                (IsWord(Sql, Token, "INTO") && (IsWord(Sql, Tokens[Scope.Start], "INSERT") || IsWord(Sql, Tokens[Scope.Start], "REPLACE")));
+            if ((From || Join || Dml || (FromList && IsSymbol(Sql, Token, ','))) &&
+                TryReadSource(Sql, Tokens, Parentheses, Index + 1, Scope.End, Locals, SupportsDatabaseQualifier) is { } Source)
             {
-                yield return source;
+                yield return Source;
             }
-            if (from || join || EndsFromList(sql, token))
+            if (From || Join || EndsFromList(Sql, Token))
             {
-                fromList = from;
+                FromList = From;
             }
-            if (parentheses.TryGetValue(index, out int end))
+            if (Parentheses.TryGetValue(Index, out int End))
             {
-                index = end;
+                Index = End;
             }
         }
     }
 
-    private static SqlCompletionSource? TryReadSource(string sql, List<SqlToken> tokens, Dictionary<int, int> parentheses,
-        int index, int end, Dictionary<string, SqlCompletionSource> locals, bool supportsDatabaseQualifier)
+    private static SqlCompletionSource? TryReadSource(string Sql, List<SqlToken> Tokens, Dictionary<int, int> Parentheses,
+        int Index, int End, Dictionary<string, SqlCompletionSource> Locals, bool SupportsDatabaseQualifier)
     {
-        if (index >= end)
+        if (Index >= End)
         {
             return null;
         }
-        if (parentheses.TryGetValue(index, out int innerEnd))
+        if (Parentheses.TryGetValue(Index, out int InnerEnd))
         {
-            string? derivedAlias = ReadAlias(sql, tokens, innerEnd + 1, end);
-            return derivedAlias is null ? null : new SqlCompletionSource(null, derivedAlias, derivedAlias,
-                ReadProjection(sql, tokens, parentheses, index + 1, innerEnd));
+            string? DerivedAlias = ReadAlias(Sql, Tokens, InnerEnd + 1, End);
+            return DerivedAlias is null ? null : new SqlCompletionSource(null, DerivedAlias, DerivedAlias,
+                ReadProjection(Sql, Tokens, Parentheses, Index + 1, InnerEnd));
         }
-        if (!IsName(tokens[index]) || ExpectsTable(sql, tokens[index]) || EndsFromList(sql, tokens[index]))
+        if (!IsName(Tokens[Index]) || ExpectsTable(Sql, Tokens[Index]) || EndsFromList(Sql, Tokens[Index]))
         {
             return null;
         }
 
-        string name = ReadIdentifier(sql, tokens[index++]);
-        string? schema = null;
-        if (index + 1 < end && IsSymbol(sql, tokens[index], '.') && IsName(tokens[index + 1]))
+        string Name = ReadIdentifier(Sql, Tokens[Index++]);
+        string? Schema = null;
+        if (Index + 1 < End && IsSymbol(Sql, Tokens[Index], '.') && IsName(Tokens[Index + 1]))
         {
-            schema = name;
-            name = ReadIdentifier(sql, tokens[index + 1]);
-            index += 2;
+            Schema = Name;
+            Name = ReadIdentifier(Sql, Tokens[Index + 1]);
+            Index += 2;
         }
-        string? database = null;
-        if (supportsDatabaseQualifier && index + 1 < end && IsSymbol(sql, tokens[index], '.') && IsName(tokens[index + 1]))
+        string? Database = null;
+        if (SupportsDatabaseQualifier && Index + 1 < End && IsSymbol(Sql, Tokens[Index], '.') && IsName(Tokens[Index + 1]))
         {
-            database = schema;
-            schema = name;
-            name = ReadIdentifier(sql, tokens[index + 1]);
-            index += 2;
+            Database = Schema;
+            Schema = Name;
+            Name = ReadIdentifier(Sql, Tokens[Index + 1]);
+            Index += 2;
         }
-        string alias = ReadAlias(sql, tokens, index, end) ?? name;
-        return schema is null && locals.TryGetValue(name, out var local) ? local with { Alias = alias } :
-            new SqlCompletionSource(schema, name, alias, Database: database);
+        string AliasValue = ReadAlias(Sql, Tokens, Index, End) ?? Name;
+        return Schema is null && Locals.TryGetValue(Name, out var Local) ? Local with { Alias = AliasValue } :
+            new SqlCompletionSource(Schema, Name, AliasValue, Database: Database);
     }
 
-    private static string? ReadAlias(string sql, List<SqlToken> tokens, int index, int end)
+    private static string? ReadAlias(string Sql, List<SqlToken> Tokens, int Index, int End)
     {
-        bool explicitAlias = index < end && IsWord(sql, tokens[index], "AS");
-        if (explicitAlias)
+        bool ExplicitAlias = Index < End && IsWord(Sql, Tokens[Index], "AS");
+        if (ExplicitAlias)
         {
-            index++;
+            Index++;
         }
-        return index < end && (explicitAlias ? IsName(tokens[index]) : tokens[index].Kind is SqlTokenKind.Identifier or SqlTokenKind.QuotedIdentifier)
-            ? ReadIdentifier(sql, tokens[index]) : null;
+        return Index < End && (ExplicitAlias ? IsName(Tokens[Index]) : Tokens[Index].Kind is SqlTokenKind.Identifier or SqlTokenKind.QuotedIdentifier)
+            ? ReadIdentifier(Sql, Tokens[Index]) : null;
     }
 
-    private static IReadOnlyList<string> ReadProjection(string sql, List<SqlToken> tokens,
-        Dictionary<int, int> parentheses, int start, int end)
+    private static List<string> ReadProjection(string Sql, List<SqlToken> Tokens,
+        Dictionary<int, int> Parentheses, int Start, int End)
     {
-        if (start >= end || !IsWord(sql, tokens[start], "SELECT"))
+        if (Start >= End || !IsWord(Sql, Tokens[Start], "SELECT"))
         {
             return [];
         }
-        var columns = new List<string>();
-        int itemStart = start + 1;
-        if (itemStart < end && (IsWord(sql, tokens[itemStart], "DISTINCT") || IsWord(sql, tokens[itemStart], "ALL")))
+        var Columns = new List<string>();
+        int ItemStart = Start + 1;
+        if (ItemStart < End && (IsWord(Sql, Tokens[ItemStart], "DISTINCT") || IsWord(Sql, Tokens[ItemStart], "ALL")))
         {
-            itemStart++;
+            ItemStart++;
         }
-        int index = itemStart;
-        while (index <= end)
+        int Index = ItemStart;
+        while (Index <= End)
         {
-            if (index < end && parentheses.TryGetValue(index, out int close))
+            if (Index < End && Parentheses.TryGetValue(Index, out int Close))
             {
-                index = close + 1;
+                Index = Close + 1;
                 continue;
             }
-            bool stop = index == end || IsWord(sql, tokens[index], "FROM") || IsWord(sql, tokens[index], "UNION");
-            if (stop || IsSymbol(sql, tokens[index], ','))
+            bool Stop = Index == End || IsWord(Sql, Tokens[Index], "FROM") || IsWord(Sql, Tokens[Index], "UNION");
+            if (Stop || IsSymbol(Sql, Tokens[Index], ','))
             {
-                if (index > itemStart && IsName(tokens[index - 1]) &&
-                    (index == itemStart + 1 || IsWord(sql, tokens[index - 2], "AS") ||
-                     IsSimpleName(sql, tokens, itemStart, index)))
+                if (Index > ItemStart && IsName(Tokens[Index - 1]) &&
+                    (Index == ItemStart + 1 || IsWord(Sql, Tokens[Index - 2], "AS") ||
+                     IsSimpleName(Sql, Tokens, ItemStart, Index)))
                 {
-                    columns.Add(ReadIdentifier(sql, tokens[index - 1]));
+                    Columns.Add(ReadIdentifier(Sql, Tokens[Index - 1]));
                 }
-                itemStart = index + 1;
-                if (stop)
+                ItemStart = Index + 1;
+                if (Stop)
                 {
                     break;
                 }
             }
-            index++;
+            Index++;
         }
-        return columns;
+        return Columns;
     }
 
-    private static bool IsSimpleName(string sql, List<SqlToken> tokens, int start, int end)
+    private static bool IsSimpleName(string Sql, List<SqlToken> Tokens, int Start, int End)
     {
-        for (int index = start; index < end; index++)
+        for (int Index = Start; Index < End; Index++)
         {
-            if (!((index - start) % 2 == 0 ? IsName(tokens[index]) : IsSymbol(sql, tokens[index], '.')))
+            if (!((Index - Start) % 2 == 0 ? IsName(Tokens[Index]) : IsSymbol(Sql, Tokens[Index], '.')))
             {
                 return false;
             }
@@ -301,61 +301,61 @@ public static class SqlCompletionAnalyzer
         return true;
     }
 
-    private static bool IsFromList(string sql, List<SqlToken> tokens, Dictionary<int, int> parentheses, QueryScope scope, int end)
+    private static bool IsFromList(string Sql, List<SqlToken> Tokens, Dictionary<int, int> Parentheses, QueryScope Scope, int End)
     {
-        bool from = false;
-        for (int index = scope.Start; index < end; index++)
+        bool From = false;
+        for (int Index = Scope.Start; Index < End; Index++)
         {
-            if (IsWord(sql, tokens[index], "FROM"))
+            if (IsWord(Sql, Tokens[Index], "FROM"))
             {
-                from = true;
+                From = true;
             }
-            else if (EndsFromList(sql, tokens[index]))
+            else if (EndsFromList(Sql, Tokens[Index]))
             {
-                from = false;
+                From = false;
             }
-            if (parentheses.TryGetValue(index, out int close))
+            if (Parentheses.TryGetValue(Index, out int Close))
             {
-                index = close;
+                Index = Close;
             }
         }
-        return from;
+        return From;
     }
 
-    private static bool ExpectsTable(string sql, SqlToken token) =>
-        IsWord(sql, token, "FROM") || IsWord(sql, token, "JOIN") || IsWord(sql, token, "STRAIGHT_JOIN") ||
-        IsWord(sql, token, "UPDATE") || IsWord(sql, token, "INTO") || IsWord(sql, token, "TABLE");
+    private static bool ExpectsTable(string Sql, SqlToken Token) =>
+        IsWord(Sql, Token, "FROM") || IsWord(Sql, Token, "JOIN") || IsWord(Sql, Token, "STRAIGHT_JOIN") ||
+        IsWord(Sql, Token, "UPDATE") || IsWord(Sql, Token, "INTO") || IsWord(Sql, Token, "TABLE");
 
-    private static bool EndsFromList(string sql, SqlToken token) =>
-        IsWord(sql, token, "WHERE") || IsWord(sql, token, "GROUP") || IsWord(sql, token, "ORDER") ||
-        IsWord(sql, token, "LIMIT") || IsWord(sql, token, "UNION") || IsWord(sql, token, "ON") ||
-        IsWord(sql, token, "HAVING") || IsWord(sql, token, "SET") || IsWord(sql, token, "WINDOW");
+    private static bool EndsFromList(string Sql, SqlToken Token) =>
+        IsWord(Sql, Token, "WHERE") || IsWord(Sql, Token, "GROUP") || IsWord(Sql, Token, "ORDER") ||
+        IsWord(Sql, Token, "LIMIT") || IsWord(Sql, Token, "UNION") || IsWord(Sql, Token, "ON") ||
+        IsWord(Sql, Token, "HAVING") || IsWord(Sql, Token, "SET") || IsWord(Sql, Token, "WINDOW");
 
-    private static bool IsWord(string sql, SqlToken token, string word) =>
-        token.Kind is SqlTokenKind.Identifier or SqlTokenKind.Keyword or SqlTokenKind.Function &&
-        sql.AsSpan(token.Start, token.Length).Equals(word, StringComparison.OrdinalIgnoreCase);
+    private static bool IsWord(string Sql, SqlToken Token, string Word) =>
+        Token.Kind is SqlTokenKind.Identifier or SqlTokenKind.Keyword or SqlTokenKind.Function &&
+        Sql.AsSpan(Token.Start, Token.Length).Equals(Word, StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsSymbol(string sql, SqlToken token, char symbol) =>
-        token.Kind == SqlTokenKind.Symbol && sql[token.Start] == symbol;
+    private static bool IsSymbol(string Sql, SqlToken Token, char Symbol) =>
+        Token.Kind == SqlTokenKind.Symbol && Sql[Token.Start] == Symbol;
 
-    private static bool IsName(SqlToken token) =>
-        token.Kind is SqlTokenKind.Identifier or SqlTokenKind.Keyword or SqlTokenKind.Function or SqlTokenKind.QuotedIdentifier;
+    private static bool IsName(SqlToken Token) =>
+        Token.Kind is SqlTokenKind.Identifier or SqlTokenKind.Keyword or SqlTokenKind.Function or SqlTokenKind.QuotedIdentifier;
 
-    private static string ReadIdentifier(string sql, SqlToken token, int? before = null)
+    private static string ReadIdentifier(string Sql, SqlToken Token, int? Before = null)
     {
-        int end = before ?? token.End;
-        if (token.Kind != SqlTokenKind.QuotedIdentifier)
+        int End = Before ?? Token.End;
+        if (Token.Kind != SqlTokenKind.QuotedIdentifier)
         {
-            return sql[token.Start..end];
+            return Sql[Token.Start..End];
         }
-        int start = Math.Min(end, token.Start + 1);
-        if (end == token.End && token.Complete)
+        int Start = Math.Min(End, Token.Start + 1);
+        if (End == Token.End && Token.Complete)
         {
-            end--;
+            End--;
         }
-        char quote = sql[token.Start] == '[' ? ']' : sql[token.Start];
-        string delimiter = quote.ToString();
-        return sql[start..Math.Max(start, end)].Replace(delimiter + delimiter, delimiter, StringComparison.Ordinal);
+        char Quote = Sql[Token.Start] == '[' ? ']' : Sql[Token.Start];
+        string Delimiter = Quote.ToString();
+        return Sql[Start..Math.Max(Start, End)].Replace(Delimiter + Delimiter, Delimiter, StringComparison.Ordinal);
     }
 
     private readonly record struct QueryScope(int Start, int End);

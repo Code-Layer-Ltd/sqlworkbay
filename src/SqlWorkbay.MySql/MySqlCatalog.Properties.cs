@@ -6,122 +6,122 @@ namespace SqlWorkbay.MySql;
 
 public sealed partial class MySqlCatalog
 {
-    public async Task<DatabaseProperties> ReadDatabasePropertiesAsync(string database, CancellationToken token)
+    public async Task<DatabaseProperties> ReadDatabasePropertiesAsync(string Database, CancellationToken Token)
     {
-        var schemas = await ReadMetadataAsync("""
+        var Schemas = await ReadMetadataAsync("""
             SELECT DEFAULT_COLLATION_NAME FROM INFORMATION_SCHEMA.SCHEMATA
             WHERE SCHEMA_NAME = ?schema AND CAST(SCHEMA_NAME AS BINARY) = CAST(?schema AS BINARY)
-            """, command => command.Parameters.AddWithValue("schema", database), row => row.GetString(0), token).ConfigureAwait(false);
-        if (schemas.SingleOrDefault() is not { } collation)
+            """, Command => Command.Parameters.AddWithValue("schema", Database), Row => Row.GetString(0), Token).ConfigureAwait(false);
+        if (Schemas.SingleOrDefault() is not { } Collation)
         {
             throw new InvalidOperationException("The database is no longer visible. Refresh Object Explorer.");
         }
 
-        var tables = await ReadMetadataAsync("""
+        var Tables = await ReadMetadataAsync("""
             SELECT TABLE_NAME, TABLE_ROWS, DATA_LENGTH, INDEX_LENGTH
             FROM INFORMATION_SCHEMA.TABLES
             WHERE TABLE_SCHEMA = ?schema AND CAST(TABLE_SCHEMA AS BINARY) = CAST(?schema AS BINARY)
               AND TABLE_TYPE = 'BASE TABLE'
             ORDER BY TABLE_NAME
-            """, command => command.Parameters.AddWithValue("schema", database),
-            row => new TableSpace(new DatabaseObject(database, row.GetString(0), DatabaseObjectKind.Table), ReadMySqlSpace(row, 1)),
-            token, freshTableStatistics: true).ConfigureAwait(false);
-        return new DatabaseProperties(tables, [], collation, DateTimeOffset.UtcNow,
+            """, Command => Command.Parameters.AddWithValue("schema", Database),
+            Row => new TableSpace(new DatabaseObject(Database, Row.GetString(0), DatabaseObjectKind.Table), ReadMySqlSpace(Row, 1)),
+            Token, FreshTableStatistics: true).ConfigureAwait(false);
+        return new DatabaseProperties(Tables, [], Collation, DateTimeOffset.UtcNow,
             "Totals cover visible tables. InnoDB data size includes clustered indexes, and its estimates can lag changes.");
     }
 
-    public async Task<ObjectProperties> ReadObjectPropertiesAsync(DatabaseObject item, CancellationToken token)
+    public async Task<ObjectProperties> ReadObjectPropertiesAsync(DatabaseObject Item, CancellationToken Token)
     {
-        var rows = await ReadMetadataAsync($"""
+        var Rows = await ReadMetadataAsync($"""
             SELECT TABLE_TYPE, TABLE_ROWS, DATA_LENGTH, INDEX_LENGTH, ENGINE, ROW_FORMAT, TABLE_COLLATION
             FROM INFORMATION_SCHEMA.TABLES
             {TableFilter}
-            """, command => BindPropertiesTable(command, item), row => new MySqlTablePropertiesHeader(
-                row.GetString(0) is "VIEW" or "SYSTEM VIEW", ReadMySqlSpace(row, 1), ReadOptionalString(row, 4),
-                ReadOptionalString(row, 5), ReadOptionalString(row, 6)), token,
-            freshTableStatistics: item.Kind == DatabaseObjectKind.Table).ConfigureAwait(false);
-        var header = rows.SingleOrDefault();
-        if (header is null || header.IsView != (item.Kind == DatabaseObjectKind.View))
+            """, Command => BindPropertiesTable(Command, Item), Row => new MySqlTablePropertiesHeader(
+                Row.GetString(0) is "VIEW" or "SYSTEM VIEW", ReadMySqlSpace(Row, 1), ReadOptionalString(Row, 4),
+                ReadOptionalString(Row, 5), ReadOptionalString(Row, 6)), Token,
+            FreshTableStatistics: Item.Kind == DatabaseObjectKind.Table).ConfigureAwait(false);
+        var Header = Rows.SingleOrDefault();
+        if (Header is null || Header.IsView != (Item.Kind == DatabaseObjectKind.View))
         {
             throw new InvalidOperationException("The object is no longer visible under this name. Refresh Object Explorer.");
         }
 
-        if (header.IsView)
+        if (Header.IsView)
         {
-            var columns = await ListColumnsAsync(item.Schema, item.Name, token).ConfigureAwait(false);
-            string? definition = null;
+            var Columns = await ListColumnsAsync(Item.Schema, Item.Name, Token).ConfigureAwait(false);
+            string? Definition = null;
             try
             {
-                var definitions = await ReadMetadataAsync("SHOW CREATE VIEW " + MySqlStatements.QualifiedName(item.Schema, item.Name),
-                    null, row => row.GetString(1), token).ConfigureAwait(false);
-                definition = definitions.SingleOrDefault();
+                var Definitions = await ReadMetadataAsync("SHOW CREATE VIEW " + MySqlStatements.QualifiedName(Item.Schema, Item.Name),
+                    null, Row => Row.GetString(1), Token).ConfigureAwait(false);
+                Definition = Definitions.SingleOrDefault();
             }
-            catch (MySqlException exception) when (IsAccessDenied(exception))
+            catch (MySqlException Exception) when (IsAccessDenied(Exception))
             {
                 // Column metadata is still useful when SHOW VIEW is restricted.
             }
 
             return new ObjectProperties(new ObjectSpace(null, null, null), null, null, null, [], [],
-                columns.Select(column => new CatalogColumn(column.Name, column.Definition)).ToArray(), definition, DateTimeOffset.UtcNow,
-                definition is null ? "The view definition requires SHOW VIEW permission." : null);
+                Columns.Select(Column => new CatalogColumn(Column.Name, Column.Definition)).ToArray(), Definition, DateTimeOffset.UtcNow,
+                Definition is null ? "The view definition requires SHOW VIEW permission." : null);
         }
 
-        var partitions = await ReadMetadataAsync($"""
+        var Partitions = await ReadMetadataAsync($"""
             SELECT PARTITION_NAME, SUBPARTITION_NAME, TABLE_ROWS, DATA_LENGTH, INDEX_LENGTH
             FROM INFORMATION_SCHEMA.PARTITIONS
             {TableFilter} AND PARTITION_NAME IS NOT NULL
             ORDER BY PARTITION_ORDINAL_POSITION, SUBPARTITION_ORDINAL_POSITION
-            """, command => BindPropertiesTable(command, item),
-            row => new ObjectPartition(row.IsDBNull(1) ? row.GetString(0) : $"{row.GetString(0)} / {row.GetString(1)}",
-                ReadMySqlSpace(row, 2)), token, freshTableStatistics: true).ConfigureAwait(false);
-        var (indexes, note) = await ReadPropertiesIndexesAsync(item, header.Engine, partitions.Count, token).ConfigureAwait(false);
-        string source = header.Engine == "InnoDB"
+            """, Command => BindPropertiesTable(Command, Item),
+            Row => new ObjectPartition(Row.IsDBNull(1) ? Row.GetString(0) : $"{Row.GetString(0)} / {Row.GetString(1)}",
+                ReadMySqlSpace(Row, 2)), Token, FreshTableStatistics: true).ConfigureAwait(false);
+        var (Indexes, Note) = await ReadPropertiesIndexesAsync(Item, Header.Engine, Partitions.Count, Token).ConfigureAwait(false);
+        string Source = Header.Engine == "InnoDB"
             ? "InnoDB data size includes the clustered index. Catalog estimates can lag changes."
             : "Storage and row counts use catalog estimates.";
-        return new ObjectProperties(header.Space, header.Engine, header.RowFormat, header.Collation, partitions, indexes, [], null,
-            DateTimeOffset.UtcNow, note is null ? source : $"{source} {note}");
+        return new ObjectProperties(Header.Space, Header.Engine, Header.RowFormat, Header.Collation, Partitions, Indexes, [], null,
+            DateTimeOffset.UtcNow, Note is null ? Source : $"{Source} {Note}");
     }
 
-    public async Task<decimal> CountTableRowsAsync(DatabaseObject table, CancellationToken token)
+    public async Task<decimal> CountTableRowsAsync(DatabaseObject Table, CancellationToken Token)
     {
-        if (table.Kind != DatabaseObjectKind.Table)
+        if (Table.Kind != DatabaseObjectKind.Table)
         {
-            throw new ArgumentException("Choose a table to count its rows.", nameof(table));
+            throw new ArgumentException("Choose a table to count its rows.", nameof(Table));
         }
-        await using var connection = MySqlSession.CreateConnection(options, database: null);
-        await connection.OpenAsync(token).ConfigureAwait(false);
-        using var command = new MySqlCommand($"SELECT COUNT(*) FROM {MySqlStatements.QualifiedName(table.Schema, table.Name)}", connection)
+        await using var Connection = MySqlSession.CreateConnection(Options, TargetDatabase: null);
+        await Connection.OpenAsync(Token).ConfigureAwait(false);
+        await using var Command = new MySqlCommand($"SELECT COUNT(*) FROM {MySqlStatements.QualifiedName(Table.Schema, Table.Name)}", Connection)
         {
             CommandTimeout = 0
         };
-        object? count = await command.ExecuteScalarAsync(token).ConfigureAwait(false);
-        return count is null or DBNull ? throw new InvalidOperationException("MySQL returned no row count.") :
-            Convert.ToDecimal(count, CultureInfo.InvariantCulture);
+        object? Count = await Command.ExecuteScalarAsync(Token).ConfigureAwait(false);
+        return Count is null or DBNull ? throw new InvalidOperationException("MySQL returned no row count.") :
+            Convert.ToDecimal(Count, CultureInfo.InvariantCulture);
     }
 
     private async Task<(IReadOnlyList<ObjectIndex> Rows, string? Note)> ReadPropertiesIndexesAsync(
-        DatabaseObject table, string? engine, int partitions, CancellationToken token)
+        DatabaseObject Table, string? Engine, int Partitions, CancellationToken Token)
     {
-        var keys = await ReadMetadataAsync($"""
+        var Keys = await ReadMetadataAsync($"""
             SELECT INDEX_NAME, INDEX_TYPE, NON_UNIQUE, IS_VISIBLE, SEQ_IN_INDEX,
                    COALESCE(COLUMN_NAME, EXPRESSION), COLLATION, SUB_PART, CARDINALITY
             FROM INFORMATION_SCHEMA.STATISTICS
             {TableFilter}
             ORDER BY INDEX_NAME, SEQ_IN_INDEX
-            """, command => BindPropertiesTable(command, table), row => new MySqlIndexKey(
-                row.GetString(0), row.GetString(1), row.GetInt32(2) == 0, row.GetString(3) == "YES",
-                new ObjectIndexColumn(ReadOptionalString(row, 5) ?? "Unavailable", row.GetInt32(4), "Key",
-                    ReadOptionalString(row, 6) switch { "A" => "Ascending", "D" => "Descending", _ => null },
-                    row.IsDBNull(7) ? null : row.GetInt32(7), ReadPropertiesNumber(row, 8))), token,
-            freshTableStatistics: true).ConfigureAwait(false);
+            """, Command => BindPropertiesTable(Command, Table), Row => new MySqlIndexKey(
+                Row.GetString(0), Row.GetString(1), Row.GetInt32(2) == 0, Row.GetString(3) == "YES",
+                new ObjectIndexColumn(ReadOptionalString(Row, 5) ?? "Unavailable", Row.GetInt32(4), "Key",
+                    ReadOptionalString(Row, 6) switch { "A" => "Ascending", "D" => "Descending", _ => null },
+                    Row.IsDBNull(7) ? null : Row.GetInt32(7), ReadPropertiesNumber(Row, 8))), Token,
+            FreshTableStatistics: true).ConfigureAwait(false);
 
-        var sizes = new Dictionary<string, MySqlIndexSize>(StringComparer.OrdinalIgnoreCase);
-        string? note = null;
-        if (keys.Count > 0 && string.Equals(engine, "InnoDB", StringComparison.OrdinalIgnoreCase))
+        var Sizes = new Dictionary<string, MySqlIndexSize>(StringComparer.OrdinalIgnoreCase);
+        string? Note = null;
+        if (Keys.Count > 0 && string.Equals(Engine, "InnoDB", StringComparison.OrdinalIgnoreCase))
         {
             try
             {
-                var stats = await ReadMetadataAsync("""
+                var Stats = await ReadMetadataAsync("""
                     SELECT index_name, SUM(stat_value) * @@innodb_page_size, MIN(last_update), COUNT(*)
                     FROM mysql.innodb_index_stats AS s
                     WHERE database_name = ?schema AND CAST(database_name AS BINARY) = CAST(?schema AS BINARY)
@@ -141,43 +141,43 @@ public sealed partial class MySqlCatalog
                         ))
                       )
                     GROUP BY index_name
-                    """, command =>
+                    """, Command =>
                     {
-                        BindPropertiesTable(command, table);
-                        command.Parameters.AddWithValue("partitioned", partitions > 0 ? 1 : 0);
-                    }, row => new MySqlIndexSize(row.GetString(0), Convert.ToDecimal(row.GetValue(1), CultureInfo.InvariantCulture),
-                        row.IsDBNull(2) ? null : row.GetDateTime(2), row.GetInt64(3)), token).ConfigureAwait(false);
-                sizes = stats.Where(stat => stat.Partitions == Math.Max(1, partitions))
-                    .ToDictionary(stat => stat.Name, StringComparer.OrdinalIgnoreCase);
+                        BindPropertiesTable(Command, Table);
+                        Command.Parameters.AddWithValue("partitioned", Partitions > 0 ? 1 : 0);
+                    }, Row => new MySqlIndexSize(Row.GetString(0), Convert.ToDecimal(Row.GetValue(1), CultureInfo.InvariantCulture),
+                        Row.IsDBNull(2) ? null : Row.GetDateTime(2), Row.GetInt64(3)), Token).ConfigureAwait(false);
+                Sizes = Stats.Where(Stat => Stat.Partitions == Math.Max(1, Partitions))
+                    .ToDictionary(Stat => Stat.Name, StringComparer.OrdinalIgnoreCase);
             }
-            catch (MySqlException exception) when (IsAccessDenied(exception) || exception.Number == 1146)
+            catch (MySqlException Exception) when (IsAccessDenied(Exception) || Exception.Number == 1146)
             {
-                note = "Per-index sizes require access to InnoDB persistent statistics.";
+                Note = "Per-index sizes require access to InnoDB persistent statistics.";
             }
         }
 
-        var indexes = keys.GroupBy(key => key.Name, StringComparer.OrdinalIgnoreCase).Select(group =>
+        var Indexes = Keys.GroupBy(Key => Key.Name, StringComparer.OrdinalIgnoreCase).Select(Group =>
         {
-            var index = group.First();
-            var size = sizes.GetValueOrDefault(index.Name);
-            return new ObjectIndex(index.Name, index.Type, index.IsUnique, index.Name == "PRIMARY",
-                group.Select(key => key.Column).ToArray(), size?.Bytes, IsVisible: index.IsVisible,
-                StatisticsUpdated: size?.Updated);
+            var Index = Group.First();
+            var Size = Sizes.GetValueOrDefault(Index.Name);
+            return new ObjectIndex(Index.Name, Index.Type, Index.IsUnique, Index.Name == "PRIMARY",
+                Group.Select(Key => Key.Column).ToArray(), Size?.Bytes, IsVisible: Index.IsVisible,
+                StatisticsUpdated: Size?.Updated);
         }).ToArray();
-        return (indexes, note);
+        return (Indexes, Note);
     }
 
-    private static void BindPropertiesTable(MySqlCommand command, DatabaseObject table)
+    private static void BindPropertiesTable(MySqlCommand Command, DatabaseObject Table)
     {
-        command.Parameters.AddWithValue("schema", table.Schema);
-        command.Parameters.AddWithValue("table", table.Name);
+        Command.Parameters.AddWithValue("schema", Table.Schema);
+        Command.Parameters.AddWithValue("table", Table.Name);
     }
 
-    private static decimal? ReadPropertiesNumber(MySqlDataReader row, int ordinal) =>
-        row.IsDBNull(ordinal) ? null : Convert.ToDecimal(row.GetValue(ordinal), CultureInfo.InvariantCulture);
+    private static decimal? ReadPropertiesNumber(MySqlDataReader Row, int Ordinal) =>
+        Row.IsDBNull(Ordinal) ? null : Convert.ToDecimal(Row.GetValue(Ordinal), CultureInfo.InvariantCulture);
 
-    private static ObjectSpace ReadMySqlSpace(MySqlDataReader row, int start) =>
-        new(ReadPropertiesNumber(row, start), ReadPropertiesNumber(row, start + 1), ReadPropertiesNumber(row, start + 2));
+    private static ObjectSpace ReadMySqlSpace(MySqlDataReader Row, int Start) =>
+        new(ReadPropertiesNumber(Row, Start), ReadPropertiesNumber(Row, Start + 1), ReadPropertiesNumber(Row, Start + 2));
 
     private sealed record MySqlTablePropertiesHeader(bool IsView, ObjectSpace Space, string? Engine, string? RowFormat, string? Collation);
     private sealed record MySqlIndexKey(string Name, string Type, bool IsUnique, bool IsVisible, ObjectIndexColumn Column);

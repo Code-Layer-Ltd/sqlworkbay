@@ -4,56 +4,56 @@ namespace SqlWorkbay.MySql;
 
 public static partial class MySqlEditorLanguage
 {
-    public static SqlTextSpan? FindCurrentStatement(string sql, int caret, CancellationToken token)
+    public static SqlTextSpan? FindCurrentStatement(string Sql, int Caret, CancellationToken Token)
     {
-        var standard = Locate(ansiQuotes: false, noBackslashEscapes: false);
-        if (standard is null || !sql.Contains('\\'))
+        var Standard = Locate(AnsiQuotes: false, NoBackslashEscapes: false);
+        if (Standard is null || !Sql.Contains('\\'))
         {
-            return standard;
+            return Standard;
         }
 
         // The tab can change its SQL mode. Only execute when the statement boundaries are unambiguous in every mode.
-        return standard == Locate(ansiQuotes: true, noBackslashEscapes: false) &&
-            standard == Locate(ansiQuotes: false, noBackslashEscapes: true) ? standard : null;
+        return Standard == Locate(AnsiQuotes: true, NoBackslashEscapes: false) &&
+            Standard == Locate(AnsiQuotes: false, NoBackslashEscapes: true) ? Standard : null;
 
-        SqlTextSpan? Locate(bool ansiQuotes, bool noBackslashEscapes) =>
-            SqlStatementLocator.FindLexical(sql, caret, ToSharedTokens(Tokenize(sql, ansiQuotes, noBackslashEscapes, token)), token,
-                statement => Ambiguous(sql, statement));
+        SqlTextSpan? Locate(bool AnsiQuotes, bool NoBackslashEscapes) =>
+            SqlStatementLocator.FindLexical(Sql, Caret, ToSharedTokens(Tokenize(Sql, AnsiQuotes, NoBackslashEscapes, Token)), Token,
+                Statement => Ambiguous(Sql, Statement));
     }
 
-    private static bool Ambiguous(string sql, ReadOnlySpan<SqlToken> statement)
+    private static bool Ambiguous(string Sql, ReadOnlySpan<SqlToken> Statement)
     {
-        bool firstCode = true;
-        bool create = false;
-        foreach (var lexeme in statement)
+        bool FirstCode = true;
+        bool Create = false;
+        foreach (var Lexeme in Statement)
         {
-            var text = sql.AsSpan(lexeme.Start, lexeme.Length);
-            if (lexeme.Kind == SqlTokenKind.Comment)
+            var Text = Sql.AsSpan(Lexeme.Start, Lexeme.Length);
+            if (Lexeme.Kind == SqlTokenKind.Comment)
             {
-                if (text.StartsWith("/*!", StringComparison.Ordinal))
+                if (Text.StartsWith("/*!", StringComparison.Ordinal))
                 {
                     return true;
                 }
                 continue;
             }
-            if (SqlStatementLocator.IsWord(sql, lexeme, "DELIMITER"))
+            if (SqlStatementLocator.IsWord(Sql, Lexeme, "DELIMITER"))
             {
-                var previous = sql.AsSpan(0, lexeme.Start);
-                int lineStart = previous.LastIndexOfAny('\r', '\n') + 1;
-                if (firstCode || previous[lineStart..].IsWhiteSpace())
+                var Previous = Sql.AsSpan(0, Lexeme.Start);
+                int LineStart = Previous.LastIndexOfAny('\r', '\n') + 1;
+                if (FirstCode || Previous[LineStart..].IsWhiteSpace())
                 {
                     return true;
                 }
             }
-            if (firstCode)
+            if (FirstCode)
             {
-                create = SqlStatementLocator.IsWord(sql, lexeme, "CREATE");
-                firstCode = false;
+                Create = SqlStatementLocator.IsWord(Sql, Lexeme, "CREATE");
+                FirstCode = false;
             }
-            else if (create && lexeme.Kind is SqlTokenKind.Keyword or SqlTokenKind.Identifier)
+            else if (Create && Lexeme.Kind is SqlTokenKind.Keyword or SqlTokenKind.Identifier)
             {
-                if (text.Equals("PROCEDURE", StringComparison.OrdinalIgnoreCase) || text.Equals("FUNCTION", StringComparison.OrdinalIgnoreCase) ||
-                    text.Equals("TRIGGER", StringComparison.OrdinalIgnoreCase) || text.Equals("EVENT", StringComparison.OrdinalIgnoreCase))
+                if (Text.Equals("PROCEDURE", StringComparison.OrdinalIgnoreCase) || Text.Equals("FUNCTION", StringComparison.OrdinalIgnoreCase) ||
+                    Text.Equals("TRIGGER", StringComparison.OrdinalIgnoreCase) || Text.Equals("EVENT", StringComparison.OrdinalIgnoreCase))
                 {
                     return true;
                 }

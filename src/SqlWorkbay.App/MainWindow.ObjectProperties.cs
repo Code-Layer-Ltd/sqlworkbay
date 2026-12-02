@@ -5,60 +5,60 @@ namespace SqlWorkbay.App;
 
 public partial class MainWindow
 {
-    private static PropertiesTarget? ExplorerPropertiesTarget(ExplorerNode node) => node switch
+    private static PropertiesTarget? ExplorerPropertiesTarget(ExplorerNode Node) => Node switch
     {
-        { Kind: ExplorerNodeKind.Database } => new PropertiesTarget(node.Name),
-        { Kind: ExplorerNodeKind.Table or ExplorerNodeKind.View, Item: { } item } => new PropertiesTarget(item.DatabaseName, item),
-        { Kind: ExplorerNodeKind.TableMember, Parent.TablePart: CatalogPart.Indexes, Item: { } item, Member: { } index } =>
-            new PropertiesTarget(item.DatabaseName, item, index.Name, index.Kind == CatalogMemberKind.FullTextIndex),
+        { Kind: ExplorerNodeKind.Database } => new PropertiesTarget(Node.Name),
+        { Kind: ExplorerNodeKind.Table or ExplorerNodeKind.View, Item: { } Item } => new PropertiesTarget(Item.DatabaseName, Item),
+        { Kind: ExplorerNodeKind.TableMember, Parent.TablePart: CatalogPart.Indexes, Item: { } Item, Member: { } Index } =>
+            new PropertiesTarget(Item.DatabaseName, Item, Index.Name, Index.Kind == CatalogMemberKind.FullTextIndex),
         _ => null
     };
 
-    private void OpenObjectPropertiesFromMenu(object sender, RoutedEventArgs e)
+    private void OpenObjectPropertiesFromMenu(object Sender, RoutedEventArgs E)
     {
-        if (GetContextNode(sender) is { Server: { } server } node && ExplorerPropertiesTarget(node) is { } target)
+        if (GetContextNode(Sender) is { Server: { } Server } Node && ExplorerPropertiesTarget(Node) is { } Target)
         {
-            OpenObjectProperties(server, target);
+            OpenObjectProperties(Server, Target);
         }
     }
 
-    private static bool CanPreviewTableStatistics(ExplorerNode node) =>
-        node is { Kind: ExplorerNodeKind.Table, Item.Kind: DatabaseObjectKind.Table, Server: { } server } &&
-        server.Supports(DatabaseFeatures.Properties);
+    private static bool CanPreviewTableStatistics(ExplorerNode Node) =>
+        Node is { Kind: ExplorerNodeKind.Table, Item.Kind: DatabaseObjectKind.Table, Server: { } Server } &&
+        Server.Supports(DatabaseFeatures.Properties);
 
-    private void OpenTableStatisticsFromMenu(object sender, RoutedEventArgs e)
+    private void OpenTableStatisticsFromMenu(object Sender, RoutedEventArgs E)
     {
-        if (GetContextNode(sender) is { Server: { } server, Item: { } table } node && CanPreviewTableStatistics(node))
+        if (GetContextNode(Sender) is { Server: { } Server, Item: { } Table } Node && CanPreviewTableStatistics(Node))
         {
-            OpenTableStatistics(server, table);
+            OpenTableStatistics(Server, Table);
         }
     }
 
-    private void OpenTableStatistics(WorkbayServer server, DatabaseObject table) =>
-        OpenObjectProperties(server, new PropertiesTarget(table.DatabaseName, table))?.ShowTableStatisticsPreview();
+    private void OpenTableStatistics(WorkbayServer Server, DatabaseObject Table) =>
+        OpenObjectProperties(Server, new PropertiesTarget(Table.DatabaseName, Table))?.ShowTableStatisticsPreview();
 
-    private ObjectPropertiesPane? OpenObjectProperties(WorkbayServer server, PropertiesTarget target)
+    private ObjectPropertiesPane? OpenObjectProperties(WorkbayServer Server, PropertiesTarget Target)
     {
-        if (!WorkspaceIdle || !server.Supports(DatabaseFeatures.Properties) || !_servers.Contains(server))
+        if (!WorkspaceIdle || !Server.Supports(DatabaseFeatures.Properties) || !Servers.Contains(Server))
         {
             return null;
         }
-        var existing = _workspaceTabs.OfType<WorkspaceTabItem>()
-            .FirstOrDefault(tab => tab.Server == server && tab.Content is ObjectPropertiesPane pane && pane.Target == target);
-        if (existing?.Content is ObjectPropertiesPane pane)
+        var Existing = WorkspaceTabs.OfType<WorkspaceTabItem>()
+            .FirstOrDefault(Tab => Tab.Server == Server && Tab.Content is ObjectPropertiesPane Pane && Pane.Target == Target);
+        if (Existing?.Content is ObjectPropertiesPane Pane)
         {
-            QueryTabs.SelectedItem = existing;
-            return pane;
+            QueryTabs.SelectedItem = Existing;
+            return Pane;
         }
 
-        var properties = new ObjectPropertiesPane(server, target);
-        properties.InspectRequested += requested => OpenObjectProperties(server, requested);
-        properties.TableStatisticsRequested += table => OpenTableStatistics(server, table);
-        string title = target.Index ?? target.Object?.Name ?? target.Database;
-        var tab = AddWorkspaceTab($"Properties · {title}", properties, server: server);
-        string objectPath = target.Object is { } item ? server.QualifiedName(item) : server.Quote(target.Database);
-        tab.ToolTip = $"{server.Preferences.TargetName} · {objectPath}" +
-            (target.Index is { } index ? $" · {server.Quote(index)}" : "");
-        return properties;
+        var Properties = new ObjectPropertiesPane(Server, Target);
+        Properties.InspectRequested += Requested => OpenObjectProperties(Server, Requested);
+        Properties.TableStatisticsRequested += Table => OpenTableStatistics(Server, Table);
+        string Title = Target.Index ?? Target.Object?.Name ?? Target.Database;
+        var Tab = AddWorkspaceTab($"Properties · {Title}", Properties, TargetServer: Server);
+        string ObjectPath = Target.Object is { } Item ? Server.QualifiedName(Item) : Server.Quote(Target.Database);
+        Tab.ToolTip = $"{Server.Preferences.TargetName} · {ObjectPath}" +
+            (Target.Index is { } Index ? $" · {Server.Quote(Index)}" : "");
+        return Properties;
     }
 }

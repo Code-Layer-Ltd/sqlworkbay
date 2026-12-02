@@ -18,275 +18,275 @@ public partial class MainWindow
     private const string SqlFileFilter = "SQL files (*.sql)|*.sql|All files (*.*)|*.*";
     internal const string MySqlSample = "SELECT VERSION() AS mysql_version, DATABASE() AS current_database;";
     internal const string SqlServerSample = "SELECT @@VERSION AS sql_server_version, DB_NAME() AS current_database;";
-    private readonly QueryDraftStore _draftStore;
-    private readonly Func<string, MessageBoxResult> _confirmCloseQueryDocument;
-    private readonly DispatcherTimer _draftDebounce = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(5) };
-    private bool _trackDrafts;
-    private long _draftRevision;
-    private long _submittedDraftRevision;
-    private long _savedDraftRevision;
-    private (long Revision, QueryWorkspace Workspace)? _nextCheckpoint;
-    private Task _draftWrites = Task.CompletedTask;
-    private string? _draftSaveError;
+    private readonly QueryDraftStore DraftStore;
+    private readonly Func<string, MessageBoxResult> RequestCloseDocumentConfirmation;
+    private readonly DispatcherTimer DraftDebounce = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(5) };
+    private bool TrackDrafts;
+    private long DraftRevision;
+    private long SubmittedDraftRevision;
+    private long SavedDraftRevision;
+    private (long Revision, QueryWorkspace Workspace)? NextCheckpoint;
+    private Task DraftWrites = Task.CompletedTask;
+    private string? DraftSaveError;
 
     private void RestoreQueryDocuments()
     {
-        QueryWorkspace? workspace = null;
-        string? error;
+        QueryWorkspace? Workspace = null;
+        string? Error;
         try
         {
-            workspace = _draftStore.Load();
-            error = _draftStore.ReadError;
+            Workspace = DraftStore.Load();
+            Error = DraftStore.ReadError;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception ExceptionValue) when (ExceptionValue is IOException or UnauthorizedAccessException)
         {
-            error = exception.Message;
+            Error = ExceptionValue.Message;
         }
 
-        if (workspace is null)
+        if (Workspace is null)
         {
-            var engine = _lastConnection?.Engine ?? DatabaseEngine.MySql;
-            AddQuery(new QueryDraft(Guid.NewGuid(), ++_queryNumber, DatabaseProviders.Get(engine).Sample,
-                Engine: engine));
+            var Engine = LastConnection?.Engine ?? DatabaseEngine.MySql;
+            AddQuery(new QueryDraft(Guid.NewGuid(), ++QueryNumber, DatabaseProviders.Get(Engine).Sample,
+                Engine: Engine));
         }
         else
         {
-            _startupConnections = workspace.ConnectedServers;
-            _queryNumber = workspace.Documents.Select(document => document.Number).DefaultIfEmpty().Max();
-            var tabNumbers = new HashSet<int>();
-            foreach (var document in workspace.Documents)
+            StartupConnections = Workspace.ConnectedServers;
+            QueryNumber = Workspace.Documents.Select(Document => Document.Number).DefaultIfEmpty().Max();
+            var TabNumbers = new HashSet<int>();
+            foreach (var Document in Workspace.Documents)
             {
-                var draft = tabNumbers.Add(document.Number) ? document : document with { Number = ++_queryNumber };
-                AddQuery(draft, activate: false);
+                var Draft = TabNumbers.Add(Document.Number) ? Document : Document with { Number = ++QueryNumber };
+                AddQuery(Draft, Activate: false);
             }
 
-            var preferred = _workspaceTabs.FirstOrDefault(tab => tab.Content is QueryPane query &&
-                query.DocumentId == workspace.ActiveDocument);
-            QueryTabs.SelectedItem = preferred ?? _workspaceTabs.FirstOrDefault();
+            var Preferred = WorkspaceTabs.FirstOrDefault(Tab => Tab.Content is QueryPane Query &&
+                Query.DocumentId == Workspace.ActiveDocument);
+            QueryTabs.SelectedItem = Preferred ?? WorkspaceTabs.FirstOrDefault();
         }
 
-        if (error is not null)
+        if (Error is not null)
         {
-            ReportStartupIssue("Query draft recovery failed", error);
+            ReportStartupIssue("Query draft recovery failed", Error);
         }
-        _draftDebounce.Tick += (_, _) => SaveQueryDraftsAsync();
-        _trackDrafts = true;
+        DraftDebounce.Tick += (_, _) => SaveQueryDraftsAsync();
+        TrackDrafts = true;
     }
 
-    private void ReportStartupIssue(string activity, string message)
+    private void ReportStartupIssue(string Activity, string Message)
     {
-        if (ActiveQuery is { } query)
+        if (ActiveQuery is { } Query)
         {
-            Report(query, activity, message, showMessages: true);
+            Report(Query, Activity, Message, ShowMessages: true);
         }
         else
         {
-            _workspaceActivity = $"{activity}. {message}";
+            WorkspaceActivity = $"{Activity}. {Message}";
         }
     }
 
-    private static void UpdateQueryDocumentCaption(WorkspaceTabItem tab, QueryPane query)
+    private static void UpdateQueryDocumentCaption(WorkspaceTabItem Tab, QueryPane Query)
     {
-        tab.Header = query.DocumentChangedSinceSave ? $"{query.DocumentName} *" : query.DocumentName;
-        tab.IsPinned = query.IsPinned;
-        tab.ToolTip = query.DocumentFile is { } file
-            ? query.DocumentTitle is { } title ? $"{title}{Environment.NewLine}{file.Path}" : file.Path
-            : query.DocumentName;
-        if (query.TargetLabel is { } target)
+        Tab.Header = Query.DocumentChangedSinceSave ? $"{Query.DocumentName} *" : Query.DocumentName;
+        Tab.IsPinned = Query.IsPinned;
+        Tab.ToolTip = Query.DocumentFile is { } File
+            ? Query.DocumentTitle is { } Title ? $"{Title}{Environment.NewLine}{File.Path}" : File.Path
+            : Query.DocumentName;
+        if (Query.TargetLabel is { } Target)
         {
-            tab.ToolTip += $"{Environment.NewLine}{query.EngineName} · {target}";
+            Tab.ToolTip += $"{Environment.NewLine}{Query.EngineName} · {Target}";
         }
     }
 
     private void QueueDraftCheckpoint()
     {
-        if (_trackDrafts)
+        if (TrackDrafts)
         {
-            _draftRevision++;
-            _draftDebounce.Stop();
-            if (!_closing)
+            DraftRevision++;
+            DraftDebounce.Stop();
+            if (!IsClosing)
             {
-                _draftDebounce.Start();
+                DraftDebounce.Start();
             }
         }
     }
 
     private Task SaveQueryDraftsAsync()
     {
-        _draftDebounce.Stop();
-        if (_draftRevision == _savedDraftRevision ||
-            (!_draftWrites.IsCompleted && _draftRevision == _submittedDraftRevision))
+        DraftDebounce.Stop();
+        if (DraftRevision == SavedDraftRevision ||
+            (!DraftWrites.IsCompleted && DraftRevision == SubmittedDraftRevision))
         {
-            return _draftWrites;
+            return DraftWrites;
         }
 
-        var documents = new List<QueryDraft>();
-        foreach (var tab in _workspaceTabs.OfType<WorkspaceTabItem>())
+        var Documents = new List<QueryDraft>();
+        foreach (var Tab in WorkspaceTabs.OfType<WorkspaceTabItem>())
         {
-            if (tab.Content is QueryPane query)
+            if (Tab.Content is QueryPane Query)
             {
-                documents.Add(query.CaptureDraft());
-                UpdateQueryDocumentCaption(tab, query);
+                Documents.Add(Query.CaptureDraft());
+                UpdateQueryDocumentCaption(Tab, Query);
             }
         }
-        _submittedDraftRevision = _draftRevision;
-        _nextCheckpoint = (_draftRevision, new QueryWorkspace(ActiveQuery?.DocumentId, documents.ToArray(),
-            ConnectedServers: _servers.Select(server => server.Preferences).ToArray()));
-        if (_draftWrites.IsCompleted)
+        SubmittedDraftRevision = DraftRevision;
+        NextCheckpoint = (DraftRevision, new QueryWorkspace(ActiveQuery?.DocumentId, Documents.ToArray(),
+            ConnectedServers: Servers.Select(Server => Server.Preferences).ToArray()));
+        if (DraftWrites.IsCompleted)
         {
-            _draftWrites = WriteDraftCheckpointsAsync();
+            DraftWrites = WriteDraftCheckpointsAsync();
         }
-        return _draftWrites;
+        return DraftWrites;
     }
 
     private async Task WriteDraftCheckpointsAsync()
     {
-        while (_nextCheckpoint is { } next)
+        while (NextCheckpoint is { } Next)
         {
-            _nextCheckpoint = null;
-            string? previousError = _draftSaveError;
+            NextCheckpoint = null;
+            string? PreviousError = DraftSaveError;
             try
             {
-                await Task.Run(() => _draftStore.SaveAsync(next.Workspace));
-                _savedDraftRevision = next.Revision;
-                _draftSaveError = null;
+                await Task.Run(() => DraftStore.SaveAsync(Next.Workspace));
+                SavedDraftRevision = Next.Revision;
+                DraftSaveError = null;
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+            catch (Exception Error) when (Error is IOException or UnauthorizedAccessException or JsonException)
             {
-                _draftSaveError = $"Could not save query drafts. {exception.Message}";
+                DraftSaveError = $"Could not save query drafts. {Error.Message}";
             }
-            if (previousError != _draftSaveError)
+            if (PreviousError != DraftSaveError)
             {
                 UpdateActivity();
             }
         }
     }
 
-    private void CanSaveQueryFile(object sender, CanExecuteRoutedEventArgs e) =>
-        e.CanExecute = WorkspaceIdle && ActiveQuery is not null;
+    private void CanSaveQueryFile(object Sender, CanExecuteRoutedEventArgs E) =>
+        E.CanExecute = WorkspaceIdle && ActiveQuery is not null;
 
-    private async void OpenQueryFile(object sender, ExecutedRoutedEventArgs e)
+    private async void OpenQueryFileAsync(object Sender, ExecutedRoutedEventArgs E)
     {
         if (!WorkspaceIdle)
         {
             return;
         }
 
-        var dialog = new OpenFileDialog { Filter = SqlFileFilter, Multiselect = true };
-        if (dialog.ShowDialog(this) == true)
+        var Dialog = new OpenFileDialog { Filter = SqlFileFilter, Multiselect = true };
+        if (Dialog.ShowDialog(this) == true)
         {
-            await OpenQueryFilesAsync(dialog.FileNames);
+            await OpenQueryFilesAsync(Dialog.FileNames);
         }
     }
 
-    internal async Task OpenQueryFilesAsync(IReadOnlyList<string> paths)
+    internal async Task OpenQueryFilesAsync(IReadOnlyList<string> Paths)
     {
-        await RunOperationAsync(null, "Opening SQL files…", async token =>
+        await RunOperationAsync(null, "Opening SQL files…", async Token =>
         {
-            var errors = new List<string>();
-            foreach (string path in paths)
+            var Errors = new List<string>();
+            foreach (string FilePath in Paths)
             {
                 try
                 {
-                    string fullPath = Path.GetFullPath(path);
-                    var existing = _workspaceTabs.FirstOrDefault(tab => tab.Content is QueryPane query && IsDocumentPath(query, fullPath));
-                    if (existing is not null)
+                    string FullPath = Path.GetFullPath(FilePath);
+                    var Existing = WorkspaceTabs.FirstOrDefault(Tab => Tab.Content is QueryPane Query && IsDocumentPath(Query, FullPath));
+                    if (Existing is not null)
                     {
-                        QueryTabs.SelectedItem = existing;
+                        QueryTabs.SelectedItem = Existing;
                         continue;
                     }
 
-                    var opened = await Task.Run(() => SqlQueryFile.ReadAsync(fullPath, token), token);
-                    AddQuery(opened.Sql, file: opened.File);
+                    var Opened = await Task.Run(() => SqlQueryFile.ReadAsync(FullPath, Token), Token);
+                    AddQuery(Opened.Sql, File: Opened.File);
                 }
-                catch (Exception exception) when (IsQueryFileError(exception))
+                catch (Exception Error) when (IsQueryFileError(Error))
                 {
-                    errors.Add($"{Path.GetFileName(path)}{Environment.NewLine}{exception.Message}");
+                    Errors.Add($"{Path.GetFileName(FilePath)}{Environment.NewLine}{Error.Message}");
                 }
             }
 
-            _workspaceActivity = errors.Count == 0 ? "Ready" : "Could not open SQL files";
-            if (errors.Count > 0)
+            WorkspaceActivity = Errors.Count == 0 ? "Ready" : "Could not open SQL files";
+            if (Errors.Count > 0)
             {
-                MessageBox.Show(this, string.Join(Environment.NewLine + Environment.NewLine, errors), "Could not open SQL files",
+                MessageBox.Show(this, string.Join(Environment.NewLine + Environment.NewLine, Errors), "Could not open SQL files",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
             ActiveQuery?.Editor.Focus();
         });
     }
 
-    private async void SaveQueryFile(object sender, ExecutedRoutedEventArgs e)
+    private async void OnSaveQueryFileAsync(object Sender, ExecutedRoutedEventArgs E)
     {
-        if (WorkspaceIdle && ActiveQuery is { } query)
+        if (WorkspaceIdle && ActiveQuery is { } Query)
         {
-            bool saveAs = e.Command == SaveQueryFileAsCommand || query.DocumentFile is null;
-            if (ChooseSavePath(query, saveAs) is { } path)
+            bool SaveAs = E.Command == SaveQueryFileAsCommand || Query.DocumentFile is null;
+            if (ChooseSavePath(Query, SaveAs) is { } Path)
             {
-                await SaveQueryFileAsync(query, path, saveAs);
+                await SaveQueryFileAsync(Query, Path, SaveAs);
             }
         }
     }
 
-    internal Task SaveQueryFileAsync(QueryPane query, string path, bool saveAs = false) =>
-        RunOperationAsync(null, "Saving SQL file…", async token =>
+    internal Task SaveQueryFileAsync(QueryPane Query, string Path, bool SaveAs = false) =>
+        RunOperationAsync(null, "Saving SQL file…", async Token =>
         {
-            bool saved = await TrySaveQueryFileAsync(query, path, saveAs, token);
-            _workspaceActivity = saved ? "SQL file saved" : "Could not save SQL file";
-        }, canCancel: false);
+            bool Saved = await TrySaveQueryFileAsync(Query, Path, SaveAs, Token);
+            WorkspaceActivity = Saved ? "SQL file saved" : "Could not save SQL file";
+        }, CanCancel: false);
 
-    private string? ChooseSavePath(QueryPane query, bool saveAs)
+    private string? ChooseSavePath(QueryPane Query, bool SaveAs)
     {
-        if (!saveAs)
+        if (!SaveAs)
         {
-            return query.DocumentFile?.Path;
+            return Query.DocumentFile?.Path;
         }
 
-        var dialog = new SaveFileDialog
+        var Dialog = new SaveFileDialog
         {
             Filter = SqlFileFilter,
             DefaultExt = ".sql",
-            FileName = query.DocumentFile is null ? $"{query.DefaultDocumentName}.sql" : query.DefaultDocumentName,
-            InitialDirectory = query.DocumentFile is { } file ? Path.GetDirectoryName(file.Path) : null
+            FileName = Query.DocumentFile is null ? $"{Query.DefaultDocumentName}.sql" : Query.DefaultDocumentName,
+            InitialDirectory = Query.DocumentFile is { } File ? Path.GetDirectoryName(File.Path) : null
         };
-        return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+        return Dialog.ShowDialog(this) == true ? Dialog.FileName : null;
     }
 
-    private async Task<bool> TrySaveQueryFileAsync(QueryPane query, string path, bool saveAs, CancellationToken token)
+    private async Task<bool> TrySaveQueryFileAsync(QueryPane Query, string FilePath, bool SaveAs, CancellationToken Token)
     {
         try
         {
-            string fullPath = Path.GetFullPath(path);
-            if (Queries.Any(other => !ReferenceEquals(other, query) && IsDocumentPath(other, fullPath)))
+            string FullPath = Path.GetFullPath(FilePath);
+            if (Queries.Any(Other => !ReferenceEquals(Other, Query) && IsDocumentPath(Other, FullPath)))
             {
                 throw new IOException("This SQL file is already open in another tab.");
             }
-            string sql = query.Editor.Text;
-            var original = !saveAs && IsDocumentPath(query, fullPath) ? query.DocumentFile : null;
-            var saved = await Task.Run(() => SqlQueryFile.SaveAsync(fullPath, sql, original, token), token);
-            query.MarkFileSaved(saved, sql);
+            string Sql = Query.Editor.Text;
+            var Original = !SaveAs && IsDocumentPath(Query, FullPath) ? Query.DocumentFile : null;
+            var Saved = await Task.Run(() => SqlQueryFile.SaveAsync(FullPath, Sql, Original, Token), Token);
+            Query.MarkFileSaved(Saved, Sql);
             return true;
         }
-        catch (Exception exception) when (IsQueryFileError(exception))
+        catch (Exception Error) when (IsQueryFileError(Error))
         {
-            MessageBox.Show(this, exception.Message, "Could not save SQL file", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, Error.Message, "Could not save SQL file", MessageBoxButton.OK, MessageBoxImage.Error);
             return false;
         }
     }
 
-    private async Task<bool> ConfirmCloseQueryDocumentsAsync(QueryPane[] queries, CancellationToken token)
+    private async Task<bool> ConfirmCloseQueryDocumentsAsync(QueryPane[] Queries, CancellationToken Token)
     {
-        foreach (var query in queries.Where(query => query.HasUnsavedSql))
+        foreach (var Query in Queries.Where(Query => Query.HasUnsavedSql))
         {
-            var decision = _confirmCloseQueryDocument(query.DocumentName);
-            if (decision == MessageBoxResult.Cancel)
+            var Decision = RequestCloseDocumentConfirmation(Query.DocumentName);
+            if (Decision == MessageBoxResult.Cancel)
             {
                 return false;
             }
-            if (decision == MessageBoxResult.Yes)
+            if (Decision == MessageBoxResult.Yes)
             {
-                bool saveAs = query.DocumentFile is null;
-                string? path = ChooseSavePath(query, saveAs);
-                if (path is null || !await TrySaveQueryFileAsync(query, path, saveAs, token))
+                bool SaveAs = Query.DocumentFile is null;
+                string? Path = ChooseSavePath(Query, SaveAs);
+                if (Path is null || !await TrySaveQueryFileAsync(Query, Path, SaveAs, Token))
                 {
                     return false;
                 }
@@ -295,13 +295,13 @@ public partial class MainWindow
         return true;
     }
 
-    private MessageBoxResult ConfirmCloseQueryDocument(string name) =>
-        MessageBox.Show(this, $"Save changes to {name} before closing the tab?", "Unsaved SQL",
+    private MessageBoxResult ConfirmCloseQueryDocument(string Name) =>
+        MessageBox.Show(this, $"Save changes to {Name} before closing the tab?", "Unsaved SQL",
             MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
 
-    private static bool IsDocumentPath(QueryPane query, string path) =>
-        string.Equals(query.DocumentFile?.Path, path, StringComparison.OrdinalIgnoreCase);
+    private static bool IsDocumentPath(QueryPane Query, string Path) =>
+        string.Equals(Query.DocumentFile?.Path, Path, StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsQueryFileError(Exception exception) =>
-        exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException;
+    private static bool IsQueryFileError(Exception Error) =>
+        Error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException;
 }

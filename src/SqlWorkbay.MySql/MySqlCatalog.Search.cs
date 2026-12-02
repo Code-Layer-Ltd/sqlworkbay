@@ -4,7 +4,7 @@ namespace SqlWorkbay.MySql;
 
 public sealed partial class MySqlCatalog
 {
-    public Task<IReadOnlyList<CatalogMemberPath>> ListMemberPathsAsync(string schema, CancellationToken token) =>
+    public Task<IReadOnlyList<CatalogMemberPath>> ListMemberPathsAsync(string Schema, CancellationToken Token) =>
         ReadMetadataAsync($"""
             WITH member_names AS (
                 SELECT TABLE_NAME, COLUMN_NAME AS member_name, {(int)CatalogPart.Columns} AS part FROM INFORMATION_SCHEMA.COLUMNS
@@ -27,8 +27,8 @@ public sealed partial class MySqlCatalog
             JOIN INFORMATION_SCHEMA.TABLES AS t ON CAST(t.TABLE_NAME AS BINARY) = CAST(m.TABLE_NAME AS BINARY)
             WHERE t.TABLE_SCHEMA = ?schema AND CAST(t.TABLE_SCHEMA AS BINARY) = CAST(?schema AS BINARY)
             ORDER BY t.TABLE_NAME, m.part, m.member_name
-            """, command => command.Parameters.AddWithValue("schema", schema),
-            row => new CatalogMemberPath(new DatabaseObject(schema, row.GetString(0),
-                row.GetString(1) is "VIEW" or "SYSTEM VIEW" ? DatabaseObjectKind.View : DatabaseObjectKind.Table),
-                (CatalogPart)row.GetInt32(2), row.GetString(3)), token);
+            """, Command => Command.Parameters.AddWithValue("schema", Schema),
+            Row => new CatalogMemberPath(new DatabaseObject(Schema, Row.GetString(0),
+                Row.GetString(1) is "VIEW" or "SYSTEM VIEW" ? DatabaseObjectKind.View : DatabaseObjectKind.Table),
+                (CatalogPart)Row.GetInt32(2), Row.GetString(3)), Token);
 }

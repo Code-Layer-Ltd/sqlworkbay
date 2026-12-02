@@ -7,15 +7,15 @@ namespace SqlWorkbay.Sqlite;
 public sealed class SqliteCatalog
 {
     private const string SchemaName = "main";
-    private readonly string _connectionString;
+    private readonly string ConnectionString;
 
-    public SqliteCatalog(string filePath)
+    public SqliteCatalog(string FilePath)
     {
-        string fullPath = Path.GetFullPath(filePath);
-        DatabaseName = Path.GetFileName(fullPath);
-        _connectionString = new SqliteConnectionStringBuilder
+        string FullPath = Path.GetFullPath(FilePath);
+        DatabaseName = Path.GetFileName(FullPath);
+        ConnectionString = new SqliteConnectionStringBuilder
         {
-            DataSource = fullPath,
+            DataSource = FullPath,
             Mode = SqliteOpenMode.ReadWrite,
             ForeignKeys = true,
             Pooling = false
@@ -24,112 +24,112 @@ public sealed class SqliteCatalog
 
     public string DatabaseName { get; }
 
-    public Task<IDatabaseSession> ConnectAsync(string? database, CancellationToken token) => Task.Run<IDatabaseSession>(() =>
+    public Task<IDatabaseSession> ConnectAsync(string? Database, CancellationToken Token) => Task.Run<IDatabaseSession>(() =>
     {
-        if (!string.IsNullOrEmpty(database))
+        if (!string.IsNullOrEmpty(Database))
         {
-            ValidateDatabase(database);
+            ValidateDatabase(Database);
         }
 
-        var connection = new SqliteConnection(_connectionString);
+        var Connection = new SqliteConnection(ConnectionString);
         try
         {
-            connection.Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = "PRAGMA main.schema_version;";
-            command.ExecuteScalar();
-            token.ThrowIfCancellationRequested();
-            return new DbQuerySession(connection, DatabaseName, _ => Task.FromResult(ReadTransactionState(connection)),
-                cancelCommand: runningCommand =>
+            Connection.Open();
+            using var Command = Connection.CreateCommand();
+            Command.CommandText = "PRAGMA main.schema_version;";
+            Command.ExecuteScalar();
+            Token.ThrowIfCancellationRequested();
+            return new DbQuerySession(Connection, DatabaseName, _ => Task.FromResult(ReadTransactionState(Connection)),
+                CancelCommand: RunningCommand =>
             {
-                if (runningCommand.Connection is SqliteConnection { Handle: { } handle })
+                if (RunningCommand.Connection is SqliteConnection { Handle: { } Handle })
                 {
-                    raw.sqlite3_interrupt(handle);
+                    raw.sqlite3_interrupt(Handle);
                 }
-            }, splitStatements: SqliteStatements.SplitStatements);
+            }, SplitStatements: SqliteStatements.SplitStatements);
         }
         catch
         {
-            connection.Dispose();
+            Connection.Dispose();
             throw;
         }
-    }, token);
+    }, Token);
 
-    private static TransactionState ReadTransactionState(SqliteConnection connection)
+    private static TransactionState ReadTransactionState(SqliteConnection Connection)
     {
-        return connection.Handle is not { } handle ? TransactionState.Unknown :
-            raw.sqlite3_get_autocommit(handle) == 0 ? TransactionState.Open : TransactionState.None;
+        return Connection.Handle is not { } Handle ? TransactionState.Unknown :
+            raw.sqlite3_get_autocommit(Handle) == 0 ? TransactionState.Open : TransactionState.None;
     }
 
-    public Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken token)
+    public Task<IReadOnlyList<string>> ListDatabasesAsync(CancellationToken Token)
     {
-        token.ThrowIfCancellationRequested();
+        Token.ThrowIfCancellationRequested();
         return Task.FromResult<IReadOnlyList<string>>([DatabaseName]);
     }
 
-    public async Task<IReadOnlyList<DatabaseObject>> ListObjectsAsync(string database, CancellationToken token)
+    public async Task<IReadOnlyList<DatabaseObject>> ListObjectsAsync(string Database, CancellationToken Token)
     {
-        ValidateDatabase(database);
-        var entries = await ReadAsync("PRAGMA main.table_list;", reader =>
-            (Name: reader.GetString(1), Type: reader.GetString(2)), token).ConfigureAwait(false);
-        return entries.Where(entry => entry.Type is "table" or "view" or "virtual" &&
-                !entry.Name.StartsWith("sqlite_", StringComparison.OrdinalIgnoreCase))
-            .OrderBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(entry => new DatabaseObject(SchemaName, entry.Name,
-                entry.Type == "view" ? DatabaseObjectKind.View : DatabaseObjectKind.Table, DatabaseName))
+        ValidateDatabase(Database);
+        var Entries = await ReadAsync("PRAGMA main.table_list;", Reader =>
+            (Name: Reader.GetString(1), Type: Reader.GetString(2)), Token).ConfigureAwait(false);
+        return Entries.Where(Entry => Entry.Type is "table" or "view" or "virtual" &&
+                !Entry.Name.StartsWith("sqlite_", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(Entry => Entry.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(Entry => new DatabaseObject(SchemaName, Entry.Name,
+                Entry.Type == "view" ? DatabaseObjectKind.View : DatabaseObjectKind.Table, DatabaseName))
             .ToArray();
     }
 
-    public Task<IReadOnlyList<CatalogColumn>> ListColumnsAsync(string database, string? schema, string table,
-        CancellationToken token)
+    public Task<IReadOnlyList<CatalogColumn>> ListColumnsAsync(string Database, string? Schema, string Table,
+        CancellationToken Token)
     {
-        token.ThrowIfCancellationRequested();
-        ValidateDatabase(database);
-        if (table.Contains('\0') ||
-            (!string.IsNullOrEmpty(schema) && !string.Equals(schema, SchemaName, StringComparison.OrdinalIgnoreCase)))
+        Token.ThrowIfCancellationRequested();
+        ValidateDatabase(Database);
+        if (Table.Contains('\0') ||
+            (!string.IsNullOrEmpty(Schema) && !string.Equals(Schema, SchemaName, StringComparison.OrdinalIgnoreCase)))
         {
             return Task.FromResult<IReadOnlyList<CatalogColumn>>([]);
         }
 
-        string quotedTable = SqliteStatements.QuoteIdentifier(table);
-        return ReadAsync($"PRAGMA main.table_xinfo({quotedTable});", reader =>
+        string QuotedTable = SqliteStatements.QuoteIdentifier(Table);
+        return ReadAsync($"PRAGMA main.table_xinfo({QuotedTable});", Reader =>
         {
-            string type = reader.GetString(2);
-            return new CatalogColumn(reader.GetString(1), type.Length > 0 ? type : "untyped");
-        }, token);
+            string Type = Reader.GetString(2);
+            return new CatalogColumn(Reader.GetString(1), Type.Length > 0 ? Type : "untyped");
+        }, Token);
     }
 
-    public Task<IReadOnlyList<CatalogMember>> ListIndexesAsync(DatabaseObject table, CancellationToken token)
+    public Task<IReadOnlyList<CatalogMember>> ListIndexesAsync(DatabaseObject Table, CancellationToken Token)
     {
-        ValidateDatabase(table.DatabaseName);
-        string quotedTable = SqliteStatements.QuoteIdentifier(table.Name);
-        return ReadAsync($"PRAGMA main.index_list({quotedTable});", reader =>
-            new CatalogMember(reader.GetString(1), CatalogMemberKind.Index,
-                reader.GetBoolean(2) ? "UNIQUE INDEX" : "INDEX"), token);
+        ValidateDatabase(Table.DatabaseName);
+        string QuotedTable = SqliteStatements.QuoteIdentifier(Table.Name);
+        return ReadAsync($"PRAGMA main.index_list({QuotedTable});", Reader =>
+            new CatalogMember(Reader.GetString(1), CatalogMemberKind.Index,
+                Reader.GetBoolean(2) ? "UNIQUE INDEX" : "INDEX"), Token);
     }
 
-    private Task<IReadOnlyList<T>> ReadAsync<T>(string sql, Func<SqliteDataReader, T> read, CancellationToken token) =>
+    private Task<IReadOnlyList<T>> ReadAsync<T>(string Sql, Func<SqliteDataReader, T> Read, CancellationToken Token) =>
         Task.Run<IReadOnlyList<T>>(() =>
     {
-        using var connection = new SqliteConnection(_connectionString);
-        connection.Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        using var reader = command.ExecuteReader();
-        var rows = new List<T>();
-        while (reader.Read())
+        using var Connection = new SqliteConnection(ConnectionString);
+        Connection.Open();
+        using var Command = Connection.CreateCommand();
+        Command.CommandText = Sql;
+        using var Reader = Command.ExecuteReader();
+        var Rows = new List<T>();
+        while (Reader.Read())
         {
-            token.ThrowIfCancellationRequested();
-            rows.Add(read(reader));
+            Token.ThrowIfCancellationRequested();
+            Rows.Add(Read(Reader));
         }
 
-        token.ThrowIfCancellationRequested();
-        return rows;
-    }, token);
+        Token.ThrowIfCancellationRequested();
+        return Rows;
+    }, Token);
 
-    private void ValidateDatabase(string database)
+    private void ValidateDatabase(string Database)
     {
-        if (!string.Equals(DatabaseName, database, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(DatabaseName, Database, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException("This connection can only open its selected SQLite file.");
         }

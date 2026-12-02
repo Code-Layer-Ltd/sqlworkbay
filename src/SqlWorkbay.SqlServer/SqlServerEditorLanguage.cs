@@ -6,38 +6,38 @@ namespace SqlWorkbay.SqlServer;
 public static class SqlServerEditorLanguage
 {
     public static IReadOnlyList<string> Keywords { get; } = Enum.GetValues<TSqlTokenType>()
-        .Where(IsKeyword).Select(type => type.ToString().ToUpperInvariant()).Append("GO").ToArray();
+        .Where(IsKeyword).Select(Type => Type.ToString().ToUpperInvariant()).Append("GO").ToArray();
 
-    public static IReadOnlyList<string> Functions { get; } = Array.AsReadOnly(new[]
-    {
+    public static IReadOnlyList<string> Functions { get; } = Array.AsReadOnly(
+    [
         "ABS", "AVG", "CAST", "COALESCE", "CONCAT", "CONVERT", "COUNT", "COUNT_BIG", "DATEADD", "DATEDIFF",
         "DATETRUNC", "DB_NAME", "FORMAT", "GETDATE", "GETUTCDATE", "IIF", "ISNULL", "JSON_QUERY", "JSON_VALUE",
         "LAG", "LEAD", "LEFT", "LEN", "LOWER", "LTRIM", "MAX", "MIN", "NEWID", "NULLIF", "OBJECT_ID", "REPLACE",
         "RIGHT", "ROUND", "ROW_NUMBER", "RTRIM", "STRING_AGG", "STRING_SPLIT", "SUBSTRING", "SUM", "SYSDATETIME",
         "SYSUTCDATETIME", "TRIM", "TRY_CAST", "TRY_CONVERT", "UPPER", "XACT_STATE"
-    });
+    ]);
 
     private static readonly HashSet<string> FunctionNames = new(Functions, StringComparer.OrdinalIgnoreCase);
 
-    public static SqlToken[] Tokenize(string sql, CancellationToken token = default)
+    public static SqlToken[] Tokenize(string Sql, CancellationToken Token = default)
     {
-        token.ThrowIfCancellationRequested();
-        var result = new List<SqlToken>();
-        int consumed = 0;
-        foreach (var lexeme in SqlServerLanguage.Tokenize(sql))
+        Token.ThrowIfCancellationRequested();
+        var Result = new List<SqlToken>();
+        int Consumed = 0;
+        foreach (var Lexeme in SqlServerLanguage.Tokenize(Sql))
         {
-            token.ThrowIfCancellationRequested();
-            if (lexeme.Text is not { Length: > 0 } text)
+            Token.ThrowIfCancellationRequested();
+            if (Lexeme.Text is not { Length: > 0 } Text)
             {
                 continue;
             }
-            consumed = Math.Max(consumed, lexeme.Offset + text.Length);
-            if (lexeme.TokenType == TSqlTokenType.WhiteSpace)
+            Consumed = Math.Max(Consumed, Lexeme.Offset + Text.Length);
+            if (Lexeme.TokenType == TSqlTokenType.WhiteSpace)
             {
                 continue;
             }
 
-            var kind = lexeme.TokenType switch
+            var Kind = Lexeme.TokenType switch
             {
                 TSqlTokenType.Go => SqlTokenKind.BatchSeparator,
                 TSqlTokenType.SingleLineComment or TSqlTokenType.MultilineComment => SqlTokenKind.Comment,
@@ -46,35 +46,35 @@ public static class SqlServerEditorLanguage
                 TSqlTokenType.Variable => SqlTokenKind.Variable,
                 TSqlTokenType.Integer or TSqlTokenType.Numeric or TSqlTokenType.Real or TSqlTokenType.HexLiteral or
                     TSqlTokenType.Money => SqlTokenKind.Number,
-                _ when FunctionNames.Contains(text) && IsCall(sql, consumed) => SqlTokenKind.Function,
-                _ when IsKeyword(lexeme.TokenType) => SqlTokenKind.Keyword,
+                _ when FunctionNames.Contains(Text) && IsCall(Sql, Consumed) => SqlTokenKind.Function,
+                _ when IsKeyword(Lexeme.TokenType) => SqlTokenKind.Keyword,
                 TSqlTokenType.Identifier or TSqlTokenType.PseudoColumn or TSqlTokenType.Label => SqlTokenKind.Identifier,
                 _ => SqlTokenKind.Symbol
             };
-            result.Add(new SqlToken(lexeme.Offset, text.Length, kind,
-                lexeme.TokenType != TSqlTokenType.SingleLineComment));
+            Result.Add(new SqlToken(Lexeme.Offset, Text.Length, Kind,
+                Lexeme.TokenType != TSqlTokenType.SingleLineComment));
         }
 
-        while (consumed < sql.Length && char.IsWhiteSpace(sql[consumed]))
+        while (Consumed < Sql.Length && char.IsWhiteSpace(Sql[Consumed]))
         {
-            consumed++;
+            Consumed++;
         }
-        if (consumed < sql.Length)
+        if (Consumed < Sql.Length)
         {
-            var tail = sql.AsSpan(consumed);
-            var kind = tail[0] is '[' or '"' ? SqlTokenKind.QuotedIdentifier :
-                tail[0] == '\'' || tail.StartsWith("N'", StringComparison.OrdinalIgnoreCase) ? SqlTokenKind.String :
-                tail.StartsWith("/*", StringComparison.Ordinal) ? SqlTokenKind.Comment : SqlTokenKind.Identifier;
-            result.Add(new SqlToken(consumed, tail.Length, kind, Complete: false));
+            var Tail = Sql.AsSpan(Consumed);
+            var Kind = Tail[0] is '[' or '"' ? SqlTokenKind.QuotedIdentifier :
+                Tail[0] == '\'' || Tail.StartsWith("N'", StringComparison.OrdinalIgnoreCase) ? SqlTokenKind.String :
+                Tail.StartsWith("/*", StringComparison.Ordinal) ? SqlTokenKind.Comment : SqlTokenKind.Identifier;
+            Result.Add(new SqlToken(Consumed, Tail.Length, Kind, Complete: false));
         }
-        return result.ToArray();
+        return Result.ToArray();
     }
 
-    private static bool IsKeyword(TSqlTokenType type) => type > TSqlTokenType.EndOfFile && type < TSqlTokenType.Bang;
+    private static bool IsKeyword(TSqlTokenType Type) => Type > TSqlTokenType.EndOfFile && Type < TSqlTokenType.Bang;
 
-    private static bool IsCall(string text, int start)
+    private static bool IsCall(string Text, int Start)
     {
-        var rest = text.AsSpan(start).TrimStart();
-        return rest.Length > 0 && rest[0] == '(';
+        var Rest = Text.AsSpan(Start).TrimStart();
+        return Rest.Length > 0 && Rest[0] == '(';
     }
 }

@@ -7,31 +7,31 @@ namespace SqlWorkbay.App;
 
 public partial class ExplorerDdlPreview : Window
 {
-    private readonly string _name;
-    private readonly Func<string, string?>? _buildSql;
-    private readonly DatabaseEngine? _createDatabaseEngine;
+    private readonly string ObjectNameField;
+    private readonly Func<string, string?>? BuildSql;
+    private readonly DatabaseEngine? CreateDatabaseEngine;
 
-    internal ExplorerDdlPreview(string target, DatabaseEngine engine)
-        : this(target, "", null, engine == DatabaseEngine.MySql ? MySqlStatements.CreateDatabase : SqlServerStatements.CreateDatabase, engine)
+    internal ExplorerDdlPreview(string Target, DatabaseEngine Engine)
+        : this(Target, "", null, Engine == DatabaseEngine.MySql ? MySqlStatements.CreateDatabase : SqlServerStatements.CreateDatabase, Engine)
     {
     }
 
-    internal ExplorerDdlPreview(string target, string name, string? dropSql, Func<string, string?>? buildSql,
-        DatabaseEngine? createDatabaseEngine = null)
+    internal ExplorerDdlPreview(string Target, string Name, string? DropSql, Func<string, string?>? BuildSqlArgument,
+        DatabaseEngine? CreateDatabaseEngineArgument = null)
     {
-        _name = name;
-        _buildSql = buildSql;
-        _createDatabaseEngine = createDatabaseEngine;
+        ObjectNameField = Name;
+        BuildSql = BuildSqlArgument;
+        CreateDatabaseEngine = CreateDatabaseEngineArgument;
         InitializeComponent();
-        ObjectName.Text = target;
-        if (buildSql is not null)
+        ObjectName.Text = Target;
+        if (BuildSqlArgument is not null)
         {
-            bool create = createDatabaseEngine is not null;
-            Title = create ? "New Database" : "Rename Object";
-            ApplyButton.Content = create ? "_Create" : "_Rename";
-            NameLabel.Content = create ? "_Database name" : "_New name";
+            bool Create = CreateDatabaseEngineArgument is not null;
+            Title = Create ? "New Database" : "Rename Object";
+            ApplyButton.Content = Create ? "_Create" : "_Rename";
+            NameLabel.Content = Create ? "_Database name" : "_New name";
             NameRow.Visibility = Visibility.Visible;
-            NewNameInput.Text = name;
+            NewNameInput.Text = Name;
             Loaded += (_, _) =>
             {
                 NewNameInput.Focus();
@@ -43,7 +43,7 @@ public partial class ExplorerDdlPreview : Window
             Title = "Drop Object";
             ApplyButton.Content = "_Drop";
             ApplyButton.SetResourceReference(ForegroundProperty, "Danger");
-            SqlPreview.Text = dropSql ?? "";
+            SqlPreview.Text = DropSql ?? "";
             ActionNote.Text = "Dropping this object is permanent. Review the SQL before continuing.";
             Loaded += (_, _) => CancelButton.Focus();
         }
@@ -53,27 +53,27 @@ public partial class ExplorerDdlPreview : Window
     internal string Sql => SqlPreview.Text;
     internal string NewName => NewNameInput.Text;
 
-    private void UpdatePreview(object sender, RoutedEventArgs e)
+    private void UpdatePreview(object Sender, RoutedEventArgs E)
     {
-        if (_buildSql is null || SqlPreview is null)
+        if (BuildSql is null || SqlPreview is null)
         {
             return;
         }
 
-        string name = NewNameInput.Text;
-        bool sqlServer = _createDatabaseEngine == DatabaseEngine.SqlServer;
-        bool valid = !string.IsNullOrWhiteSpace(name) && !name.Contains('\0') && (sqlServer
-            ? name.Length <= 128
-            : name.Length <= 64 && !name.EndsWith(' ') && !name.Any(char.IsSurrogate));
-        SqlPreview.Text = valid && name != _name ? _buildSql(name) ?? "" : "";
+        string Name = NewNameInput.Text;
+        bool SqlServer = CreateDatabaseEngine == DatabaseEngine.SqlServer;
+        bool Valid = !string.IsNullOrWhiteSpace(Name) && !Name.Contains('\0') && (SqlServer
+            ? Name.Length <= 128
+            : Name.Length <= 64 && !Name.EndsWith(' ') && !Name.Any(char.IsSurrogate));
+        SqlPreview.Text = Valid && Name != ObjectNameField ? BuildSql(Name) ?? "" : "";
         ApplyButton.IsEnabled = SqlPreview.Text.Length > 0;
-        ActionNote.Text = valid
-            ? (name == _name ? "Enter a different name to preview the SQL." : "")
-            : (sqlServer ? "Enter a SQL Server name with 1 to 128 characters." :
+        ActionNote.Text = Valid
+            ? (Name == ObjectNameField ? "Enter a different name to preview the SQL." : "")
+            : (SqlServer ? "Enter a SQL Server name with 1 to 128 characters." :
                 "Enter a MySQL name with 1 to 64 characters and no trailing space.");
     }
 
-    private void Confirm(object sender, RoutedEventArgs e)
+    private void Confirm(object Sender, RoutedEventArgs E)
     {
         if (SqlPreview.Text.Length > 0)
         {

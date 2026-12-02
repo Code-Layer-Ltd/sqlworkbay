@@ -5,17 +5,17 @@ namespace SqlWorkbay.App;
 
 public partial class QueryPane
 {
-    private string? _savedSql;
+    private string? SavedSql;
 
     internal Guid DocumentId { get; }
     internal int DocumentNumber { get; }
     internal SqlFileReference? DocumentFile { get; private set; }
-    internal string DefaultDocumentName => DocumentFile is { } file ? Path.GetFileName(file.Path) : $"Query {DocumentNumber}";
+    internal string DefaultDocumentName => DocumentFile is { } File ? Path.GetFileName(File.Path) : $"Query {DocumentNumber}";
     internal string DocumentName => DocumentTitle ?? DefaultDocumentName;
     internal string? DocumentTitle { get; private set; }
     internal bool IsPinned { get; private set; }
     internal bool DocumentChangedSinceSave { get; private set; }
-    internal bool HasUnsavedSql => Editor.Text != _savedSql;
+    internal bool HasUnsavedSql => Editor.Text != SavedSql;
     internal event Action? DocumentChanged;
 
     internal WorkbayServer? Server { get; private set; }
@@ -28,38 +28,38 @@ public partial class QueryPane
         : Target;
     internal ConnectionPreferences? DisconnectedConnection { get; private set; }
 
-    internal void RestoreContext(QueryDraft draft)
+    internal void RestoreContext(QueryDraft Draft)
     {
-        Engine = draft.Engine;
-        ProfileId = draft.ProfileId;
-        Target = draft.Target;
+        Engine = Draft.Engine;
+        ProfileId = Draft.ProfileId;
+        Target = Draft.Target;
         Editor.Engine = Engine;
     }
 
-    internal void AttachServer(WorkbayServer server)
+    internal void AttachServer(WorkbayServer TargetServer)
     {
-        if (Target is null && DocumentFile is null && !HasUnsavedSql && Engine != server.Engine &&
+        if (Target is null && DocumentFile is null && !HasUnsavedSql && Engine != TargetServer.Engine &&
             Editor.Text == DatabaseProviders.Get(Engine).Sample)
         {
-            Editor.Text = server.Provider.Sample;
-            _savedSql = Editor.Text;
+            Editor.Text = TargetServer.Provider.Sample;
+            SavedSql = Editor.Text;
             DocumentChangedSinceSave = false;
         }
-        Server = server;
+        Server = TargetServer;
         DisconnectedConnection = null;
-        Engine = server.Engine;
-        ProfileId = server.Preferences.ProfileId;
-        Target = server.Preferences.Endpoint;
+        Engine = TargetServer.Engine;
+        ProfileId = TargetServer.Preferences.ProfileId;
+        Target = TargetServer.Preferences.Endpoint;
         Editor.Engine = Engine;
-        Editor.QuoteIdentifier = server.Quote;
+        Editor.QuoteIdentifier = TargetServer.Quote;
         DocumentChanged?.Invoke();
     }
 
     internal void DetachServer()
     {
-        if (Server is { } server)
+        if (Server is { } TargetServer)
         {
-            DisconnectedConnection = server.Preferences with { Database = Database ?? "" };
+            DisconnectedConnection = TargetServer.Preferences with { Database = Database ?? "" };
         }
         Server = null;
         Editor.QuoteIdentifier = null;
@@ -69,36 +69,36 @@ public partial class QueryPane
 
     internal QueryDraft CaptureDraft()
     {
-        string sql = Editor.Text;
-        DocumentChangedSinceSave = sql != _savedSql;
-        return new QueryDraft(DocumentId, DocumentNumber, sql, DocumentFile, DocumentChangedSinceSave, DocumentTitle, IsPinned,
+        string Sql = Editor.Text;
+        DocumentChangedSinceSave = Sql != SavedSql;
+        return new QueryDraft(DocumentId, DocumentNumber, Sql, DocumentFile, DocumentChangedSinceSave, DocumentTitle, IsPinned,
             Engine, ProfileId, Target, Database);
     }
 
-    internal void RenameDocument(string? title)
+    internal void RenameDocument(string? Title)
     {
-        string? normalized = title?.Trim();
-        if (string.IsNullOrEmpty(normalized) || normalized == DefaultDocumentName)
+        string? Normalized = Title?.Trim();
+        if (string.IsNullOrEmpty(Normalized) || Normalized == DefaultDocumentName)
         {
-            normalized = null;
+            Normalized = null;
         }
-        if (DocumentTitle != normalized)
+        if (DocumentTitle != Normalized)
         {
-            DocumentTitle = normalized;
+            DocumentTitle = Normalized;
             DocumentChanged?.Invoke();
         }
     }
 
-    internal void SetPinned(bool pinned)
+    internal void SetPinned(bool Pinned)
     {
-        IsPinned = pinned;
+        IsPinned = Pinned;
         DocumentChanged?.Invoke();
     }
 
-    internal void MarkFileSaved(SqlFileReference file, string sql)
+    internal void MarkFileSaved(SqlFileReference File, string Sql)
     {
-        DocumentFile = file;
-        _savedSql = sql;
+        DocumentFile = File;
+        SavedSql = Sql;
         DocumentChangedSinceSave = HasUnsavedSql;
         DocumentChanged?.Invoke();
     }

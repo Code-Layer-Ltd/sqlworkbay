@@ -17,18 +17,18 @@ public interface IDatabaseSession : IAsyncDisposable
     string? CurrentDatabase { get; }
     bool IsConnected { get; }
 
-    Task ChangeDatabaseAsync(string database, CancellationToken cancellationToken);
+    Task ChangeDatabaseAsync(string Database, CancellationToken Token);
     Task<QuerySummary> ExecuteAsync(
-        string sql,
-        Func<QueryUpdate, ValueTask> publish,
-        CancellationToken cancellationToken,
-        int? defaultSelectLimit = null);
+        string Sql,
+        Func<QueryUpdate, ValueTask> Publish,
+        CancellationToken Token,
+        int? DefaultSelectLimit = null);
 }
 
 public interface ITransactionSession : IDatabaseSession
 {
-    Task<TransactionState> ReadTransactionStateAsync(CancellationToken cancellationToken);
-    Task EndTransactionAsync(bool commit, CancellationToken cancellationToken);
+    Task<TransactionState> ReadTransactionStateAsync(CancellationToken Token);
+    Task EndTransactionAsync(bool Commit, CancellationToken Token);
 }
 
 public enum TransactionState

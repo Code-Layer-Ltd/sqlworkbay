@@ -6,94 +6,94 @@ namespace SqlWorkbay.Mdb;
 internal sealed record MdbSelect(string Table, string? Alias, int? Top, IReadOnlyList<MdbProjection> Projection,
     IReadOnlyList<MdbPredicate> Where, IReadOnlyList<MdbSort> OrderBy)
 {
-    internal static MdbSelect Parse(string sql, CancellationToken token)
+    internal static MdbSelect Parse(string Sql, CancellationToken Token)
     {
-        var tokens = MdbEditorLanguage.Tokenize(sql, token);
-        if (tokens.Any(lexeme => lexeme is { Kind: SqlTokenKind.Comment, Complete: false }))
+        var Tokens = MdbEditorLanguage.Tokenize(Sql, Token);
+        if (Tokens.Any(Lexeme => Lexeme is { Kind: SqlTokenKind.Comment, Complete: false }))
         {
             throw new InvalidDataException("The Access MDB statement contains an unclosed block comment.");
         }
-        return new Parser(sql, tokens.Where(lexeme => lexeme.Kind != SqlTokenKind.Comment).ToArray()).Parse();
+        return new Parser(Sql, Tokens.Where(Lexeme => Lexeme.Kind != SqlTokenKind.Comment).ToArray()).Parse();
     }
 
-    private sealed class Parser(string sql, SqlToken[] tokens)
+    private sealed class Parser(string Sql, SqlToken[] Tokens)
     {
-        private int _index;
+        private int Index;
 
         internal MdbSelect Parse()
         {
             Require("SELECT");
-            int? top = null;
+            int? Top = null;
             if (Take("TOP"))
             {
                 if (!int.TryParse(ReadToken(SqlTokenKind.Number), NumberStyles.None, CultureInfo.InvariantCulture,
-                        out int limit) || limit <= 0)
+                        out int Limit) || Limit <= 0)
                 {
                     throw Error("TOP requires a positive whole number.");
                 }
-                top = limit;
+                Top = Limit;
             }
 
-            var projection = new List<MdbProjection>();
+            var Projection = new List<MdbProjection>();
             if (!Take("*"))
             {
                 do
                 {
-                    var column = ReadColumn();
-                    projection.Add(new MdbProjection(column, Take("AS") ? ReadName() : null));
+                    var Column = ReadColumn();
+                    Projection.Add(new MdbProjection(Column, Take("AS") ? ReadName() : null));
                 }
                 while (Take(","));
             }
 
             Require("FROM");
-            string table = ReadName();
-            string? alias = Take("AS") || IsName ? ReadName() : null;
+            string Table = ReadName();
+            string? Alias = Take("AS") || IsName ? ReadName() : null;
 
-            var predicates = new List<MdbPredicate>();
+            var Predicates = new List<MdbPredicate>();
             if (Take("WHERE"))
             {
                 do
                 {
-                    var column = ReadColumn();
+                    var Column = ReadColumn();
                     if (Take("IS"))
                     {
-                        var op = Take("NOT") ? MdbComparison.IsNotNull : MdbComparison.IsNull;
+                        var Op = Take("NOT") ? MdbComparison.IsNotNull : MdbComparison.IsNull;
                         Require("NULL");
-                        predicates.Add(new MdbPredicate(column, op, null));
+                        Predicates.Add(new MdbPredicate(Column, Op, null));
                     }
                     else
                     {
-                        var op = ReadComparison();
-                        object literal = op is MdbComparison.Like or MdbComparison.NotLike ? ReadLikePattern() : ReadLiteral();
-                        predicates.Add(new MdbPredicate(column, op, literal));
+                        var Op = ReadComparison();
+                        object Literal = Op is MdbComparison.Like or MdbComparison.NotLike ? ReadLikePattern() : ReadLiteral();
+                        Predicates.Add(new MdbPredicate(Column, Op, Literal));
                     }
                 }
                 while (Take("AND"));
             }
 
-            var order = new List<MdbSort>();
+            var Order = new List<MdbSort>();
             if (Take("ORDER"))
             {
                 Require("BY");
                 do
                 {
-                    var column = ReadColumn();
-                    bool descending = Take("DESC");
-                    if (!descending)
+                    var Column = ReadColumn();
+                    bool Descending = Take("DESC");
+                    if (!Descending)
                     {
                         Take("ASC");
                     }
-                    order.Add(new MdbSort(column, descending));
+                    Order.Add(new MdbSort(Column, Descending));
                 }
                 while (Take(","));
             }
 
             Take(";");
-            if (_index < tokens.Length)
+            if (Index < Tokens.Length)
             {
                 throw Error("Unexpected text after the SELECT statement.");
             }
-            return new MdbSelect(table, alias, top, projection, predicates, order);
+            return new MdbSelect(Table, Alias, Top, Projection, Predicates, Order);
         }
 
         private MdbComparison ReadComparison()
@@ -138,12 +138,12 @@ internal sealed record MdbSelect(string Table, string? Alias, int? Top, IReadOnl
 
         private string ReadLikePattern()
         {
-            if (!HasToken(SqlTokenKind.String) || sql[tokens[_index].Start] == '#')
+            if (!HasToken(SqlTokenKind.String) || Sql[Tokens[Index].Start] == '#')
             {
                 throw Error("LIKE requires a quoted text pattern.");
             }
-            string text = ReadToken(SqlTokenKind.String);
-            return Unquote(text, text[0]);
+            string Text = ReadToken(SqlTokenKind.String);
+            return Unquote(Text, Text[0]);
         }
 
         private object ReadLiteral()
@@ -159,38 +159,38 @@ internal sealed record MdbSelect(string Table, string? Alias, int? Top, IReadOnl
 
             if (HasToken(SqlTokenKind.String))
             {
-                string text = ReadToken(SqlTokenKind.String);
-                if (text[0] != '#')
+                string Text = ReadToken(SqlTokenKind.String);
+                if (Text[0] != '#')
                 {
-                    return Unquote(text, text[0]);
+                    return Unquote(Text, Text[0]);
                 }
-                return DateTime.TryParse(text.AsSpan(1, text.Length - 2), CultureInfo.InvariantCulture,
-                    DateTimeStyles.AllowWhiteSpaces, out var date)
-                    ? date : throw Error("Invalid Access date literal.");
+                return DateTime.TryParse(Text.AsSpan(1, Text.Length - 2), CultureInfo.InvariantCulture,
+                    DateTimeStyles.AllowWhiteSpaces, out var Date)
+                    ? Date : throw Error("Invalid Access date literal.");
             }
 
-            bool negative = Take("-");
-            if (!negative)
+            bool Negative = Take("-");
+            if (!Negative)
             {
                 Take("+");
             }
             if (HasToken(SqlTokenKind.Number))
             {
-                string number = (negative ? "-" : "") + ReadToken(SqlTokenKind.Number);
-                return new MdbNumber(number);
+                string Number = (Negative ? "-" : "") + ReadToken(SqlTokenKind.Number);
+                return new MdbNumber(Number);
             }
             throw Error("Expected a text, numeric, date, or Boolean literal.");
         }
 
         private MdbColumnReference ReadColumn()
         {
-            string first = ReadName();
-            return Take(".") ? new MdbColumnReference(ReadName(), first) : new MdbColumnReference(first, null);
+            string First = ReadName();
+            return Take(".") ? new MdbColumnReference(ReadName(), First) : new MdbColumnReference(First, null);
         }
 
         private bool IsBareName => HasToken(SqlTokenKind.Identifier) ||
-            HasToken(SqlTokenKind.Keyword) &&
-            SqlStatementLocator.IsWord(sql, tokens[_index], "LIKE");
+            (HasToken(SqlTokenKind.Keyword) &&
+            SqlStatementLocator.IsWord(Sql, Tokens[Index], "LIKE"));
 
         private bool IsName => IsBareName || HasToken(SqlTokenKind.QuotedIdentifier);
 
@@ -198,7 +198,7 @@ internal sealed record MdbSelect(string Table, string? Alias, int? Top, IReadOnl
         {
             if (IsBareName)
             {
-                return ReadToken(tokens[_index].Kind);
+                return ReadToken(Tokens[Index].Kind);
             }
             if (HasToken(SqlTokenKind.QuotedIdentifier))
             {
@@ -207,55 +207,55 @@ internal sealed record MdbSelect(string Table, string? Alias, int? Top, IReadOnl
             throw Error("Expected a table, column, or alias name.");
         }
 
-        private static string Unquote(string text, char delimiter) =>
-            text[1..^1].Replace(new string(delimiter, 2), delimiter.ToString(), StringComparison.Ordinal);
+        private static string Unquote(string Text, char Delimiter) =>
+            Text[1..^1].Replace(new string(Delimiter, 2), Delimiter.ToString(), StringComparison.Ordinal);
 
-        private bool HasToken(SqlTokenKind kind) =>
-            _index < tokens.Length && tokens[_index].Kind == kind && tokens[_index].Complete;
+        private bool HasToken(SqlTokenKind Kind) =>
+            Index < Tokens.Length && Tokens[Index].Kind == Kind && Tokens[Index].Complete;
 
-        private string ReadToken(SqlTokenKind kind)
+        private string ReadToken(SqlTokenKind Kind)
         {
-            if (!HasToken(kind))
+            if (!HasToken(Kind))
             {
-                throw Error($"Expected a {kind.ToString().ToLowerInvariant()}.");
+                throw Error($"Expected a {Kind.ToString().ToLowerInvariant()}.");
             }
-            var next = tokens[_index++];
-            return sql.Substring(next.Start, next.Length);
+            var Next = Tokens[Index++];
+            return Sql.Substring(Next.Start, Next.Length);
         }
 
-        private void Require(string value)
+        private void Require(string Value)
         {
-            if (!Take(value))
+            if (!Take(Value))
             {
-                throw Error($"Expected {value}.");
+                throw Error($"Expected {Value}.");
             }
         }
 
-        private bool Take(string value)
+        private bool Take(string Value)
         {
-            if (_index >= tokens.Length || !tokens[_index].Complete ||
-                !sql.AsSpan(tokens[_index].Start, tokens[_index].Length).Equals(value, StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
-            _index++;
-            return true;
-        }
-
-        private bool TakePair(char first, char second)
-        {
-            if (_index + 1 >= tokens.Length || tokens[_index].Length != 1 || tokens[_index + 1].Length != 1 ||
-                tokens[_index].End != tokens[_index + 1].Start ||
-                sql[tokens[_index].Start] != first || sql[tokens[_index + 1].Start] != second)
+            if (Index >= Tokens.Length || !Tokens[Index].Complete ||
+                !Sql.AsSpan(Tokens[Index].Start, Tokens[Index].Length).Equals(Value, StringComparison.OrdinalIgnoreCase))
             {
                 return false;
             }
-            _index += 2;
+            Index++;
             return true;
         }
 
-        private static NotSupportedException Error(string detail) =>
-            new($"Access MDB supports a single read-only SELECT from one table. {detail}");
+        private bool TakePair(char First, char Second)
+        {
+            if (Index + 1 >= Tokens.Length || Tokens[Index].Length != 1 || Tokens[Index + 1].Length != 1 ||
+                Tokens[Index].End != Tokens[Index + 1].Start ||
+                Sql[Tokens[Index].Start] != First || Sql[Tokens[Index + 1].Start] != Second)
+            {
+                return false;
+            }
+            Index += 2;
+            return true;
+        }
+
+        private static NotSupportedException Error(string Detail) =>
+            new($"Access MDB supports a single read-only SELECT from one table. {Detail}");
     }
 }
 

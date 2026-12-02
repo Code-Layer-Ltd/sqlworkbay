@@ -9,13 +9,13 @@ namespace SqlWorkbay.App;
 public partial class MainWindow
 {
     private const int ExplorerSearchLimit = 200;
-    private readonly Dictionary<ExplorerSearchSource, ExplorerDatabaseContents> _explorerCatalogs = [];
-    private readonly Dictionary<ExplorerSearchSource, ExplorerSearchDetails> _explorerDetails = [];
-    private ExplorerSearchSource[] _explorerSearchSources = [];
-    private CancellationTokenSource? _explorerSearchRequest;
-    private string? _explorerSearchFilter;
+    private readonly Dictionary<ExplorerSearchSource, ExplorerDatabaseContents> ExplorerCatalogs = [];
+    private readonly Dictionary<ExplorerSearchSource, ExplorerSearchDetails> ExplorerDetails = [];
+    private ExplorerSearchSource[] ExplorerSearchSources = [];
+    private CancellationTokenSource? ExplorerSearchRequest;
+    private string? ExplorerSearchFilter;
 
-    private void ExplorerSearchChanged(object sender, TextChangedEventArgs e)
+    private void ExplorerSearchChanged(object Sender, TextChangedEventArgs E)
     {
         if (ExplorerSearchPanel is not null)
         {
@@ -25,467 +25,467 @@ public partial class MainWindow
 
     private void UpdateExplorerSearch()
     {
-        string text = ExplorerSearchInput.Text.Trim();
-        bool showSearch = !_closing && ObjectTree.IsEnabled && text.Length > 0;
-        ExplorerSearchPanel.Visibility = showSearch ? Visibility.Visible : Visibility.Collapsed;
-        ObjectTree.Visibility = showSearch ? Visibility.Hidden : Visibility.Visible;
+        string Text = ExplorerSearchInput.Text.Trim();
+        bool ShowSearch = !IsClosing && ObjectTree.IsEnabled && Text.Length > 0;
+        ExplorerSearchPanel.Visibility = ShowSearch ? Visibility.Visible : Visibility.Collapsed;
+        ObjectTree.Visibility = ShowSearch ? Visibility.Hidden : Visibility.Visible;
 
-        if (!showSearch && _explorerSearchFilter is null && _explorerCatalogs.Count == 0)
+        if (!ShowSearch && ExplorerSearchFilter is null && ExplorerCatalogs.Count == 0)
         {
             return;
         }
-        var sources = _servers.Where(server => server.ExplorerLifetime is not null)
-            .SelectMany(server => server.DatabaseNodes.Values.Select(database =>
-                new ExplorerSearchSource(server, database, server.ExplorerLifetime!.Token, server.Completion))).ToArray();
-        bool sourcesChanged = !_explorerSearchSources.SequenceEqual(sources);
-        if (sourcesChanged)
+        var Sources = Servers.Where(Server => Server.ExplorerLifetime is not null)
+            .SelectMany(Server => Server.DatabaseNodes.Values.Select(Database =>
+                new ExplorerSearchSource(Server, Database, Server.ExplorerLifetime!.Token, Server.Completion))).ToArray();
+        bool SourcesChanged = !ExplorerSearchSources.SequenceEqual(Sources);
+        if (SourcesChanged)
         {
-            var current = sources.ToHashSet();
-            foreach (var source in _explorerCatalogs.Keys.Where(source => !current.Contains(source)).ToArray())
+            var Current = Sources.ToHashSet();
+            foreach (var Source in ExplorerCatalogs.Keys.Where(Source => !Current.Contains(Source)).ToArray())
             {
-                _explorerCatalogs.Remove(source);
-                _explorerDetails.Remove(source);
+                ExplorerCatalogs.Remove(Source);
+                ExplorerDetails.Remove(Source);
             }
-            _explorerSearchSources = sources;
+            ExplorerSearchSources = Sources;
         }
-        if (!sourcesChanged && _explorerSearchFilter == (showSearch ? text : null))
+        if (!SourcesChanged && ExplorerSearchFilter == (ShowSearch ? Text : null))
         {
             return;
         }
 
-        _explorerSearchRequest?.Cancel();
-        _explorerSearchRequest = null;
-        _explorerSearchFilter = showSearch ? text : null;
+        ExplorerSearchRequest?.Cancel();
+        ExplorerSearchRequest = null;
+        ExplorerSearchFilter = ShowSearch ? Text : null;
         ExplorerSearchResults.ItemsSource = null;
-        if (showSearch)
+        if (ShowSearch)
         {
             ExplorerSearchScopeLabel.Text = "All connected databases";
-            _ = SearchExplorerAsync(sources, text);
+            _ = SearchExplorerAsync(Sources, Text);
         }
     }
 
-    private async Task SearchExplorerAsync(ExplorerSearchSource[] sources, string text)
+    private async Task SearchExplorerAsync(ExplorerSearchSource[] Sources, string Text)
     {
-        using var request = new CancellationTokenSource();
-        var token = request.Token;
-        _explorerSearchRequest = request;
-        var hits = new List<ExplorerSearchHit>();
-        bool incomplete = false;
+        using var Request = new CancellationTokenSource();
+        var Token = Request.Token;
+        ExplorerSearchRequest = Request;
+        var Hits = new List<ExplorerSearchHit>();
+        bool Incomplete = false;
         try
         {
-            foreach (var source in sources)
+            foreach (var Source in Sources)
             {
-                Add(new ExplorerSearchHit(source, source.Database.Name, source.Database.Name, ExplorerNodeKind.Database));
+                Add(new ExplorerSearchHit(Source, Source.Database.Name, Source.Database.Name, ExplorerNodeKind.Database));
             }
-            ShowExplorerSearchResults(hits, searching: true, incomplete);
-            await Task.Delay(180, token);
+            ShowExplorerSearchResults(Hits, Searching: true, Incomplete);
+            await Task.Delay(180, Token);
 
-            var catalogs = new List<(ExplorerSearchSource Source, ExplorerDatabaseContents Contents)>();
-            foreach (var group in sources.Chunk(4))
+            var Catalogs = new List<(ExplorerSearchSource Source, ExplorerDatabaseContents Contents)>();
+            foreach (var Group in Sources.Chunk(4))
             {
-                var loaded = await Task.WhenAll(group.Select(source => ReadSearchCatalogAsync(source, token)));
-                token.ThrowIfCancellationRequested();
-                foreach (var (source, contents) in loaded)
+                var Loaded = await Task.WhenAll(Group.Select(Source => ReadSearchCatalogAsync(Source, Token)));
+                Token.ThrowIfCancellationRequested();
+                foreach (var (Source, Contents) in Loaded)
                 {
-                    if (contents is null)
+                    if (Contents is null)
                     {
-                        incomplete = true;
+                        Incomplete = true;
                         continue;
                     }
-                    catalogs.Add((source, contents));
-                    foreach (string schema in contents.Schemas ?? [])
+                    Catalogs.Add((Source, Contents));
+                    foreach (string Schema in Contents.Schemas ?? [])
                     {
-                        if (schema.Length > 0)
+                        if (Schema.Length > 0)
                         {
-                            Add(new ExplorerSearchHit(source, schema, schema, ExplorerNodeKind.Schema));
+                            Add(new ExplorerSearchHit(Source, Schema, Schema, ExplorerNodeKind.Schema));
                         }
                     }
-                    foreach (var item in contents.Objects)
+                    foreach (var Item in Contents.Objects)
                     {
-                        Add(new ExplorerSearchHit(source, item.Name, ObjectLabel(source, item),
-                            item.Kind == DatabaseObjectKind.View ? ExplorerNodeKind.View : ExplorerNodeKind.Table, item));
+                        Add(new ExplorerSearchHit(Source, Item.Name, ObjectLabel(Source, Item),
+                            Item.Kind == DatabaseObjectKind.View ? ExplorerNodeKind.View : ExplorerNodeKind.Table, Item));
                     }
                 }
-                ShowExplorerSearchResults(hits, searching: true, incomplete);
+                ShowExplorerSearchResults(Hits, Searching: true, Incomplete);
             }
 
-            foreach (var (source, contents) in catalogs)
+            foreach (var (Source, Contents) in Catalogs)
             {
-                if (hits.Count > ExplorerSearchLimit)
+                if (Hits.Count > ExplorerSearchLimit)
                 {
                     break;
                 }
-                if (!_explorerDetails.TryGetValue(source, out var details))
+                if (!ExplorerDetails.TryGetValue(Source, out var Details))
                 {
-                    using var load = CancellationTokenSource.CreateLinkedTokenSource(source.Lifetime, token);
+                    using var Load = CancellationTokenSource.CreateLinkedTokenSource(Source.Lifetime, Token);
                     try
                     {
-                        details = await ReadExplorerSearchDetailsAsync(source, contents, load.Token);
+                        Details = await ReadExplorerSearchDetailsAsync(Source, Contents, Load.Token);
                     }
-                    catch (OperationCanceledException) when (source.Lifetime.IsCancellationRequested)
+                    catch (OperationCanceledException) when (Source.Lifetime.IsCancellationRequested)
                     {
                         continue;
                     }
-                    token.ThrowIfCancellationRequested();
-                    _explorerDetails[source] = details;
+                    Token.ThrowIfCancellationRequested();
+                    ExplorerDetails[Source] = Details;
                 }
-                incomplete |= details.Incomplete;
-                foreach (var hit in details.Hits)
+                Incomplete |= Details.Incomplete;
+                foreach (var Hit in Details.Hits)
                 {
-                    Add(hit);
+                    Add(Hit);
                 }
-                ShowExplorerSearchResults(hits, searching: true, incomplete);
+                ShowExplorerSearchResults(Hits, Searching: true, Incomplete);
             }
 
-            token.ThrowIfCancellationRequested();
-            ShowExplorerSearchResults(hits, searching: false, incomplete);
+            Token.ThrowIfCancellationRequested();
+            ShowExplorerSearchResults(Hits, Searching: false, Incomplete);
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        catch (OperationCanceledException) when (Token.IsCancellationRequested)
         {
         }
         finally
         {
-            if (ReferenceEquals(_explorerSearchRequest, request))
+            if (ReferenceEquals(ExplorerSearchRequest, Request))
             {
-                _explorerSearchRequest = null;
+                ExplorerSearchRequest = null;
             }
         }
 
-        void Add(ExplorerSearchHit hit)
+        void Add(ExplorerSearchHit Hit)
         {
-            if (hits.Count <= ExplorerSearchLimit && (hit.Name.Contains(text, StringComparison.OrdinalIgnoreCase) ||
-                text.Contains('.') && $"{hit.Source.Database.Name}.{hit.Label}".Contains(text, StringComparison.OrdinalIgnoreCase)))
+            if (Hits.Count <= ExplorerSearchLimit && (Hit.Name.Contains(Text, StringComparison.OrdinalIgnoreCase) ||
+                (Text.Contains('.') && $"{Hit.Source.Database.Name}.{Hit.Label}".Contains(Text, StringComparison.OrdinalIgnoreCase))))
             {
-                hits.Add(hit);
+                Hits.Add(Hit);
             }
         }
     }
 
     private async Task<(ExplorerSearchSource Source, ExplorerDatabaseContents? Contents)> ReadSearchCatalogAsync(
-        ExplorerSearchSource source, CancellationToken token)
+        ExplorerSearchSource Source, CancellationToken Token)
     {
-        if (_explorerCatalogs.TryGetValue(source, out var cached))
+        if (ExplorerCatalogs.TryGetValue(Source, out var Cached))
         {
-            return (source, cached);
+            return (Source, Cached);
         }
-        using var load = CancellationTokenSource.CreateLinkedTokenSource(source.Lifetime, token);
+        using var Load = CancellationTokenSource.CreateLinkedTokenSource(Source.Lifetime, Token);
         try
         {
-            var contents = await ReadExplorerDatabaseAsync(source.Server, source.Database.Name, load.Token);
-            load.Token.ThrowIfCancellationRequested();
-            _explorerCatalogs[source] = contents;
-            return (source, contents);
+            var Contents = await ReadExplorerDatabaseAsync(Source.Server, Source.Database.Name, Load.Token);
+            Load.Token.ThrowIfCancellationRequested();
+            ExplorerCatalogs[Source] = Contents;
+            return (Source, Contents);
         }
-        catch (Exception) when (!token.IsCancellationRequested)
+        catch (Exception) when (!Token.IsCancellationRequested)
         {
-            return (source, null);
+            return (Source, null);
         }
     }
 
-    private static async Task<ExplorerSearchDetails> ReadExplorerSearchDetailsAsync(ExplorerSearchSource source,
-        ExplorerDatabaseContents contents, CancellationToken token)
+    private static async Task<ExplorerSearchDetails> ReadExplorerSearchDetailsAsync(ExplorerSearchSource Source,
+        ExplorerDatabaseContents Contents, CancellationToken Token)
     {
-        var hits = new List<ExplorerSearchHit>();
-        bool incomplete = false;
-        IReadOnlyList<CatalogMemberPath>? members = null;
+        var Hits = new List<ExplorerSearchHit>();
+        bool Incomplete = false;
+        IReadOnlyList<CatalogMemberPath>? Members = null;
         try
         {
-            members = await source.Server.Connection.ListMemberPathsAsync(source.Database.Name, token);
+            Members = await Source.Server.Connection.ListMemberPathsAsync(Source.Database.Name, Token);
         }
-        catch (Exception) when (!token.IsCancellationRequested)
+        catch (Exception) when (!Token.IsCancellationRequested)
         {
             // Some connections only allow the per-object metadata requests.
         }
-        if (members is not null)
+        if (Members is not null)
         {
-            hits.AddRange(members.Select(path => MemberHit(path.Item, path.Part, path.Name)));
+            Hits.AddRange(Members.Select(Path => MemberHit(Path.Item, Path.Part, Path.Name)));
         }
         else
         {
-            foreach (var group in contents.Objects.Chunk(4))
+            foreach (var Group in Contents.Objects.Chunk(4))
             {
-                var results = await Task.WhenAll(group.Select(ReadMembersAsync));
-                foreach (var result in results)
+                var Results = await Task.WhenAll(Group.Select(ReadMembersAsync));
+                foreach (var Result in Results)
                 {
-                    hits.AddRange(result.Hits);
-                    incomplete |= result.Incomplete;
+                    Hits.AddRange(Result.Hits);
+                    Incomplete |= Result.Incomplete;
                 }
             }
         }
 
-        if (source.Server.Supports(DatabaseFeatures.Routines))
+        if (Source.Server.Supports(DatabaseFeatures.Routines))
         {
-            foreach (string schema in contents.Schemas ?? [source.Database.Name])
+            foreach (string Schema in Contents.Schemas ?? [Source.Database.Name])
             {
-                foreach (var kind in new[] { DatabaseObjectKind.Procedure, DatabaseObjectKind.Function })
+                foreach (var Kind in new[] { DatabaseObjectKind.Procedure, DatabaseObjectKind.Function })
                 {
                     try
                     {
-                        var routines = await source.Server.ListRoutinesAsync(source.Database.Name, schema, kind, token);
-                        hits.AddRange(routines.Select(item => new ExplorerSearchHit(source, item.Name, ObjectLabel(source, item),
-                            ExplorerNodeKind.Routine, item)));
+                        var Routines = await Source.Server.ListRoutinesAsync(Source.Database.Name, Schema, Kind, Token);
+                        Hits.AddRange(Routines.Select(Item => new ExplorerSearchHit(Source, Item.Name, ObjectLabel(Source, Item),
+                            ExplorerNodeKind.Routine, Item)));
                     }
-                    catch (Exception) when (!token.IsCancellationRequested)
+                    catch (Exception) when (!Token.IsCancellationRequested)
                     {
-                        incomplete = true;
+                        Incomplete = true;
                     }
                 }
             }
         }
-        token.ThrowIfCancellationRequested();
-        return new ExplorerSearchDetails(hits.Distinct().ToArray(), incomplete);
+        Token.ThrowIfCancellationRequested();
+        return new ExplorerSearchDetails(Hits.Distinct().ToArray(), Incomplete);
 
-        ExplorerSearchHit MemberHit(DatabaseObject item, CatalogPart part, string name) =>
-            new(source, name, $"{ObjectLabel(source, item)}.{name}", ExplorerNodeKind.TableMember, item, part);
+        ExplorerSearchHit MemberHit(DatabaseObject Item, CatalogPart Part, string Name) =>
+            new(Source, Name, $"{ObjectLabel(Source, Item)}.{Name}", ExplorerNodeKind.TableMember, Item, Part);
 
-        async Task<ExplorerSearchDetails> ReadMembersAsync(DatabaseObject item)
+        async Task<ExplorerSearchDetails> ReadMembersAsync(DatabaseObject Item)
         {
-            var matches = new List<ExplorerSearchHit>();
-            bool failed = false;
-            foreach (var part in source.Server.TableParts(item.Kind))
+            var Matches = new List<ExplorerSearchHit>();
+            bool Failed = false;
+            foreach (var Part in Source.Server.TableParts(Item.Kind))
             {
                 try
                 {
-                    var entries = await source.Server.ListTableMembersAsync(item, part, token);
-                    matches.AddRange(entries.Select(member => MemberHit(item, part, member.Name)));
+                    var Entries = await Source.Server.ListTableMembersAsync(Item, Part, Token);
+                    Matches.AddRange(Entries.Select(Member => MemberHit(Item, Part, Member.Name)));
                 }
-                catch (Exception) when (!token.IsCancellationRequested)
+                catch (Exception) when (!Token.IsCancellationRequested)
                 {
-                    failed = true;
+                    Failed = true;
                 }
             }
-            return new ExplorerSearchDetails(matches, failed);
+            return new ExplorerSearchDetails(Matches, Failed);
         }
     }
 
-    private static string ObjectLabel(ExplorerSearchSource source, DatabaseObject item) =>
-        source.Server.Supports(DatabaseFeatures.Schemas) && item.Schema.Length > 0 ? $"{item.Schema}.{item.Name}" : item.Name;
+    private static string ObjectLabel(ExplorerSearchSource Source, DatabaseObject Item) =>
+        Source.Server.Supports(DatabaseFeatures.Schemas) && Item.Schema.Length > 0 ? $"{Item.Schema}.{Item.Name}" : Item.Name;
 
-    private void ShowExplorerSearchResults(List<ExplorerSearchHit> hits, bool searching, bool incomplete)
+    private void ShowExplorerSearchResults(List<ExplorerSearchHit> Hits, bool Searching, bool Incomplete)
     {
-        var previous = ExplorerSearchResults.SelectedItem as ExplorerSearchHit;
-        if (ExplorerSearchResults.Items.Count != Math.Min(hits.Count, ExplorerSearchLimit))
+        var Previous = ExplorerSearchResults.SelectedItem as ExplorerSearchHit;
+        if (ExplorerSearchResults.Items.Count != Math.Min(Hits.Count, ExplorerSearchLimit))
         {
-            var visible = hits.Take(ExplorerSearchLimit).ToArray();
-            ExplorerSearchResults.ItemsSource = visible;
-            ExplorerSearchResults.SelectedItem = visible.FirstOrDefault(hit => hit == previous) ?? visible.FirstOrDefault();
+            var Visible = Hits.Take(ExplorerSearchLimit).ToArray();
+            ExplorerSearchResults.ItemsSource = Visible;
+            ExplorerSearchResults.SelectedItem = Visible.FirstOrDefault(Hit => Hit == Previous) ?? Visible.FirstOrDefault();
         }
-        ExplorerSearchStatus.Text = (hits.Count, searching) switch
+        ExplorerSearchStatus.Text = (Hits.Count, searching: Searching) switch
         {
-            (> ExplorerSearchLimit, _) => $"First {ExplorerSearchLimit:N0} matches. Refine the search to narrow the results.",
+            ( > ExplorerSearchLimit, _) => $"First {ExplorerSearchLimit:N0} matches. Refine the search to narrow the results.",
             (0, true) => "Searching…",
-            (_, true) => $"Searching… {hits.Count:N0} found",
+            (_, true) => $"Searching… {Hits.Count:N0} found",
             (0, false) => "No matching objects.",
             (1, false) => "1 match",
-            _ => $"{hits.Count:N0} matches"
+            _ => $"{Hits.Count:N0} matches"
         };
-        if (incomplete && !searching)
+        if (Incomplete && !Searching)
         {
             ExplorerSearchStatus.Text += Environment.NewLine + "Some metadata could not be searched.";
         }
     }
 
-    private void ClearExplorerSearch(object sender, RoutedEventArgs e)
+    private void ClearExplorerSearch(object Sender, RoutedEventArgs E)
     {
         ExplorerSearchInput.Clear();
         ExplorerSearchInput.Focus();
     }
 
-    private async void ExplorerSearchKeyDown(object sender, KeyEventArgs e)
+    private async void ExplorerSearchKeyDownAsync(object Sender, KeyEventArgs E)
     {
-        if (e.Key == Key.Escape && ExplorerSearchInput.Text.Length > 0)
+        if (E.Key == Key.Escape && ExplorerSearchInput.Text.Length > 0)
         {
-            ClearExplorerSearch(sender, e);
-            e.Handled = true;
+            ClearExplorerSearch(Sender, E);
+            E.Handled = true;
         }
-        else if (e.Key == Key.Enter && ExplorerSearchResults.SelectedItem is ExplorerSearchHit hit)
+        else if (E.Key == Key.Enter && ExplorerSearchResults.SelectedItem is ExplorerSearchHit Hit)
         {
-            e.Handled = true;
-            await RevealExplorerSearchHitAsync(hit);
+            E.Handled = true;
+            await RevealExplorerSearchHitAsync(Hit);
         }
-        else if (e.Key == Key.Down && ReferenceEquals(sender, ExplorerSearchInput) &&
-            ExplorerSearchResults.SelectedItem is ExplorerSearchHit first)
+        else if (E.Key == Key.Down && ReferenceEquals(Sender, ExplorerSearchInput) &&
+            ExplorerSearchResults.SelectedItem is ExplorerSearchHit First)
         {
-            ExplorerSearchResults.ScrollIntoView(first);
+            ExplorerSearchResults.ScrollIntoView(First);
             ExplorerSearchResults.UpdateLayout();
-            (ExplorerSearchResults.ItemContainerGenerator.ContainerFromItem(first) as ListBoxItem)?.Focus();
-            e.Handled = true;
+            (ExplorerSearchResults.ItemContainerGenerator.ContainerFromItem(First) as ListBoxItem)?.Focus();
+            E.Handled = true;
         }
     }
 
-    private async void RevealExplorerSearchResult(object sender, MouseButtonEventArgs e)
+    private async void RevealExplorerSearchResultAsync(object Sender, MouseButtonEventArgs E)
     {
-        if (e.ChangedButton == MouseButton.Left &&
-            FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject)?.DataContext is ExplorerSearchHit hit)
+        if (E.ChangedButton == MouseButton.Left &&
+            FindAncestor<ListBoxItem>(E.OriginalSource as DependencyObject)?.DataContext is ExplorerSearchHit Hit)
         {
-            e.Handled = true;
-            await RevealExplorerSearchHitAsync(hit);
+            E.Handled = true;
+            await RevealExplorerSearchHitAsync(Hit);
         }
     }
 
-    private async Task RevealExplorerSearchHitAsync(ExplorerSearchHit hit)
+    private async Task RevealExplorerSearchHitAsync(ExplorerSearchHit Hit)
     {
-        var source = hit.Source;
-        if (!_explorerSearchSources.Contains(source) || source.Server.Root is not { } root ||
-            root.Children.FirstOrDefault(node => node.Kind == ExplorerNodeKind.DatabasesFolder) is not { } databases ||
-            !databases.Children.Contains(source.Database))
+        var Source = Hit.Source;
+        if (!ExplorerSearchSources.Contains(Source) || Source.Server.Root is not { } Root ||
+            Root.Children.FirstOrDefault(Node => Node.Kind == ExplorerNodeKind.DatabasesFolder) is not { } Databases ||
+            !Databases.Children.Contains(Source.Database))
         {
             return;
         }
-        string? text = _explorerSearchFilter;
-        var path = new List<ExplorerNode> { root, databases, source.Database };
+        string? Text = ExplorerSearchFilter;
+        var Path = new List<ExplorerNode> { Root, Databases, Source.Database };
         try
         {
-            if (hit.Kind != ExplorerNodeKind.Database && !await AppendExplorerObjectPathAsync(path, hit))
+            if (Hit.Kind != ExplorerNodeKind.Database && !await AppendExplorerObjectPathAsync(Path, Hit))
             {
-                if (_explorerSearchFilter == text)
+                if (ExplorerSearchFilter == Text)
                 {
                     ExplorerSearchStatus.Text = "This object could not be opened. Refresh Object Explorer and try again.";
                 }
                 return;
             }
         }
-        catch (OperationCanceledException) when (source.Lifetime.IsCancellationRequested)
+        catch (OperationCanceledException) when (Source.Lifetime.IsCancellationRequested)
         {
             return;
         }
-        if (_explorerSearchFilter == text && _explorerSearchSources.Contains(source))
+        if (ExplorerSearchFilter == Text && ExplorerSearchSources.Contains(Source))
         {
             ExplorerSearchInput.Clear();
-            RevealExplorerPath(path);
+            RevealExplorerPath(Path);
         }
     }
 
-    private async Task<bool> AppendExplorerObjectPathAsync(List<ExplorerNode> path, ExplorerSearchHit hit)
+    private async Task<bool> AppendExplorerObjectPathAsync(List<ExplorerNode> Path, ExplorerSearchHit Hit)
     {
-        var source = hit.Source;
-        var database = source.Database;
-        var token = source.Lifetime;
-        string schemaName = hit.Item?.Schema ?? hit.Name;
-        var schema = FindSchema();
-        _explorerCatalogs.TryGetValue(source, out var contents);
-        if (contents is not null && (database.NeedsLoad || (schema is null && contents.Schemas is not null &&
-            (contents.Schemas.Contains(schemaName, StringComparer.Ordinal) || (schemaName.Length > 0 &&
-                contents.Objects.Any(item => item.Schema == schemaName))))))
+        var Source = Hit.Source;
+        var Database = Source.Database;
+        var Token = Source.Lifetime;
+        string SchemaName = Hit.Item?.Schema ?? Hit.Name;
+        var Schema = FindSchema();
+        ExplorerCatalogs.TryGetValue(Source, out var Contents);
+        if (Contents is not null && (Database.NeedsLoad || (Schema is null && Contents.Schemas is not null &&
+            (Contents.Schemas.Contains(SchemaName, StringComparer.Ordinal) || (SchemaName.Length > 0 &&
+                Contents.Objects.Any(Item => Item.Schema == SchemaName))))))
         {
-            int version = database.BeginLoad(showPlaceholder: false);
-            database.SetObjects(contents.Objects, contents.Schemas);
-            database.FinishLoad(version);
-            schema = FindSchema();
+            int Version = Database.BeginLoad(ShowPlaceholder: false);
+            Database.SetObjects(Contents.Objects, Contents.Schemas);
+            Database.FinishLoad(Version);
+            Schema = FindSchema();
         }
 
-        if (schema is not null)
+        if (Schema is not null)
         {
-            path.Add(schema);
+            Path.Add(Schema);
         }
-        if (hit.Item is not { } item)
+        if (Hit.Item is not { } Item)
         {
-            return schema is not null;
+            return Schema is not null;
         }
-        var parent = schema ?? database;
-        var folder = parent.Children.FirstOrDefault(node => item.Kind switch
+        var Parent = Schema ?? Database;
+        var Folder = Parent.Children.FirstOrDefault(Node => Item.Kind switch
         {
-            DatabaseObjectKind.Table => node.Kind == ExplorerNodeKind.TablesFolder,
-            DatabaseObjectKind.View => node.Kind == ExplorerNodeKind.ViewsFolder,
-            _ => node.RoutineKind == item.Kind
+            DatabaseObjectKind.Table => Node.Kind == ExplorerNodeKind.TablesFolder,
+            DatabaseObjectKind.View => Node.Kind == ExplorerNodeKind.ViewsFolder,
+            _ => Node.RoutineKind == Item.Kind
         });
-        if (folder is null)
+        if (Folder is null)
         {
             return false;
         }
-        path.Add(folder);
-        var target = folder.Children.FirstOrDefault(node => node.Item == item);
-        if (target is null)
+        Path.Add(Folder);
+        var Target = Folder.Children.FirstOrDefault(Node => Node.Item == Item);
+        if (Target is null)
         {
-            if (folder.Kind == ExplorerNodeKind.RoutineFolder)
+            if (Folder.Kind == ExplorerNodeKind.RoutineFolder)
             {
-                await LoadExplorerNodeAsync(source.Server, folder, token);
+                await LoadExplorerNodeAsync(Source.Server, Folder, Token);
             }
-            else if (contents is not null)
+            else if (Contents is not null)
             {
-                folder.UpdateCatalogObjects(contents.Objects);
+                Folder.UpdateCatalogObjects(Contents.Objects);
             }
-            target = folder.Children.FirstOrDefault(node => node.Item == item);
+            Target = Folder.Children.FirstOrDefault(Node => Node.Item == Item);
         }
-        if (target is null)
+        if (Target is null)
         {
             return false;
         }
-        path.Add(target);
-        if (hit.Part is not { } part)
+        Path.Add(Target);
+        if (Hit.Part is not { } Part)
         {
             return true;
         }
-        if (target.NeedsLoad)
+        if (Target.NeedsLoad)
         {
-            target.SetTableFolders();
+            Target.SetTableFolders();
         }
-        if (target.Children.FirstOrDefault(node => node.TablePart == part) is not { } partFolder)
-        {
-            return false;
-        }
-        var member = partFolder.Children.FirstOrDefault(node => node.Member?.Name == hit.Name);
-        if (member is null)
-        {
-            await LoadExplorerNodeAsync(source.Server, partFolder, token);
-            member = partFolder.Children.FirstOrDefault(node => node.Member?.Name == hit.Name);
-        }
-        if (member is null)
+        if (Target.Children.FirstOrDefault(Node => Node.TablePart == Part) is not { } PartFolder)
         {
             return false;
         }
-        path.Add(partFolder);
-        path.Add(member);
+        var Member = PartFolder.Children.FirstOrDefault(Node => Node.Member?.Name == Hit.Name);
+        if (Member is null)
+        {
+            await LoadExplorerNodeAsync(Source.Server, PartFolder, Token);
+            Member = PartFolder.Children.FirstOrDefault(Node => Node.Member?.Name == Hit.Name);
+        }
+        if (Member is null)
+        {
+            return false;
+        }
+        Path.Add(PartFolder);
+        Path.Add(Member);
         return true;
 
-        ExplorerNode? FindSchema() => database.Children.FirstOrDefault(node => node.Kind == ExplorerNodeKind.Schema &&
-            node.Schema == schemaName);
+        ExplorerNode? FindSchema() => Database.Children.FirstOrDefault(Node => Node.Kind == ExplorerNodeKind.Schema &&
+            Node.Schema == SchemaName);
     }
 
-    private void RevealExplorerPath(IReadOnlyList<ExplorerNode> path)
+    private void RevealExplorerPath(IReadOnlyList<ExplorerNode> Path)
     {
-        ItemsControl parent = ObjectTree;
-        foreach (var node in path)
+        ItemsControl Parent = ObjectTree;
+        foreach (var Node in Path)
         {
-            int index = parent.Items.IndexOf(node);
-            if (index < 0)
+            int Index = Parent.Items.IndexOf(Node);
+            if (Index < 0)
             {
                 return;
             }
-            parent.UpdateLayout();
-            if (parent.ItemContainerGenerator.ContainerFromIndex(index) is not TreeViewItem)
+            Parent.UpdateLayout();
+            if (Parent.ItemContainerGenerator.ContainerFromIndex(Index) is not TreeViewItem)
             {
-                FindItemsPanel(parent)?.BringIndexIntoViewPublic(index);
-                parent.UpdateLayout();
+                FindItemsPanel(Parent)?.BringIndexIntoViewPublic(Index);
+                Parent.UpdateLayout();
             }
-            if (parent.ItemContainerGenerator.ContainerFromIndex(index) is not TreeViewItem container)
+            if (Parent.ItemContainerGenerator.ContainerFromIndex(Index) is not TreeViewItem Container)
             {
                 return;
             }
-            if (node != path[^1])
+            if (Node != Path[^1])
             {
-                container.SetCurrentValue(TreeViewItem.IsExpandedProperty, true);
+                Container.SetCurrentValue(TreeViewItem.IsExpandedProperty, true);
             }
-            parent = container;
+            Parent = Container;
         }
-        var target = (TreeViewItem)parent;
-        target.SetCurrentValue(TreeViewItem.IsSelectedProperty, true);
-        target.BringIntoView();
-        target.Focus();
+        var Target = (TreeViewItem)Parent;
+        Target.SetCurrentValue(TreeViewItem.IsSelectedProperty, true);
+        Target.BringIntoView();
+        Target.Focus();
     }
 
-    private static VirtualizingPanel? FindItemsPanel(DependencyObject parent)
+    private static VirtualizingPanel? FindItemsPanel(DependencyObject Parent)
     {
-        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        for (int I = 0; I < VisualTreeHelper.GetChildrenCount(Parent); I++)
         {
-            var child = VisualTreeHelper.GetChild(parent, i);
-            if (child is VirtualizingPanel { IsItemsHost: true } panel)
+            var Child = VisualTreeHelper.GetChild(Parent, I);
+            if (Child is VirtualizingPanel { IsItemsHost: true } Panel)
             {
-                return panel;
+                return Panel;
             }
-            if (child is not TreeViewItem && FindItemsPanel(child) is { } nested)
+            if (Child is not TreeViewItem && FindItemsPanel(Child) is { } Nested)
             {
-                return nested;
+                return Nested;
             }
         }
         return null;

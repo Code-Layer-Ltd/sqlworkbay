@@ -9,206 +9,206 @@ namespace SqlWorkbay.App;
 public partial class MainWindow
 {
     private const string WorkspaceTabDragFormat = "SqlWorkbay.WorkspaceTab";
-    private TabItem? _tabDragCandidate;
-    private Point _tabDragOrigin;
-    private TabItem? _tabBeingDragged;
-    private Point? _tabDragPosition;
-    private FrameworkElement? _workspaceTabStrip;
-    private Border? _tabDropIndicator;
+    private TabItem? TabDragCandidate;
+    private Point TabDragOrigin;
+    private TabItem? TabBeingDragged;
+    private Point? TabDragPosition;
+    private FrameworkElement? WorkspaceTabStrip;
+    private Border? TabDropIndicator;
 
-    private void StartTrackingTabDrag(object sender, MouseButtonEventArgs e)
+    private void StartTrackingTabDrag(object Sender, MouseButtonEventArgs E)
     {
-        _tabDragCandidate = sender is Border { Tag: TabItem tab } && e.ClickCount == 1 &&
-            FindAncestor<ButtonBase>(e.OriginalSource as DependencyObject) is null ? tab : null;
-        _tabDragOrigin = e.GetPosition(QueryTabs);
+        TabDragCandidate = Sender is Border { Tag: TabItem Tab } && E.ClickCount == 1 &&
+            FindAncestor<ButtonBase>(E.OriginalSource as DependencyObject) is null ? Tab : null;
+        TabDragOrigin = E.GetPosition(QueryTabs);
     }
 
-    private void StopTrackingTabDrag(object sender, MouseButtonEventArgs e) => _tabDragCandidate = null;
+    private void StopTrackingTabDrag(object Sender, MouseButtonEventArgs E) => TabDragCandidate = null;
 
-    private void TrackTabDrag(object sender, MouseEventArgs e)
+    private void TrackTabDrag(object Sender, MouseEventArgs E)
     {
-        if (e.LeftButton != MouseButtonState.Pressed)
+        if (E.LeftButton != MouseButtonState.Pressed)
         {
-            _tabDragCandidate = null;
+            TabDragCandidate = null;
         }
-        if (_tabDragCandidate is not { } tab || !_workspaceTabs.Contains(tab) || _closing)
-        {
-            return;
-        }
-
-        Point position = e.GetPosition(QueryTabs);
-        if (Math.Abs(position.X - _tabDragOrigin.X) < SystemParameters.MinimumHorizontalDragDistance &&
-            Math.Abs(position.Y - _tabDragOrigin.Y) < SystemParameters.MinimumVerticalDragDistance)
+        if (TabDragCandidate is not { } Tab || !WorkspaceTabs.Contains(Tab) || IsClosing)
         {
             return;
         }
 
-        _tabDragCandidate = null;
-        _tabBeingDragged = tab;
-        _workspaceTabStrip = (FrameworkElement)QueryTabs.Template.FindName("WorkspaceTabStrip", QueryTabs);
-        _tabDropIndicator = (Border)QueryTabs.Template.FindName("TabDropIndicator", QueryTabs);
-        var scrollTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Background,
+        Point Position = E.GetPosition(QueryTabs);
+        if (Math.Abs(Position.X - TabDragOrigin.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(Position.Y - TabDragOrigin.Y) < SystemParameters.MinimumVerticalDragDistance)
+        {
+            return;
+        }
+
+        TabDragCandidate = null;
+        TabBeingDragged = Tab;
+        WorkspaceTabStrip = (FrameworkElement)QueryTabs.Template.FindName("WorkspaceTabStrip", QueryTabs);
+        TabDropIndicator = (Border)QueryTabs.Template.FindName("TabDropIndicator", QueryTabs);
+        var ScrollTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Background,
             ScrollDuringTabDrag, Dispatcher);
-        double opacity = tab.Opacity;
-        tab.SetCurrentValue(OpacityProperty, opacity * 0.55);
+        double Opacity = Tab.Opacity;
+        Tab.SetCurrentValue(OpacityProperty, Opacity * 0.55);
         try
         {
             DragDrop.DoDragDrop(QueryTabs, new DataObject(WorkspaceTabDragFormat, "tab"), DragDropEffects.Move);
         }
         finally
         {
-            scrollTimer.Stop();
-            _tabDragPosition = null;
-            tab.SetCurrentValue(OpacityProperty, opacity);
-            _tabBeingDragged = null;
+            ScrollTimer.Stop();
+            TabDragPosition = null;
+            Tab.SetCurrentValue(OpacityProperty, Opacity);
+            TabBeingDragged = null;
             HideTabDropIndicator();
-            _workspaceTabStrip = null;
-            _tabDropIndicator = null;
+            WorkspaceTabStrip = null;
+            TabDropIndicator = null;
         }
     }
 
-    private void PreviewTabDragOver(object sender, DragEventArgs e)
+    private void PreviewTabDragOver(object Sender, DragEventArgs E)
     {
-        if (_tabBeingDragged is not { } dragged || _workspaceTabStrip is not { } strip)
+        if (TabBeingDragged is not { } Dragged || WorkspaceTabStrip is not { } Strip)
         {
             return;
         }
 
-        _tabDragPosition = e.GetPosition(strip);
-        var target = GetTabDropTarget(e);
-        e.Handled = true;
-        bool canDrop = target is { } candidate && IsPinned(candidate.Tab) == IsPinned(dragged);
-        e.Effects = canDrop ? DragDropEffects.Move : DragDropEffects.None;
-        UpdateTabDropIndicator(dragged, strip, target);
+        TabDragPosition = E.GetPosition(Strip);
+        var Target = GetTabDropTarget(E);
+        E.Handled = true;
+        bool CanDrop = Target is { } Candidate && IsPinned(Candidate.Tab) == IsPinned(Dragged);
+        E.Effects = CanDrop ? DragDropEffects.Move : DragDropEffects.None;
+        UpdateTabDropIndicator(Dragged, Strip, Target);
     }
 
-    private void UpdateTabDropIndicator(TabItem dragged, FrameworkElement strip, TabDrop? target)
+    private void UpdateTabDropIndicator(TabItem Dragged, FrameworkElement Strip, TabDrop? Target)
     {
-        if (target is not { } drop || GetTabMoveDestination(dragged, drop.Tab, drop.After) < 0)
+        if (Target is not { } Drop || GetTabMoveDestination(Dragged, Drop.Tab, Drop.After) < 0)
         {
             HideTabDropIndicator();
             return;
         }
 
-        var indicator = _tabDropIndicator!;
-        Rect viewport = GetWorkspaceTabViewport(strip);
-        double edge = drop.After ? drop.Bounds.Right : drop.Bounds.Left;
-        Canvas.SetLeft(indicator, Math.Clamp(edge - indicator.Width / 2, viewport.Left,
-            Math.Max(viewport.Left, viewport.Right - indicator.Width)));
-        Canvas.SetTop(indicator, drop.Bounds.Top + 2);
-        indicator.Height = Math.Max(0, drop.Bounds.Height - 4);
-        indicator.Visibility = Visibility.Visible;
+        var Indicator = TabDropIndicator!;
+        Rect Viewport = GetWorkspaceTabViewport(Strip);
+        double Edge = Drop.After ? Drop.Bounds.Right : Drop.Bounds.Left;
+        Canvas.SetLeft(Indicator, Math.Clamp(Edge - (Indicator.Width / 2), Viewport.Left,
+            Math.Max(Viewport.Left, Viewport.Right - Indicator.Width)));
+        Canvas.SetTop(Indicator, Drop.Bounds.Top + 2);
+        Indicator.Height = Math.Max(0, Drop.Bounds.Height - 4);
+        Indicator.Visibility = Visibility.Visible;
     }
 
-    private void ScrollDuringTabDrag(object? sender, EventArgs e)
+    private void ScrollDuringTabDrag(object? Sender, EventArgs E)
     {
-        if (_workspaceTabStrip is not { } strip || _tabDragPosition is not { } pointer ||
-            WorkspaceTabScroller is not { ScrollableWidth: > 0 } scroller)
+        if (WorkspaceTabStrip is not { } Strip || TabDragPosition is not { } Pointer ||
+            WorkspaceTabScroller is not { ScrollableWidth: > 0 } Scroller)
         {
             return;
         }
 
-        Rect viewport = GetWorkspaceTabViewport(strip);
-        if (viewport.Contains(pointer))
+        Rect Viewport = GetWorkspaceTabViewport(Strip);
+        if (Viewport.Contains(Pointer))
         {
-            const double edgeSize = 24;
-            double offset = scroller.HorizontalOffset;
-            if (pointer.X < viewport.Left + edgeSize && offset > 0)
+            const double EdgeSize = 24;
+            double Offset = Scroller.HorizontalOffset;
+            if (Pointer.X < Viewport.Left + EdgeSize && Offset > 0)
             {
-                scroller.ScrollToHorizontalOffset(offset - edgeSize);
+                Scroller.ScrollToHorizontalOffset(Offset - EdgeSize);
             }
-            else if (pointer.X > viewport.Right - edgeSize && offset < scroller.ScrollableWidth)
+            else if (Pointer.X > Viewport.Right - EdgeSize && Offset < Scroller.ScrollableWidth)
             {
-                scroller.ScrollToHorizontalOffset(offset + edgeSize);
+                Scroller.ScrollToHorizontalOffset(Offset + EdgeSize);
             }
         }
     }
 
-    private void OnTabDragLeave(object sender, DragEventArgs e)
+    private void OnTabDragLeave(object Sender, DragEventArgs E)
     {
-        if (_workspaceTabStrip is { } strip && !new Rect(strip.RenderSize).Contains(e.GetPosition(strip)))
+        if (WorkspaceTabStrip is { } Strip && !new Rect(Strip.RenderSize).Contains(E.GetPosition(Strip)))
         {
-            _tabDragPosition = null;
+            TabDragPosition = null;
             HideTabDropIndicator();
         }
     }
 
-    private void DropWorkspaceTab(object sender, DragEventArgs e)
+    private void DropWorkspaceTab(object Sender, DragEventArgs E)
     {
-        if (_tabBeingDragged is { } tab && GetTabDropTarget(e) is { } target && IsPinned(tab) == IsPinned(target.Tab))
+        if (TabBeingDragged is { } Tab && GetTabDropTarget(E) is { } Target && IsPinned(Tab) == IsPinned(Target.Tab))
         {
-            MoveWorkspaceTab(tab, target.Tab, target.After);
-            e.Effects = DragDropEffects.Move;
-            e.Handled = true;
+            MoveWorkspaceTab(Tab, Target.Tab, Target.After);
+            E.Effects = DragDropEffects.Move;
+            E.Handled = true;
         }
         HideTabDropIndicator();
     }
 
-    private TabDrop? GetTabDropTarget(DragEventArgs e) =>
-        !_closing && _workspaceTabStrip is { } strip && e.Data.GetDataPresent(WorkspaceTabDragFormat, autoConvert: false)
-            ? GetTabDropTarget(strip, e.GetPosition(strip)) : null;
+    private TabDrop? GetTabDropTarget(DragEventArgs E) =>
+        !IsClosing && WorkspaceTabStrip is { } Strip && E.Data.GetDataPresent(WorkspaceTabDragFormat, autoConvert: false)
+            ? GetTabDropTarget(Strip, E.GetPosition(Strip)) : null;
 
-    internal TabDrop? GetTabDropTarget(FrameworkElement strip, Point position)
+    internal TabDrop? GetTabDropTarget(FrameworkElement Strip, Point Position)
     {
-        Rect viewport = GetWorkspaceTabViewport(strip);
-        if (!viewport.Contains(position))
+        Rect Viewport = GetWorkspaceTabViewport(Strip);
+        if (!Viewport.Contains(Position))
         {
             return null;
         }
 
         // A drop can land in the gap between tabs or in the open space after a row.
         // In a wrapped strip, pick the row at the pointer before selecting its nearest edge.
-        TabDrop? target = null;
-        double bestVertical = double.PositiveInfinity;
-        double bestHorizontal = double.PositiveInfinity;
-        foreach (var tab in _workspaceTabs)
+        TabDrop? Target = null;
+        double BestVertical = double.PositiveInfinity;
+        double BestHorizontal = double.PositiveInfinity;
+        foreach (var Tab in WorkspaceTabs)
         {
-            if (!tab.IsVisible || tab.ActualWidth <= 0 || tab.ActualHeight <= 0)
+            if (!Tab.IsVisible || Tab.ActualWidth <= 0 || Tab.ActualHeight <= 0)
             {
                 continue;
             }
 
-            var bounds = new Rect(tab.TranslatePoint(new Point(), strip), tab.RenderSize);
-            if (!bounds.IntersectsWith(viewport))
+            var Bounds = new Rect(Tab.TranslatePoint(new Point(), Strip), Tab.RenderSize);
+            if (!Bounds.IntersectsWith(Viewport))
             {
                 continue;
             }
-            double vertical = Math.Abs(position.Y - bounds.Top - bounds.Height / 2);
-            bool after = position.X >= bounds.Left + bounds.Width / 2;
-            double horizontal = Math.Abs(position.X - (after ? bounds.Right : bounds.Left));
-            if (vertical < bestVertical || vertical == bestVertical && horizontal < bestHorizontal)
+            double Vertical = Math.Abs(Position.Y - Bounds.Top - (Bounds.Height / 2));
+            bool After = Position.X >= Bounds.Left + (Bounds.Width / 2);
+            double Horizontal = Math.Abs(Position.X - (After ? Bounds.Right : Bounds.Left));
+            if (Vertical < BestVertical || (Vertical == BestVertical && Horizontal < BestHorizontal))
             {
-                bestVertical = vertical;
-                bestHorizontal = horizontal;
-                target = new TabDrop(tab, bounds, after);
+                BestVertical = Vertical;
+                BestHorizontal = Horizontal;
+                Target = new TabDrop(Tab, Bounds, After);
             }
         }
-        return target;
+        return Target;
     }
 
-    private int GetTabMoveDestination(TabItem from, TabItem target, bool insertAfter)
+    private int GetTabMoveDestination(TabItem From, TabItem Target, bool InsertAfter)
     {
-        int sourceIndex = _workspaceTabs.IndexOf(from);
-        int targetIndex = _workspaceTabs.IndexOf(target);
-        if (sourceIndex < 0 || targetIndex < 0 || IsPinned(from) != IsPinned(target))
+        int SourceIndex = WorkspaceTabs.IndexOf(From);
+        int TargetIndex = WorkspaceTabs.IndexOf(Target);
+        if (SourceIndex < 0 || TargetIndex < 0 || IsPinned(From) != IsPinned(Target))
         {
             return -1;
         }
-        int insertionIndex = targetIndex + (insertAfter ? 1 : 0);
-        int destination = insertionIndex > sourceIndex ? insertionIndex - 1 : insertionIndex;
-        return destination == sourceIndex ? -1 : destination;
+        int InsertionIndex = TargetIndex + (InsertAfter ? 1 : 0);
+        int Destination = InsertionIndex > SourceIndex ? InsertionIndex - 1 : InsertionIndex;
+        return Destination == SourceIndex ? -1 : Destination;
     }
 
-    internal void MoveWorkspaceTab(TabItem from, TabItem target, bool insertAfter)
+    internal void MoveWorkspaceTab(TabItem From, TabItem Target, bool InsertAfter)
     {
-        int destination = GetTabMoveDestination(from, target, insertAfter);
-        if (destination < 0)
+        int Destination = GetTabMoveDestination(From, Target, InsertAfter);
+        if (Destination < 0)
         {
             return;
         }
 
-        MoveTabPreservingSelection(_workspaceTabs.IndexOf(from), destination);
-        if (from.Content is QueryPane)
+        MoveTabPreservingSelection(WorkspaceTabs.IndexOf(From), Destination);
+        if (From.Content is QueryPane)
         {
             QueueDraftCheckpoint();
         }
@@ -216,9 +216,9 @@ public partial class MainWindow
 
     private void HideTabDropIndicator()
     {
-        if (_tabDropIndicator is { } indicator)
+        if (TabDropIndicator is { } Indicator)
         {
-            indicator.Visibility = Visibility.Collapsed;
+            Indicator.Visibility = Visibility.Collapsed;
         }
     }
 

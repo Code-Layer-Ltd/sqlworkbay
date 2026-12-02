@@ -49,7 +49,7 @@ internal sealed record DatabaseProvider(
     internal bool IsFile => FileFilter is not null;
     internal bool UsesConnectionString => ConnectionStringHint is not null;
     internal bool HasServerFields => !IsFile && !UsesConnectionString;
-    internal bool Supports(DatabaseFeatures feature) => (Features & feature) == feature;
+    internal bool Supports(DatabaseFeatures Feature) => (Features & Feature) == Feature;
 }
 
 internal static class DatabaseProviders
@@ -68,53 +68,53 @@ internal static class DatabaseProviders
     internal static IReadOnlyList<DatabaseProvider> All { get; } = Array.AsReadOnly<DatabaseProvider>(
     [
         new(DatabaseEngine.MySql, "MySQL", 3306,
-            new((sql, token) => MySqlEditorLanguage.ToSharedTokens(MySqlEditorLanguage.Tokenize(sql, token)),
+            new((Sql, Token) => MySqlEditorLanguage.ToSharedTokens(MySqlEditorLanguage.Tokenize(Sql, Token)),
                 MySqlEditorLanguage.CompletionKeywords, MySqlEditorLanguage.CompletionFunctions,
-                MySqlStatements.QuoteIdentifier, item => MySqlStatements.QualifiedName(item.Schema, item.Name),
-                item => MySqlStatements.Preview(item), MySqlEditorLanguage.MayChangeSchema, MySqlEditorLanguage.FindCurrentStatement),
-            MainWindow.MySqlSample, ServerFeatures, request => new MySqlDatabaseConnection(request)),
+                MySqlStatements.QuoteIdentifier, Item => MySqlStatements.QualifiedName(Item.Schema, Item.Name),
+                Item => MySqlStatements.Preview(Item), MySqlEditorLanguage.MayChangeSchema, MySqlEditorLanguage.FindCurrentStatement),
+            MainWindow.MySqlSample, ServerFeatures, Request => new MySqlDatabaseConnection(Request)),
         new(DatabaseEngine.SqlServer, "SQL Server", 0,
             new(SqlServerEditorLanguage.Tokenize, SqlServerEditorLanguage.Keywords, SqlServerEditorLanguage.Functions,
-                SqlServerLanguage.QuoteIdentifier, SqlServerLanguage.QualifiedName, item => SqlServerLanguage.Preview(item),
+                SqlServerLanguage.QuoteIdentifier, SqlServerLanguage.QualifiedName, Item => SqlServerLanguage.Preview(Item),
                 SqlServerLanguage.MayChangeSchema, SqlServerLanguage.FindCurrentStatement),
             MainWindow.SqlServerSample, ServerFeatures | DatabaseFeatures.Schemas | DatabaseFeatures.DatabaseSecurity,
-            request => new SqlServerDatabaseConnection(request), WindowsAuthentication: true, DatabaseQualifier: true),
+            Request => new SqlServerDatabaseConnection(Request), WindowsAuthentication: true, DatabaseQualifier: true),
         new(DatabaseEngine.Mdb, "Access MDB", 0,
             new(MdbEditorLanguage.Tokenize, MdbEditorLanguage.Keywords, MdbEditorLanguage.Functions,
-                MdbStatements.QuoteIdentifier, item => MdbStatements.QuoteIdentifier(item.Name),
-                item => MdbStatements.SelectRows(item, 100), _ => false, MdbEditorLanguage.FindCurrentStatement),
-            "", DatabaseFeatures.None, request => new MdbDatabaseConnection(request),
+                MdbStatements.QuoteIdentifier, Item => MdbStatements.QuoteIdentifier(Item.Name),
+                Item => MdbStatements.SelectRows(Item, 100), _ => false, MdbEditorLanguage.FindCurrentStatement),
+            "", DatabaseFeatures.None, Request => new MdbDatabaseConnection(Request),
             FileFilter: "Access database (*.mdb)|*.mdb"),
         new(DatabaseEngine.Odbc, "ODBC", 0, DriverDialect, "", DatabaseFeatures.Schemas | DatabaseFeatures.Views,
-            request => new DriverDatabaseConnection(() => DriverConnections.CreateOdbc(request.Secret)),
+            Request => new DriverDatabaseConnection(() => DriverConnections.CreateOdbc(Request.Secret)),
             ConnectionStringHint: "Enter a DSN or an installed 64-bit ODBC driver and its connection settings."),
         new(DatabaseEngine.OleDb, "OLE DB", 0, DriverDialect, "", DatabaseFeatures.Schemas | DatabaseFeatures.Views,
-            request => new DriverDatabaseConnection(() => DriverConnections.CreateOleDb(request.Secret)),
+            Request => new DriverDatabaseConnection(() => DriverConnections.CreateOleDb(Request.Secret)),
             ConnectionStringHint: "Enter an installed 64-bit OLE DB provider and its connection settings."),
         new(DatabaseEngine.PostgreSql, "PostgreSQL", 5432,
             new(PostgreSqlEditorLanguage.Tokenize, PostgreSqlEditorLanguage.Keywords, PostgreSqlEditorLanguage.Functions,
                 PostgreSqlEditorLanguage.QuoteIdentifier, PostgreSqlEditorLanguage.QualifiedName,
                 PostgreSqlEditorLanguage.Preview, PostgreSqlEditorLanguage.MayChangeSchema, PostgreSqlEditorLanguage.FindCurrentStatement),
             "SELECT version() AS version, current_database() AS current_database;",
-            DatabaseFeatures.Schemas | DatabaseFeatures.Views | DatabaseFeatures.Indexes, request => new PostgreSqlDatabaseConnection(request),
+            DatabaseFeatures.Schemas | DatabaseFeatures.Views | DatabaseFeatures.Indexes, Request => new PostgreSqlDatabaseConnection(Request),
             AllowsDisabledTls: true, ReconnectToChangeDatabase: true),
         new(DatabaseEngine.Sqlite, "SQLite", 0,
             new(SqlServerEditorLanguage.Tokenize, [.. DriverDialect.Keywords, "LIMIT", "OFFSET", "PRAGMA", "RETURNING"],
                 ["AVG", "COALESCE", "COUNT", "DATE", "IFNULL", "LENGTH", "LOWER", "MAX", "MIN", "ROUND", "SQLITE_VERSION", "SUM", "UPPER"],
                 SqliteStatements.QuoteIdentifier, SqliteStatements.QualifiedName,
-                item => $"SELECT * FROM {SqliteStatements.QualifiedName(item)} LIMIT 100;",
+                Item => $"SELECT * FROM {SqliteStatements.QualifiedName(Item)} LIMIT 100;",
                 SqlServerLanguage.MayChangeSchema, SqliteStatements.FindCurrentStatement),
             "SELECT sqlite_version() AS sqlite_version;", DatabaseFeatures.Views | DatabaseFeatures.Indexes,
-            request => new SqliteDatabaseConnection(request), FixedSchema: "main",
+            Request => new SqliteDatabaseConnection(Request), FixedSchema: "main",
             FileFilter: "SQLite files (*.sqlite;*.sqlite3;*.db;*.db3)|*.sqlite;*.sqlite3;*.db;*.db3|All files (*.*)|*.*")
     ]);
 
-    private static readonly IReadOnlyDictionary<DatabaseEngine, DatabaseProvider> ByEngine =
-        All.ToDictionary(provider => provider.Engine);
+    private static readonly Dictionary<DatabaseEngine, DatabaseProvider> ByEngine =
+        All.ToDictionary(Provider => Provider.Engine);
 
-    internal static DatabaseProvider Get(DatabaseEngine engine) => ByEngine[engine];
-    internal static bool TryGet(DatabaseEngine engine, out DatabaseProvider provider) =>
-        ByEngine.TryGetValue(engine, out provider!);
+    internal static DatabaseProvider Get(DatabaseEngine Engine) => ByEngine[Engine];
+    internal static bool TryGet(DatabaseEngine Engine, out DatabaseProvider Provider) =>
+        ByEngine.TryGetValue(Engine, out Provider!);
 
-    internal static string NameFor(DatabaseEngine engine) => TryGet(engine, out var provider) ? provider.Name : engine.ToString();
+    internal static string NameFor(DatabaseEngine Engine) => TryGet(Engine, out var Provider) ? Provider.Name : Engine.ToString();
 }

@@ -5,165 +5,165 @@ namespace SqlWorkbay.App;
 
 public partial class MainWindow
 {
-    private ConnectionPreferences[]? _startupConnections;
+    private ConnectionPreferences[]? StartupConnections;
 
-    private async void OpenStartupConnection(object sender, RoutedEventArgs e)
+    private async void OpenStartupConnectionAsync(object Sender, RoutedEventArgs E)
     {
-        Loaded -= OpenStartupConnection;
+        Loaded -= OpenStartupConnectionAsync;
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        if (!IsVisible || !CanConnectNow || _servers.Count > 0)
+        if (!IsVisible || !CanConnectNow || Servers.Count > 0)
         {
             return;
         }
 
-        bool legacyWorkspace = _startupConnections is null;
-        var candidates = _startupConnections ?? GetLegacyStartupConnections().ToArray();
-        var requests = candidates.Distinct().Select(GetStartupRequest).OfType<ConnectionRequest>().ToArray();
-        var warnings = new List<string>();
-        (ConnectionPreferences Preferences, string Message)? startupFailure = null;
-        bool showDialog = requests.Length == 0;
-        if (requests.Length > 0)
+        bool LegacyWorkspace = StartupConnections is null;
+        var Candidates = StartupConnections ?? GetLegacyStartupConnections().ToArray();
+        var Requests = Candidates.Distinct().Select(GetStartupRequest).OfType<ConnectionRequest>().ToArray();
+        var Warnings = new List<string>();
+        (ConnectionPreferences Preferences, string Message)? StartupFailure = null;
+        bool ShowDialog = Requests.Length == 0;
+        if (Requests.Length > 0)
         {
-            await RunOperationAsync(null, "Restoring connections…", async token =>
+            await RunOperationAsync(null, "Restoring connections…", async Token =>
             {
-                foreach (var request in requests)
+                foreach (var Request in Requests)
                 {
-                    token.ThrowIfCancellationRequested();
+                    Token.ThrowIfCancellationRequested();
                     try
                     {
-                        if (await RestoreConnectionAsync(request, legacyWorkspace, token) is { } warning)
+                        if (await RestoreConnectionAsync(Request, LegacyWorkspace, Token) is { } Warning)
                         {
-                            warnings.Add($"{request.Preferences.TargetName}: {warning}");
+                            Warnings.Add($"{Request.Preferences.TargetName}: {Warning}");
                         }
                     }
-                    catch (Exception exception) when (!token.IsCancellationRequested)
+                    catch (Exception Error) when (!Token.IsCancellationRequested)
                     {
-                        string message = $"Could not reconnect to {request.Preferences.TargetName}. {exception.Message}";
-                        warnings.Add(message);
-                        if (startupFailure is null || ActiveQuery is { } active && TargetsConnection(active, request.Preferences))
+                        string Message = $"Could not reconnect to {Request.Preferences.TargetName}. {Error.Message}";
+                        Warnings.Add(Message);
+                        if (StartupFailure is null || (ActiveQuery is { } Active && TargetsConnection(Active, Request.Preferences)))
                         {
-                            startupFailure = (request.Preferences, message);
+                            StartupFailure = (Request.Preferences, Message);
                         }
                     }
                 }
 
-                token.ThrowIfCancellationRequested();
-                showDialog = _servers.Count == 0;
-                _workspaceActivity = showDialog ? "Could not restore connections" : warnings.Count > 0
+                Token.ThrowIfCancellationRequested();
+                ShowDialog = Servers.Count == 0;
+                WorkspaceActivity = ShowDialog ? "Could not restore connections" : Warnings.Count > 0
                     ? "Connections restored with warnings" : "Connections restored";
-                if (warnings.Count > 0)
+                if (Warnings.Count > 0)
                 {
-                    ActiveQuery?.ShowMessage(string.Join(Environment.NewLine, warnings), selectMessages: true);
+                    ActiveQuery?.ShowMessage(string.Join(Environment.NewLine, Warnings), SelectMessages: true);
                 }
             });
         }
 
-        if (showDialog && IsVisible && CanConnectNow)
+        if (ShowDialog && IsVisible && CanConnectNow)
         {
-            var active = ActiveQuery;
-            if (startupFailure is { } failure && active is { Target: not null } && !TargetsConnection(active, failure.Preferences))
+            var Active = ActiveQuery;
+            if (StartupFailure is { } Failure && Active is { Target: not null } && !TargetsConnection(Active, Failure.Preferences))
             {
-                active = Queries.FirstOrDefault(pane => TargetsConnection(pane, failure.Preferences));
+                Active = Queries.FirstOrDefault(Pane => TargetsConnection(Pane, Failure.Preferences));
             }
-            await ConnectAsync(active, startupFailure: startupFailure);
+            await ConnectAsync(Active, StartupFailure: StartupFailure);
         }
     }
 
     private IEnumerable<ConnectionPreferences> GetLegacyStartupConnections()
     {
         // Older snapshots only recorded the query tab's target and selected database.
-        foreach (var query in Queries)
+        foreach (var Query in Queries)
         {
-            if (query.Target is not null && GetPreviousConnection(query) is { } preferences &&
-                TargetsConnection(query, preferences) && (query.Database is not null ||
-                    _lastConnection is { } lastConnection && TargetsConnection(query, lastConnection)))
+            if (Query.Target is not null && GetPreviousConnection(Query) is { } Preferences &&
+                TargetsConnection(Query, Preferences) && (Query.Database is not null ||
+                    (LastConnection is { } LastConnectionValue && TargetsConnection(Query, LastConnectionValue))))
             {
-                yield return preferences;
+                yield return Preferences;
             }
         }
-        if (ActiveQuery?.Target is null && _lastConnection is { } last)
+        if (ActiveQuery?.Target is null && LastConnection is { } Last)
         {
-            yield return last;
+            yield return Last;
         }
     }
 
-    private ConnectionRequest? GetStartupRequest(ConnectionPreferences preferences)
+    private ConnectionRequest? GetStartupRequest(ConnectionPreferences Preferences)
     {
-        if (preferences is null || !ConnectionPreferencesFile.IsValid(preferences))
+        if (Preferences is null || !ConnectionPreferencesFile.IsValid(Preferences))
         {
             return null;
         }
 
-        preferences = preferences with { Database = preferences.Database ?? "", CaCertificateFile = preferences.CaCertificateFile ?? "" };
-        var provider = DatabaseProviders.Get(preferences.Engine);
-        if (provider.IsFile || provider.WindowsAuthentication && preferences.IntegratedSecurity)
+        Preferences = Preferences with { Database = Preferences.Database ?? "", CaCertificateFile = Preferences.CaCertificateFile ?? "" };
+        var Provider = DatabaseProviders.Get(Preferences.Engine);
+        if (Provider.IsFile || (Provider.WindowsAuthentication && Preferences.IntegratedSecurity))
         {
-            return new ConnectionRequest(preferences, "");
+            return new ConnectionRequest(Preferences, "");
         }
 
-        if (preferences is not { RememberPassword: true, ProfileId: { } id })
+        if (Preferences is not { RememberPassword: true, ProfileId: { } Id })
         {
             return null;
         }
 
         // A named profile can be edited while a workspace still points to its former server or account.
-        var saved = _profiles.FirstOrDefault(profile => profile.ProfileId == id) ??
-            (_lastConnection?.ProfileId == id ? _lastConnection : null);
-        return saved is { RememberPassword: true } && saved.Engine == preferences.Engine &&
-            saved.Endpoint == preferences.Endpoint && saved.User == preferences.User && WindowsCredentials.Read(id) is { } secret
-            ? new ConnectionRequest(preferences, secret) : null;
+        var Saved = Profiles.FirstOrDefault(Profile => Profile.ProfileId == Id) ??
+            (LastConnection?.ProfileId == Id ? LastConnection : null);
+        return Saved is { RememberPassword: true } && Saved.Engine == Preferences.Engine &&
+            Saved.Endpoint == Preferences.Endpoint && Saved.User == Preferences.User && WindowsCredentials.Read(Id) is { } Secret
+            ? new ConnectionRequest(Preferences, Secret) : null;
     }
 
-    private async Task<string?> RestoreConnectionAsync(ConnectionRequest request, bool legacyWorkspace, CancellationToken token)
+    private async Task<string?> RestoreConnectionAsync(ConnectionRequest Request, bool LegacyWorkspace, CancellationToken Token)
     {
-        var preferences = request.Preferences;
-        var matching = Queries.Where(pane => pane.Server is null && TargetsConnection(pane, preferences)).ToArray();
-        var active = ActiveQuery;
-        var query = active is not null && (matching.Contains(active) ||
-            legacyWorkspace && active is { Server: null, Target: null } && preferences == _lastConnection)
-            ? active : matching.FirstOrDefault();
+        var Preferences = Request.Preferences;
+        var Matching = Queries.Where(Pane => Pane.Server is null && TargetsConnection(Pane, Preferences)).ToArray();
+        var Active = ActiveQuery;
+        var Query = Active is not null && (Matching.Contains(Active) ||
+            (LegacyWorkspace && Active is { Server: null, Target: null } && Preferences == LastConnection))
+            ? Active : Matching.FirstOrDefault();
 
-        var server = new WorkbayServer(request);
-        var session = await server.ConnectAsync(query?.Database, token);
-        bool attached = false;
+        var Server = new WorkbayServer(Request);
+        var Session = await Server.ConnectAsync(Query?.Database, Token);
+        bool Attached = false;
         try
         {
-            var (databases, warning) = await LoadConnectionDatabasesAsync(server, token);
-            token.ThrowIfCancellationRequested();
-            server.Version = session.ServerVersion;
-            server.Database = NormalizeDatabase(session.CurrentDatabase);
-            if (query is not null)
+            var (Databases, Warning) = await LoadConnectionDatabasesAsync(Server, Token);
+            Token.ThrowIfCancellationRequested();
+            Server.Version = Session.ServerVersion;
+            Server.Database = NormalizeDatabase(Session.CurrentDatabase);
+            if (Query is not null)
             {
-                await SetQueryServerAsync(query, server, session);
-                query.Activity = "Ready";
-                attached = true;
+                await SetQueryServerAsync(Query, Server, Session);
+                Query.Activity = "Ready";
+                Attached = true;
             }
 
-            foreach (var pane in matching.Where(pane => pane != query))
+            foreach (var Pane in Matching.Where(Pane => Pane != Query))
             {
-                pane.Database ??= server.Database;
-                pane.AttachServer(server);
-                pane.Activity = "Ready";
+                Pane.Database ??= Server.Database;
+                Pane.AttachServer(Server);
+                Pane.Activity = "Ready";
             }
 
-            _servers.Add(server);
-            if (_selectedServer is null || ActiveQuery?.Server == server)
+            Servers.Add(Server);
+            if (SelectedServer is null || ActiveQuery?.Server == Server)
             {
-                _selectedServer = server;
+                SelectedServer = Server;
             }
             QueueDraftCheckpoint();
-            ShowDatabases(server, databases ?? [], databases is null ? "Use Refresh to load databases." : null);
-            return warning;
+            ShowDatabases(Server, Databases ?? [], Databases is null ? "Use Refresh to load databases." : null);
+            return Warning;
         }
         finally
         {
-            if (!attached)
+            if (!Attached)
             {
-                await session.DisposeAsync();
+                await Session.DisposeAsync();
             }
         }
     }
 
-    private static bool TargetsConnection(QueryPane query, ConnectionPreferences preferences) => query.Engine == preferences.Engine &&
-        query.Target == preferences.Endpoint && query.ProfileId == preferences.ProfileId;
+    private static bool TargetsConnection(QueryPane Query, ConnectionPreferences Preferences) => Query.Engine == Preferences.Engine &&
+        Query.Target == Preferences.Endpoint && Query.ProfileId == Preferences.ProfileId;
 }

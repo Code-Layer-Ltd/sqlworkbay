@@ -4,15 +4,15 @@ namespace SqlWorkbay.SqlServer;
 
 public static class SqlServerStatements
 {
-    public static string? Rename(DatabaseObject table, string name, CatalogMember? member = null)
+    public static string? Rename(DatabaseObject Table, string Name, CatalogMember? Member = null)
     {
-        if (string.IsNullOrWhiteSpace(name) || name.Length > 128 || name.Contains('\0'))
+        if (string.IsNullOrWhiteSpace(Name) || Name.Length > 128 || Name.Contains('\0'))
         {
             throw new InvalidOperationException("Enter an object name of 1–128 characters.");
         }
 
-        string tableName = $"{SqlServerLanguage.QuoteIdentifier(table.Schema)}.{SqlServerLanguage.QuoteIdentifier(table.Name)}";
-        string? kind = member?.Kind switch
+        string TableName = $"{SqlServerLanguage.QuoteIdentifier(Table.Schema)}.{SqlServerLanguage.QuoteIdentifier(Table.Name)}";
+        string? Kind = Member?.Kind switch
         {
             null => "OBJECT",
             CatalogMemberKind.Column => "COLUMN",
@@ -21,45 +21,45 @@ public static class SqlServerStatements
                 CatalogMemberKind.DefaultConstraint or CatalogMemberKind.UniqueConstraint or CatalogMemberKind.Trigger => "OBJECT",
             _ => null
         };
-        if (kind is null)
+        if (Kind is null)
         {
             return null;
         }
 
-        string objectName = member is null ? tableName : kind == "OBJECT"
-            ? $"{SqlServerLanguage.QuoteIdentifier(member.Schema ?? table.Schema)}.{SqlServerLanguage.QuoteIdentifier(member.Name)}"
-            : $"{tableName}.{SqlServerLanguage.QuoteIdentifier(member.Name)}";
-        string procedure = table.Database is null ? "sys.sp_rename" : $"{SqlServerLanguage.QuoteIdentifier(table.Database)}.sys.sp_rename";
-        return $"EXEC {procedure} @objname = {SqlServerLanguage.UnicodeLiteral(objectName)}, " +
-            $"@newname = {SqlServerLanguage.UnicodeLiteral(name)}, @objtype = N'{kind}';";
+        string ObjectName = Member is null ? TableName : Kind == "OBJECT"
+            ? $"{SqlServerLanguage.QuoteIdentifier(Member.Schema ?? Table.Schema)}.{SqlServerLanguage.QuoteIdentifier(Member.Name)}"
+            : $"{TableName}.{SqlServerLanguage.QuoteIdentifier(Member.Name)}";
+        string Procedure = Table.Database is null ? "sys.sp_rename" : $"{SqlServerLanguage.QuoteIdentifier(Table.Database)}.sys.sp_rename";
+        return $"EXEC {Procedure} @objname = {SqlServerLanguage.UnicodeLiteral(ObjectName)}, " +
+            $"@newname = {SqlServerLanguage.UnicodeLiteral(Name)}, @objtype = N'{Kind}';";
     }
 
-    public static string CreateDatabase(string database) => $"CREATE DATABASE {SqlServerLanguage.QuoteIdentifier(database)};";
+    public static string CreateDatabase(string Database) => $"CREATE DATABASE {SqlServerLanguage.QuoteIdentifier(Database)};";
 
-    public static string DropDatabase(string database) => $"DROP DATABASE {SqlServerLanguage.QuoteIdentifier(database)};";
+    public static string DropDatabase(string Database) => $"DROP DATABASE {SqlServerLanguage.QuoteIdentifier(Database)};";
 
-    public static string? Drop(DatabaseObject item, CatalogMember? member = null)
+    public static string? Drop(DatabaseObject Item, CatalogMember? Member = null)
     {
-        string qualified = SqlServerLanguage.QualifiedName(item);
-        if (member is null)
+        string Qualified = SqlServerLanguage.QualifiedName(Item);
+        if (Member is null)
         {
-            return item.Kind switch
+            return Item.Kind switch
             {
-                DatabaseObjectKind.Table => $"DROP TABLE {qualified};",
-                DatabaseObjectKind.View => $"DROP VIEW {qualified};",
+                DatabaseObjectKind.Table => $"DROP TABLE {Qualified};",
+                DatabaseObjectKind.View => $"DROP VIEW {Qualified};",
                 _ => null
             };
         }
-        string name = SqlServerLanguage.QuoteIdentifier(member.Name);
-        return member.Kind switch
+        string NameValue = SqlServerLanguage.QuoteIdentifier(Member.Name);
+        return Member.Kind switch
         {
-            CatalogMemberKind.Column => $"ALTER TABLE {qualified} DROP COLUMN {name};",
+            CatalogMemberKind.Column => $"ALTER TABLE {Qualified} DROP COLUMN {NameValue};",
             CatalogMemberKind.PrimaryKey or CatalogMemberKind.ForeignKey or CatalogMemberKind.CheckConstraint or
                 CatalogMemberKind.DefaultConstraint or CatalogMemberKind.UniqueConstraint =>
-                $"ALTER TABLE {qualified} DROP CONSTRAINT {name};",
-            CatalogMemberKind.Trigger => $"DROP TRIGGER {SqlServerLanguage.QualifiedName(item with { Schema = member.Schema ?? item.Schema, Name = member.Name })};",
-            CatalogMemberKind.Index => $"DROP INDEX {name} ON {qualified};",
-            CatalogMemberKind.FullTextIndex => $"DROP FULLTEXT INDEX ON {qualified};",
+                $"ALTER TABLE {Qualified} DROP CONSTRAINT {NameValue};",
+            CatalogMemberKind.Trigger => $"DROP TRIGGER {SqlServerLanguage.QualifiedName(Item with { Schema = Member.Schema ?? Item.Schema, Name = Member.Name })};",
+            CatalogMemberKind.Index => $"DROP INDEX {NameValue} ON {Qualified};",
+            CatalogMemberKind.FullTextIndex => $"DROP FULLTEXT INDEX ON {Qualified};",
             _ => null
         };
     }

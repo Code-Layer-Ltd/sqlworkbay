@@ -8,26 +8,26 @@ namespace SqlWorkbay.SmokeTests;
 
 internal static partial class WindowChecks
 {
-    private static void CheckThemeContrast(MainWindow window, SettingsPane settings)
+    private static void CheckThemeContrast(MainWindow Window, SettingsPane Settings)
     {
-        string[] labels = ["Default", "Light gray", "Sand", "Sage", "Lavender", "Dark Blue", "Charcoal", "Dark Teal", "Dark Plum"];
-        var choices = settings.ThemeInput.Items.OfType<ComboBoxItem>().ToArray();
-        Program.Check(choices.Select(item => item.Content).SequenceEqual(labels), "All nine theme labels must be available in Appearance.");
+        string[] Labels = ["Default", "Light gray", "Sand", "Sage", "Lavender", "Dark Blue", "Charcoal", "Dark Teal", "Dark Plum"];
+        var Choices = Settings.ThemeInput.Items.OfType<ComboBoxItem>().ToArray();
+        Program.Check(Choices.Select(Item => Item.Content).SequenceEqual(Labels), "All nine theme labels must be available in Appearance.");
         Program.Check(JsonSerializer.Deserialize<WorkbaySettings>("""{"Theme":"DarkGray"}""")?.Theme == WorkbayThemeName.DarkGray &&
             JsonSerializer.Deserialize<WorkbaySettings>("""{"Theme":"CoolBreeze"}""")?.Theme == WorkbayThemes.DefaultTheme,
             "Saved choices must keep working after the theme labels change.");
 
-        var backgrounds = new HashSet<Color>();
+        var Backgrounds = new HashSet<Color>();
         try
         {
-            foreach (var choice in choices)
+            foreach (var Choice in Choices)
             {
-                var name = (WorkbayThemeName)choice.Tag;
-                WorkbayThemes.Apply(name);
-                window.UpdateLayout();
-                Color document = ReadColor("DocumentSurface");
-                Program.Check(backgrounds.Add(document) && ((SolidColorBrush)settings.Background).Color == document,
-                    $"{choice.Content} must apply a distinct document background to the open settings tab.");
+                var Name = (WorkbayThemeName)Choice.Tag;
+                WorkbayThemes.Apply(Name);
+                Window.UpdateLayout();
+                Color Document = ReadColor("DocumentSurface");
+                Program.Check(Backgrounds.Add(Document) && ((SolidColorBrush)Settings.Background).Color == Document,
+                    $"{Choice.Content} must apply a distinct document background to the open settings tab.");
 
                 CheckColors(["Ink", "SecondaryInk", "Accent", "Danger"],
                     ["Surface", "DocumentSurface", "InputSurface", "HeaderSurface", "WorkspaceSurface", "MenuSurface",
@@ -45,29 +45,29 @@ internal static partial class WindowChecks
                 CheckColors(["ScrollThumb", "ScrollThumbHover"], ["InputSurface", "DocumentSurface", "Surface", "ActionHover"], 3);
                 CheckColors(["FolderInk"], ["DocumentSurface", "ActionHover", "SelectionSurface", "ExplorerFocusSurface"], 3);
 
-                var field = settings.RowLimitInput;
-                Check(((SolidColorBrush)field.Foreground).Color, ((SolidColorBrush)field.Background).Color, 4.5, "input text");
-                Check(((SolidColorBrush)field.SelectionTextBrush).Color, ((SolidColorBrush)field.SelectionBrush).Color, 4.5, "selected input text");
-                Check(((SolidColorBrush)field.BorderBrush).Color, document, 3, "input outline");
+                var Field = Settings.RowLimitInput;
+                Check(((SolidColorBrush)Field.Foreground).Color, ((SolidColorBrush)Field.Background).Color, 4.5, "input text");
+                Check(((SolidColorBrush)Field.SelectionTextBrush).Color, ((SolidColorBrush)Field.SelectionBrush).Color, 4.5, "selected input text");
+                Check(((SolidColorBrush)Field.BorderBrush).Color, Document, 3, "input outline");
 
-                void CheckColors(string[] foregrounds, string[] surfaces, double minimum)
+                void CheckColors(string[] Foregrounds, string[] Surfaces, double Minimum)
                 {
-                    foreach (string foreground in foregrounds)
+                    foreach (string Foreground in Foregrounds)
                     {
-                        foreach (string surface in surfaces)
+                        foreach (string Surface in Surfaces)
                         {
-                            Check(ReadColor(foreground), ReadColor(surface), minimum, $"{foreground} on {surface}");
+                            Check(ReadColor(Foreground), ReadColor(Surface), Minimum, $"{Foreground} on {Surface}");
                         }
                     }
                 }
 
-                void Check(Color foreground, Color background, double minimum, string pair)
+                void Check(Color Foreground, Color Background, double Minimum, string Pair)
                 {
-                    double first = Luminance(foreground);
-                    double second = Luminance(background);
-                    double ratio = (Math.Max(first, second) + 0.05) / (Math.Min(first, second) + 0.05);
-                    Program.Check(foreground.A == 255 && background.A == 255 && ratio >= minimum,
-                        $"{choice.Content} {pair} has {ratio:F2}:1 contrast. It needs {minimum}:1.");
+                    double First = Luminance(Foreground);
+                    double Second = Luminance(Background);
+                    double Ratio = (Math.Max(First, Second) + 0.05) / (Math.Min(First, Second) + 0.05);
+                    Program.Check(Foreground.A == 255 && Background.A == 255 && Ratio >= Minimum,
+                        $"{Choice.Content} {Pair} has {Ratio:F2}:1 contrast. It needs {Minimum}:1.");
                 }
             }
         }
@@ -77,15 +77,15 @@ internal static partial class WindowChecks
         }
         Console.WriteLine("PASS all nine theme palettes, text and syntax contrast, input outlines, selections, and focus colors");
 
-        Color ReadColor(string resource) => resource == "White" ? Colors.White : ((SolidColorBrush)window.FindResource(resource)).Color;
+        Color ReadColor(string Resource) => Resource == "White" ? Colors.White : ((SolidColorBrush)Window.FindResource(Resource)).Color;
     }
 
-    private static double Luminance(Color color) =>
-        0.2126 * Linear(color.R) + 0.7152 * Linear(color.G) + 0.0722 * Linear(color.B);
+    private static double Luminance(Color ColorArgument) =>
+        (0.2126 * Linear(ColorArgument.R)) + (0.7152 * Linear(ColorArgument.G)) + (0.0722 * Linear(ColorArgument.B));
 
-    private static double Linear(byte channel)
+    private static double Linear(byte Channel)
     {
-        double value = channel / 255.0;
-        return value <= 0.04045 ? value / 12.92 : Math.Pow((value + 0.055) / 1.055, 2.4);
+        double Value = Channel / 255.0;
+        return Value <= 0.04045 ? Value / 12.92 : Math.Pow((Value + 0.055) / 1.055, 2.4);
     }
 }

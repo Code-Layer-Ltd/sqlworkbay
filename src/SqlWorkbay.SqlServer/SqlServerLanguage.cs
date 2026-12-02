@@ -9,138 +9,138 @@ public sealed record SqlServerBatch(string Text, int FirstLine, int Repeat);
 
 public static partial class SqlServerLanguage
 {
-    public static string QuoteIdentifier(string value) => "[" + value.Replace("]", "]]", StringComparison.Ordinal) + "]";
+    public static string QuoteIdentifier(string Value) => "[" + Value.Replace("]", "]]", StringComparison.Ordinal) + "]";
 
-    public static string QualifiedName(DatabaseObject item) => item.Database is null
-        ? $"{QuoteIdentifier(item.Schema)}.{QuoteIdentifier(item.Name)}"
-        : $"{QuoteIdentifier(item.Database)}.{QuoteIdentifier(item.Schema)}.{QuoteIdentifier(item.Name)}";
+    public static string QualifiedName(DatabaseObject Item) => Item.Database is null
+        ? $"{QuoteIdentifier(Item.Schema)}.{QuoteIdentifier(Item.Name)}"
+        : $"{QuoteIdentifier(Item.Database)}.{QuoteIdentifier(Item.Schema)}.{QuoteIdentifier(Item.Name)}";
 
-    public static string Preview(DatabaseObject item) => $"SELECT TOP (100) * FROM {QualifiedName(item)};";
+    public static string Preview(DatabaseObject Item) => $"SELECT TOP (100) * FROM {QualifiedName(Item)};";
 
-    internal static string UnicodeLiteral(string value) => "N'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
+    internal static string UnicodeLiteral(string Value) => "N'" + Value.Replace("'", "''", StringComparison.Ordinal) + "'";
 
-    public static IReadOnlyList<SqlServerBatch> SplitBatches(string sql, int firstLine = 1) =>
-        FindBatches(sql, firstLine).Select(batch =>
-            new SqlServerBatch(sql[batch.Span.Start..batch.Span.End], batch.FirstLine, batch.Repeat)).ToArray();
+    public static IReadOnlyList<SqlServerBatch> SplitBatches(string Sql, int FirstLine = 1) =>
+        FindBatches(Sql, FirstLine).Select(Batch =>
+            new SqlServerBatch(Sql[Batch.Span.Start..Batch.Span.End], Batch.FirstLine, Batch.Repeat)).ToArray();
 
-    public static SqlTextSpan? FindCurrentStatement(string sql, int caret, CancellationToken token)
+    public static SqlTextSpan? FindCurrentStatement(string Sql, int Caret, CancellationToken Token)
     {
-        var batch = FindBatches(sql, firstLine: 1, token).FirstOrDefault(candidate =>
-            caret >= candidate.Span.Start && caret <= candidate.Span.End);
-        if (batch.Span.Length == 0)
+        var Batch = FindBatches(Sql, FirstLine: 1, Token).FirstOrDefault(Candidate =>
+            Caret >= Candidate.Span.Start && Caret <= Candidate.Span.End);
+        if (Batch.Span.Length == 0)
         {
             return null;
         }
 
-        var parser = new TSql170Parser(initialQuotedIdentifiers: true);
-        var fragment = parser.Parse(new StringReader(sql[batch.Span.Start..batch.Span.End]), out var errors);
-        token.ThrowIfCancellationRequested();
-        if (errors.Count != 0 || fragment is not TSqlScript script)
+        var Parser = new TSql170Parser(initialQuotedIdentifiers: true);
+        var Fragment = Parser.Parse(new StringReader(Sql[Batch.Span.Start..Batch.Span.End]), out var Errors);
+        Token.ThrowIfCancellationRequested();
+        if (Errors.Count != 0 || Fragment is not TSqlScript Script)
         {
             return null;
         }
 
         // Inspect only top-level statements. The body of a routine, IF, or BEGIN block must stay attached to it.
-        SqlTextSpan? match = null;
-        foreach (var statement in script.Batches.SelectMany(section => section.Statements))
+        SqlTextSpan? Match = null;
+        foreach (var Statement in Script.Batches.SelectMany(Section => Section.Statements))
         {
-            int start = batch.Span.Start + statement.StartOffset;
-            if (start > caret)
+            int Start = Batch.Span.Start + Statement.StartOffset;
+            if (Start > Caret)
             {
                 break;
             }
-            if (statement.FragmentLength > 0 && caret <= start + statement.FragmentLength)
+            if (Statement.FragmentLength > 0 && Caret <= Start + Statement.FragmentLength)
             {
-                match = new SqlTextSpan(start, statement.FragmentLength);
+                Match = new SqlTextSpan(Start, Statement.FragmentLength);
             }
         }
-        return match;
+        return Match;
     }
 
-    private static IReadOnlyList<(SqlTextSpan Span, int FirstLine, int Repeat)> FindBatches(string sql, int firstLine,
-        CancellationToken token = default)
+    private static List<(SqlTextSpan Span, int FirstLine, int Repeat)> FindBatches(string Sql, int FirstLine,
+        CancellationToken Token = default)
     {
-        var batches = new List<(SqlTextSpan Span, int FirstLine, int Repeat)>();
-        int batchStart = 0;
-        int batchLine = firstLine;
-        int line = firstLine;
-        int depth = 0;
-        char quote = '\0';
-        for (int start = 0; start < sql.Length; line++)
+        var Batches = new List<(SqlTextSpan Span, int FirstLine, int Repeat)>();
+        int BatchStart = 0;
+        int BatchLine = FirstLine;
+        int Line = FirstLine;
+        int Depth = 0;
+        char Quote = '\0';
+        for (int Start = 0; Start < Sql.Length; Line++)
         {
-            token.ThrowIfCancellationRequested();
-            int breakAt = sql.IndexOfAny(['\n', '\r'], start);
-            int end = breakAt < 0 ? sql.Length : breakAt;
-            int next = end < sql.Length ? end + 1 : end;
-            if (next < sql.Length && sql[end] == '\r' && sql[next] == '\n')
+            Token.ThrowIfCancellationRequested();
+            int BreakAt = Sql.IndexOfAny(['\n', '\r'], Start);
+            int End = BreakAt < 0 ? Sql.Length : BreakAt;
+            int Next = End < Sql.Length ? End + 1 : End;
+            if (Next < Sql.Length && Sql[End] == '\r' && Sql[Next] == '\n')
             {
-                next++;
+                Next++;
             }
 
-            var raw = sql.AsSpan(start, end - start);
-            if (depth == 0 && quote == '\0')
+            var Raw = Sql.AsSpan(Start, End - Start);
+            if (Depth == 0 && Quote == '\0')
             {
-                var trimmed = raw.TrimStart();
-                if (trimmed.StartsWith(":", StringComparison.Ordinal) || trimmed.StartsWith("!!", StringComparison.Ordinal))
+                var Trimmed = Raw.TrimStart();
+                if (Trimmed.StartsWith(":", StringComparison.Ordinal) || Trimmed.StartsWith("!!", StringComparison.Ordinal))
                 {
-                    throw new InvalidOperationException($"SQLCMD directives are unavailable (line {line}).");
+                    throw new InvalidOperationException($"SQLCMD directives are unavailable (line {Line}).");
                 }
 
-                if (trimmed.StartsWith("GO", StringComparison.OrdinalIgnoreCase) &&
-                    (trimmed.Length == 2 || char.IsWhiteSpace(trimmed[2]) || trimmed[2..].StartsWith("--") || trimmed[2..].StartsWith("/*")))
+                if (Trimmed.StartsWith("GO", StringComparison.OrdinalIgnoreCase) &&
+                    (Trimmed.Length == 2 || char.IsWhiteSpace(Trimmed[2]) || Trimmed[2..].StartsWith("--") || Trimmed[2..].StartsWith("/*")))
                 {
-                    var match = GoLine().Match(RemoveBatchComments(trimmed));
-                    int repeat = 1;
-                    if (!match.Success || (match.Groups[1].Success &&
-                        (!int.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out repeat) ||
-                         repeat is < 1 or > 1000)))
+                    var Match = GoLine().Match(RemoveBatchComments(Trimmed));
+                    int Repeat = 1;
+                    if (!Match.Success || (Match.Groups[1].Success &&
+                        (!int.TryParse(Match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out Repeat) ||
+                         Repeat is < 1 or > 1000)))
                     {
-                        throw new InvalidOperationException($"Enter GO or GO with a repeat count between 1 and 1000 (line {line}).");
+                        throw new InvalidOperationException($"Enter GO or GO with a repeat count between 1 and 1000 (line {Line}).");
                     }
 
-                    AddBatch(start, repeat);
-                    batchStart = next;
-                    batchLine = line + 1;
-                    start = next;
+                    AddBatch(Start, Repeat);
+                    BatchStart = Next;
+                    BatchLine = Line + 1;
+                    Start = Next;
                     continue;
                 }
             }
 
-            ScanLine(raw, ref depth, ref quote);
-            start = next;
+            ScanLine(Raw, ref Depth, ref Quote);
+            Start = Next;
         }
 
-        AddBatch(sql.Length, 1);
-        return batches;
+        AddBatch(Sql.Length, 1);
+        return Batches;
 
-        void AddBatch(int end, int repeat)
+        void AddBatch(int End, int Repeat)
         {
-            var text = sql.AsSpan(batchStart, end - batchStart);
-            if (!text.IsWhiteSpace())
+            var Text = Sql.AsSpan(BatchStart, End - BatchStart);
+            if (!Text.IsWhiteSpace())
             {
-                batches.Add((new SqlTextSpan(batchStart, end - batchStart), batchLine, repeat));
+                Batches.Add((new SqlTextSpan(BatchStart, End - BatchStart), BatchLine, Repeat));
             }
         }
     }
 
-    public static bool RequiresConfirmation(string sql, int firstLine = 1)
+    public static bool RequiresConfirmation(string Sql, int FirstLine = 1)
     {
-        var visitor = new StatementVisitor();
-        foreach (var batch in SplitBatches(sql, firstLine))
+        var Visitor = new StatementVisitor();
+        foreach (var Batch in SplitBatches(Sql, FirstLine))
         {
-            foreach (bool quotedIdentifiers in new[] { true, false })
+            foreach (bool QuotedIdentifiers in new[] { true, false })
             {
-                var parser = new TSql170Parser(quotedIdentifiers);
-                var fragment = parser.Parse(new StringReader(batch.Text), out var errors);
-                if (errors.Count > 0 && parser.GetTokenStream(new StringReader(batch.Text), out _)
-                    .Any(token => token.TokenType is TSqlTokenType.Update or TSqlTokenType.Delete or TSqlTokenType.Truncate or
+                var Parser = new TSql170Parser(QuotedIdentifiers);
+                var Fragment = Parser.Parse(new StringReader(Batch.Text), out var Errors);
+                if (Errors.Count > 0 && Parser.GetTokenStream(new StringReader(Batch.Text), out _)
+                    .Any(Token => Token.TokenType is TSqlTokenType.Update or TSqlTokenType.Delete or TSqlTokenType.Truncate or
                         TSqlTokenType.Drop or TSqlTokenType.Exec or TSqlTokenType.Execute))
                 {
                     return true;
                 }
 
-                fragment.Accept(visitor);
-                if (visitor.RequiresConfirmation)
+                Fragment.Accept(Visitor);
+                if (Visitor.RequiresConfirmation)
                 {
                     return true;
                 }
@@ -150,16 +150,16 @@ public static partial class SqlServerLanguage
         return false;
     }
 
-    public static bool IsExplainable(string sql) =>
-        SingleStatement(sql) is SelectStatement or InsertStatement or UpdateStatement or DeleteStatement or MergeStatement;
+    public static bool IsExplainable(string Sql) =>
+        SingleStatement(Sql) is SelectStatement or InsertStatement or UpdateStatement or DeleteStatement or MergeStatement;
 
-    internal static bool ChangesPlanMode(string sql)
+    internal static bool ChangesPlanMode(string Sql)
     {
-        var visitor = new PlanModeVisitor();
-        foreach (bool quotedIdentifiers in new[] { true, false })
+        var Visitor = new PlanModeVisitor();
+        foreach (bool QuotedIdentifiers in new[] { true, false })
         {
-            new TSql170Parser(quotedIdentifiers).Parse(new StringReader(sql), out _).Accept(visitor);
-            if (visitor.ChangesMode)
+            new TSql170Parser(QuotedIdentifiers).Parse(new StringReader(Sql), out _).Accept(Visitor);
+            if (Visitor.ChangesMode)
             {
                 return true;
             }
@@ -167,69 +167,69 @@ public static partial class SqlServerLanguage
         return false;
     }
 
-    public static bool MayChangeSchema(string sql) => Tokenize(sql).Any(token =>
-        token.TokenType is TSqlTokenType.Create or TSqlTokenType.Alter or TSqlTokenType.Drop ||
-        token.Text?.Equals("sp_rename", StringComparison.OrdinalIgnoreCase) == true);
+    public static bool MayChangeSchema(string Sql) => Tokenize(Sql).Any(Token =>
+        Token.TokenType is TSqlTokenType.Create or TSqlTokenType.Alter or TSqlTokenType.Drop ||
+        Token.Text?.Equals("sp_rename", StringComparison.OrdinalIgnoreCase) == true);
 
-    internal static QuerySpecification? SimpleSelect(string sql) =>
-        SingleStatement(sql) is SelectStatement { Into: null, QueryExpression: QuerySpecification query } &&
-        query.ForClause is null && query.SelectElements.All(element => element is not SelectSetVariable) ? query : null;
+    internal static QuerySpecification? SimpleSelect(string Sql) =>
+        SingleStatement(Sql) is SelectStatement { Into: null, QueryExpression: QuerySpecification Query } &&
+        Query.ForClause is null && Query.SelectElements.All(Element => Element is not SelectSetVariable) ? Query : null;
 
-    internal static TSqlStatement? SingleStatement(string sql)
+    internal static TSqlStatement? SingleStatement(string Sql)
     {
-        var parser = new TSql170Parser(initialQuotedIdentifiers: true);
-        var parsed = parser.Parse(new StringReader(sql), out var errors);
-        return errors.Count == 0 && parsed is TSqlScript { Batches: [{ Statements: [var statement] }] }
-            ? statement
+        var Parser = new TSql170Parser(initialQuotedIdentifiers: true);
+        var Parsed = Parser.Parse(new StringReader(Sql), out var Errors);
+        return Errors.Count == 0 && Parsed is TSqlScript { Batches: [{ Statements: [var Statement] }] }
+            ? Statement
             : null;
     }
 
-    public static IReadOnlyList<TSqlParserToken> Tokenize(string text)
+    public static IReadOnlyList<TSqlParserToken> Tokenize(string Text)
     {
-        var parser = new TSql170Parser(initialQuotedIdentifiers: true);
-        return parser.GetTokenStream(new StringReader(text), out _).ToArray();
+        var Parser = new TSql170Parser(initialQuotedIdentifiers: true);
+        return Parser.GetTokenStream(new StringReader(Text), out _).ToArray();
     }
 
-    private static void ScanLine(ReadOnlySpan<char> text, ref int depth, ref char quote)
+    private static void ScanLine(ReadOnlySpan<char> Text, ref int Depth, ref char Quote)
     {
-        for (int index = 0; index < text.Length; index++)
+        for (int Index = 0; Index < Text.Length; Index++)
         {
-            char current = text[index];
-            char next = index + 1 < text.Length ? text[index + 1] : '\0';
-            if (quote != '\0')
+            char Current = Text[Index];
+            char Next = Index + 1 < Text.Length ? Text[Index + 1] : '\0';
+            if (Quote != '\0')
             {
-                if (current == quote)
+                if (Current == Quote)
                 {
-                    if (next == quote)
+                    if (Next == Quote)
                     {
-                        index++;
+                        Index++;
                     }
                     else
                     {
-                        quote = '\0';
+                        Quote = '\0';
                     }
                 }
             }
-            else if (current == '/' && next == '*')
+            else if (Current == '/' && Next == '*')
             {
-                depth++;
-                index++;
+                Depth++;
+                Index++;
             }
-            else if (depth > 0)
+            else if (Depth > 0)
             {
-                if (current == '*' && next == '/')
+                if (Current == '*' && Next == '/')
                 {
-                    depth--;
-                    index++;
+                    Depth--;
+                    Index++;
                 }
             }
-            else if (current == '-' && next == '-')
+            else if (Current == '-' && Next == '-')
             {
                 break;
             }
-            else if (current is '\'' or '"' or '[')
+            else if (Current is '\'' or '"' or '[')
             {
-                quote = current == '[' ? ']' : current;
+                Quote = Current == '[' ? ']' : Current;
             }
         }
     }
@@ -237,79 +237,79 @@ public static partial class SqlServerLanguage
     [GeneratedRegex(@"^GO(?:[ \t]+([0-9]+))?[ \t]*(?:--.*)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex GoLine();
 
-    private static string RemoveBatchComments(ReadOnlySpan<char> line)
+    private static string RemoveBatchComments(ReadOnlySpan<char> Line)
     {
-        int start = line.IndexOf("/*");
-        if (start < 0 || (line.IndexOf("--") is >= 0 and var dash && dash < start))
+        int Start = Line.IndexOf("/*");
+        if (Start < 0 || (Line.IndexOf("--") is >= 0 and var Dash && Dash < Start))
         {
-            return line.ToString();
+            return Line.ToString();
         }
 
-        var result = new System.Text.StringBuilder(line.Length);
-        result.Append(line[..start]);
-        int depth = 1;
-        for (int index = start + 2; index < line.Length; index++)
+        var Result = new System.Text.StringBuilder(Line.Length);
+        Result.Append(Line[..Start]);
+        int Depth = 1;
+        for (int Index = Start + 2; Index < Line.Length; Index++)
         {
-            var rest = line[index..];
-            if (depth == 0 && rest.StartsWith("--"))
+            var Rest = Line[Index..];
+            if (Depth == 0 && Rest.StartsWith("--"))
             {
                 break;
             }
-            if (rest.StartsWith("/*"))
+            if (Rest.StartsWith("/*"))
             {
-                depth++;
-                index++;
+                Depth++;
+                Index++;
             }
-            else if (depth > 0 && rest.StartsWith("*/"))
+            else if (Depth > 0 && Rest.StartsWith("*/"))
             {
-                depth--;
-                index++;
-                if (depth == 0)
+                Depth--;
+                Index++;
+                if (Depth == 0)
                 {
-                    result.Append(' ');
+                    Result.Append(' ');
                 }
             }
-            else if (depth == 0)
+            else if (Depth == 0)
             {
-                result.Append(rest[0]);
+                Result.Append(Rest[0]);
             }
         }
-        return depth == 0 ? result.ToString() : line.ToString();
+        return Depth == 0 ? Result.ToString() : Line.ToString();
     }
 
     private sealed class StatementVisitor : TSqlFragmentVisitor
     {
         internal bool RequiresConfirmation { get; private set; }
 
-        public override void Visit(TSqlStatement node)
+        public override void Visit(TSqlStatement Node)
         {
-            if (node.FirstTokenIndex >= 0 && node.ScriptTokenStream is { } tokens)
+            if (Node.FirstTokenIndex >= 0 && Node.ScriptTokenStream is { } Tokens)
             {
-                RequiresConfirmation |= tokens[node.FirstTokenIndex].TokenType is TSqlTokenType.Drop or TSqlTokenType.Truncate;
+                RequiresConfirmation |= Tokens[Node.FirstTokenIndex].TokenType is TSqlTokenType.Drop or TSqlTokenType.Truncate;
             }
         }
 
-        public override void Visit(UpdateSpecification node) => RequiresConfirmation |= node.WhereClause is null;
+        public override void Visit(UpdateSpecification Node) => RequiresConfirmation |= Node.WhereClause is null;
 
-        public override void Visit(DeleteSpecification node) => RequiresConfirmation |= node.WhereClause is null;
+        public override void Visit(DeleteSpecification Node) => RequiresConfirmation |= Node.WhereClause is null;
 
-        public override void Visit(ExecutableStringList node) => RequiresConfirmation = true;
+        public override void Visit(ExecutableStringList Node) => RequiresConfirmation = true;
 
-        public override void Visit(ExecutableProcedureReference node) =>
-            RequiresConfirmation |= node.ProcedureReference?.ProcedureReference?.Name?.BaseIdentifier.Value
+        public override void Visit(ExecutableProcedureReference Node) =>
+            RequiresConfirmation |= Node.ProcedureReference?.ProcedureReference?.Name?.BaseIdentifier.Value
                 .Equals("sp_executesql", StringComparison.OrdinalIgnoreCase) == true ||
-                node.ProcedureReference?.ProcedureVariable is not null;
+                Node.ProcedureReference?.ProcedureVariable is not null;
     }
 
     private sealed class PlanModeVisitor : TSqlFragmentVisitor
     {
         internal bool ChangesMode { get; private set; }
 
-        public override void Visit(PredicateSetStatement node) =>
-            ChangesMode |= (node.Options & (SetOptions.FmtOnly | SetOptions.NoExec | SetOptions.ParseOnly |
+        public override void Visit(PredicateSetStatement Node) =>
+            ChangesMode |= (Node.Options & (SetOptions.FmtOnly | SetOptions.NoExec | SetOptions.ParseOnly |
                 SetOptions.ShowPlanAll | SetOptions.ShowPlanText | SetOptions.ShowPlanXml)) != 0;
 
-        public override void Visit(SetStatisticsStatement node) =>
-            ChangesMode |= (node.Options & (SetStatisticsOptions.Xml | SetStatisticsOptions.Profile)) != 0;
+        public override void Visit(SetStatisticsStatement Node) =>
+            ChangesMode |= (Node.Options & (SetStatisticsOptions.Xml | SetStatisticsOptions.Profile)) != 0;
     }
 }

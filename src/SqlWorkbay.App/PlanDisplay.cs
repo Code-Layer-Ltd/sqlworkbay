@@ -5,65 +5,65 @@ namespace SqlWorkbay.App;
 
 internal static class PlanDisplay
 {
-    internal static string Estimates(PlanOperator operation) => Join(
-        operation.EstimatedRows is { } rows ? $"{rows} est. rows" : null,
-        operation.Cost is { } cost ? $"Cost {cost}" : null);
+    internal static string Estimates(PlanOperator Operation) => Join(
+        Operation.EstimatedRows is { } Rows ? $"{Rows} est. rows" : null,
+        Operation.Cost is { } Cost ? $"Cost {Cost}" : null);
 
-    internal static string Runtime(PlanOperator operation, bool mysql)
+    internal static string Runtime(PlanOperator Operation, bool Mysql)
     {
-        return operation.Runtime switch
+        return Operation.Runtime switch
         {
             { WasSkipped: true } => "Did not run",
-            { } runtime => Join(
-                runtime.Rows is { } rows ? $"{Number(rows)} {(mysql ? "rows/loop" : "actual rows")}" : null,
-                runtime.ElapsedMilliseconds is { } elapsed ? $"{Number(elapsed)} {(mysql ? "ms/loop" : "ms")}" : null,
-                runtime.Executions is { } executions ? $"{executions:N0} {(mysql ? "loops" : "executions")}" : null),
+            { } Runtime => Join(
+                Runtime.Rows is { } Rows ? $"{Number(Rows)} {(Mysql ? "rows/loop" : "actual rows")}" : null,
+                Runtime.ElapsedMilliseconds is { } Elapsed ? $"{Number(Elapsed)} {(Mysql ? "ms/loop" : "ms")}" : null,
+                Runtime.Executions is { } Executions ? $"{Executions:N0} {(Mysql ? "loops" : "executions")}" : null),
             _ => ""
         };
     }
 
-    internal static string Describe(PlanOperator operation, bool mysql)
+    internal static string Describe(PlanOperator Operation, bool Mysql)
     {
-        var details = new List<string>();
-        if (operation.Detail is { } detail && detail != operation.Name)
+        var Details = new List<string>();
+        if (Operation.Detail is { } Detail && Detail != Operation.Name)
         {
-            details.Add(detail);
-            details.Add("");
+            Details.Add(Detail);
+            Details.Add("");
         }
 
-        Add("Table", operation.Table);
-        Add("Index", operation.Index);
-        Add("Estimated rows", operation.EstimatedRows);
-        Add("Estimated cost", operation.Cost);
-        if (operation.Runtime is { } runtime)
+        Add("Table", Operation.Table);
+        Add("Index", Operation.Index);
+        Add("Estimated rows", Operation.EstimatedRows);
+        Add("Estimated cost", Operation.Cost);
+        if (Operation.Runtime is { } Runtime)
         {
-            if (runtime.WasSkipped)
+            if (Runtime.WasSkipped)
             {
-                details.Add("Did not run");
+                Details.Add("Did not run");
             }
-            Add(mysql ? "Actual rows per loop" : "Actual rows across workers", Number(runtime.Rows));
-            Add(mysql ? "Loops" : "Executions across workers", runtime.Executions?.ToString("N0", CultureInfo.CurrentCulture));
-            Add("Time to first row per loop (ms)", Number(runtime.FirstRowMilliseconds));
-            Add(mysql ? "Elapsed per loop (ms)" : "Longest worker elapsed (ms)", Number(runtime.ElapsedMilliseconds));
-            Add("CPU across workers (ms)", Number(runtime.CpuMilliseconds));
-            Add("Rows read across workers", Number(runtime.RowsRead));
+            Add(Mysql ? "Actual rows per loop" : "Actual rows across workers", Number(Runtime.Rows));
+            Add(Mysql ? "Loops" : "Executions across workers", Runtime.Executions?.ToString("N0", CultureInfo.CurrentCulture));
+            Add("Time to first row per loop (ms)", Number(Runtime.FirstRowMilliseconds));
+            Add(Mysql ? "Elapsed per loop (ms)" : "Longest worker elapsed (ms)", Number(Runtime.ElapsedMilliseconds));
+            Add("CPU across workers (ms)", Number(Runtime.CpuMilliseconds));
+            Add("Rows read across workers", Number(Runtime.RowsRead));
         }
 
-        foreach (var property in operation.Properties)
+        foreach (var Property in Operation.Properties)
         {
-            Add(property.Key.Replace('_', ' '), property.Value);
+            Add(Property.Key.Replace('_', ' '), Property.Value);
         }
-        return string.Join(Environment.NewLine, details);
+        return string.Join(Environment.NewLine, Details);
 
-        void Add(string name, string? value)
+        void Add(string Name, string? Value)
         {
-            if (!string.IsNullOrEmpty(value))
+            if (!string.IsNullOrEmpty(Value))
             {
-                details.Add($"{name}  {value}");
+                Details.Add($"{Name}  {Value}");
             }
         }
     }
 
-    private static string? Number(decimal? value) => value?.ToString("G29", CultureInfo.CurrentCulture);
-    internal static string Join(params string?[] values) => string.Join(" · ", values.Where(value => !string.IsNullOrEmpty(value)));
+    private static string? Number(decimal? Value) => Value?.ToString("G29", CultureInfo.CurrentCulture);
+    internal static string Join(params string?[] Values) => string.Join(" · ", Values.Where(Value => !string.IsNullOrEmpty(Value)));
 }

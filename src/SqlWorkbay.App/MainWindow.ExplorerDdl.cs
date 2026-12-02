@@ -8,204 +8,205 @@ namespace SqlWorkbay.App;
 
 public partial class MainWindow
 {
-    private static string? BuildRenameSql(ExplorerNode node, string name) => node.Server?.Supports(DatabaseFeatures.ObjectChanges) != true ||
-        node is { Item.Kind: DatabaseObjectKind.View, Member: not null }
-        ? null : node.Server.Engine == DatabaseEngine.SqlServer
-        ? node.Item is { } sqlItem ? SqlServerStatements.Rename(sqlItem, name, node.Member) : null
-        : node switch
-    {
-        { Kind: ExplorerNodeKind.Table or ExplorerNodeKind.View, Item: { } item } => MySqlStatements.Rename(item, name),
-        { Kind: ExplorerNodeKind.TableMember, Item: { } table, Member: { } member } => MySqlStatements.RenameTableMember(table, MySqlMember(member), name),
-        _ => null
-    };
+    private static string? BuildRenameSql(ExplorerNode Node, string Name) => Node.Server?.Supports(DatabaseFeatures.ObjectChanges) != true ||
+        Node is { Item.Kind: DatabaseObjectKind.View, Member: not null }
+        ? null : Node.Server.Engine == DatabaseEngine.SqlServer
+        ? Node.Item is { } SqlItem ? SqlServerStatements.Rename(SqlItem, Name, Node.Member) : null
+        : Node switch
+        {
+            { Kind: ExplorerNodeKind.Table or ExplorerNodeKind.View, Item: { } ItemValue } => MySqlStatements.Rename(ItemValue, Name),
+            { Kind: ExplorerNodeKind.TableMember, Item: { } Table, Member: { } Member } => MySqlStatements.RenameTableMember(Table, MySqlMember(Member), Name),
+            _ => null
+        };
 
-    private static string? BuildDropSql(ExplorerNode node) => node.Server?.Supports(DatabaseFeatures.ObjectChanges) != true ||
-        node is { Item.Kind: DatabaseObjectKind.View, Member: not null }
-        ? null : node.Server.Engine == DatabaseEngine.SqlServer
-        ? node.Kind == ExplorerNodeKind.Database ? SqlServerStatements.DropDatabase(node.Name)
-            : node.Item is { } sqlItem ? SqlServerStatements.Drop(sqlItem, node.Member) : null
-        : node switch
-    {
-        { Kind: ExplorerNodeKind.Database } => MySqlStatements.DropDatabase(node.Name),
-        { Kind: ExplorerNodeKind.Table or ExplorerNodeKind.View, Item: { } item } => MySqlStatements.Drop(item),
-        { Kind: ExplorerNodeKind.TableMember, Item: { } table, Member: { } member } => MySqlStatements.DropTableMember(table, MySqlMember(member)),
-        _ => null
-    };
+    private static string? BuildDropSql(ExplorerNode Node) => Node.Server?.Supports(DatabaseFeatures.ObjectChanges) != true ||
+        Node is { Item.Kind: DatabaseObjectKind.View, Member: not null }
+        ? null : Node.Server.Engine == DatabaseEngine.SqlServer
+        ? Node.Kind == ExplorerNodeKind.Database ? SqlServerStatements.DropDatabase(Node.Name)
+            : Node.Item is { } SqlItem ? SqlServerStatements.Drop(SqlItem, Node.Member) : null
+        : Node switch
+        {
+            { Kind: ExplorerNodeKind.Database } => MySqlStatements.DropDatabase(Node.Name),
+            { Kind: ExplorerNodeKind.Table or ExplorerNodeKind.View, Item: { } ItemValue } => MySqlStatements.Drop(ItemValue),
+            { Kind: ExplorerNodeKind.TableMember, Item: { } Table, Member: { } Member } => MySqlStatements.DropTableMember(Table, MySqlMember(Member)),
+            _ => null
+        };
 
-    private static MySqlTableMember MySqlMember(CatalogMember member) =>
-        new(member.Name, (MySqlTableMemberKind)member.Kind, member.Definition);
+    private static MySqlTableMember MySqlMember(CatalogMember Member) =>
+        new(Member.Name, (MySqlTableMemberKind)Member.Kind, Member.Definition);
 
-    private void UpdateExplorerDdlMenu(object sender, RoutedEventArgs e)
+    private void UpdateExplorerDdlMenu(object Sender, RoutedEventArgs E)
     {
-        if (sender is not ContextMenu { PlacementTarget: FrameworkElement { DataContext: ExplorerNode node } } menu)
+        if (Sender is not ContextMenu { PlacementTarget: FrameworkElement { DataContext: ExplorerNode Node } } Menu)
         {
             return;
         }
 
-        foreach (var item in menu.Items.OfType<MenuItem>())
+        foreach (var Item in Menu.Items.OfType<MenuItem>())
         {
-            bool? supported = item.Tag switch
+            bool? Supported = Item.Tag switch
             {
-                "Rename" => BuildRenameSql(node, node.Member?.Name ?? node.Name) is not null,
-                "Drop" => BuildDropSql(node) is not null,
+                "Rename" => BuildRenameSql(Node, Node.Member?.Name ?? Node.Name) is not null,
+                "Drop" => BuildDropSql(Node) is not null,
                 _ => null
             };
-            if (supported is { } enabled)
+            if (Supported is { } Enabled)
             {
-                item.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
-                item.IsEnabled = enabled && WorkspaceIdle && node.Server is not null;
+                Item.Visibility = Enabled ? Visibility.Visible : Visibility.Collapsed;
+                Item.IsEnabled = Enabled && WorkspaceIdle && Node.Server is not null;
             }
         }
     }
 
-    private async void RenameExplorerObject(object sender, RoutedEventArgs e) =>
-        await PreviewExplorerChangeAsync(GetContextNode(sender), rename: true);
+    private async void RenameExplorerObjectAsync(object Sender, RoutedEventArgs E) =>
+        await PreviewExplorerChangeAsync(GetContextNode(Sender), Rename: true);
 
-    private async void DropExplorerObject(object sender, RoutedEventArgs e) =>
-        await PreviewExplorerChangeAsync(GetContextNode(sender), rename: false);
+    private async void DropExplorerObjectAsync(object Sender, RoutedEventArgs E) =>
+        await PreviewExplorerChangeAsync(GetContextNode(Sender), Rename: false);
 
-    private async void CreateExplorerDatabase(object sender, RoutedEventArgs e)
+    private async void CreateExplorerDatabaseAsync(object Sender, RoutedEventArgs E)
     {
-        if (!WorkspaceIdle || GetContextNode(sender) is not { Kind: ExplorerNodeKind.DatabasesFolder, Server: { } catalog } ||
-            !catalog.Supports(DatabaseFeatures.ObjectChanges))
+        if (!WorkspaceIdle || GetContextNode(Sender) is not { Kind: ExplorerNodeKind.DatabasesFolder, Server: { } Catalog } ||
+            !Catalog.Supports(DatabaseFeatures.ObjectChanges))
         {
             return;
         }
 
-        var preview = new ExplorerDdlPreview($"{catalog.Name} · {catalog.Preferences.TargetName}", catalog.Engine) { Owner = this };
-        if (preview.ShowDialog() != true || !WorkspaceIdle || !_servers.Contains(catalog))
+        var Preview = new ExplorerDdlPreview($"{Catalog.Name} · {Catalog.Preferences.TargetName}", Catalog.Engine) { Owner = this };
+        if (Preview.ShowDialog() != true || !WorkspaceIdle || !Servers.Contains(Catalog))
         {
             return;
         }
 
-        await RunExplorerDdlAsync(catalog, null, preview, "Creating database…", async token =>
+        await RunExplorerDdlAsync(Catalog, null, Preview, "Creating database…", async Token =>
         {
             try
             {
-                ShowDatabases(catalog, await catalog.ListDatabasesAsync(token));
-                _workspaceActivity = "Database created";
+                ShowDatabases(Catalog, await Catalog.ListDatabasesAsync(Token));
+                WorkspaceActivity = "Database created";
             }
             catch (Exception)
             {
-                _workspaceActivity = "Database created. Refresh Object Explorer to reload databases.";
+                WorkspaceActivity = "Database created. Refresh Object Explorer to reload databases.";
             }
         });
     }
 
-    private async Task PreviewExplorerChangeAsync(ExplorerNode? node, bool rename)
+    private async Task PreviewExplorerChangeAsync(ExplorerNode? Node, bool Rename)
     {
-        if (node is null || !WorkspaceIdle || node.Server is not { } catalog)
+        if (Node is null || !WorkspaceIdle || Node.Server is not { } Catalog)
         {
             return;
         }
 
-        string name = node.Member?.Name ?? node.Name;
-        string? example = rename ? BuildRenameSql(node, name) : BuildDropSql(node);
-        if (example is null)
+        string Name = Node.Member?.Name ?? Node.Name;
+        string? Example = Rename ? BuildRenameSql(Node, Name) : BuildDropSql(Node);
+        if (Example is null)
         {
             return;
         }
 
-        string target = node.Item is { } item ? catalog.QualifiedName(item) : catalog.Quote(name);
-        if (node.Member is not null)
+        string Target = Node.Item is { } Item ? Catalog.QualifiedName(Item) : Catalog.Quote(Name);
+        if (Node.Member is not null)
         {
-            target += $" · {catalog.Quote(name)}";
+            Target += $" · {Catalog.Quote(Name)}";
         }
-        var preview = new ExplorerDdlPreview(target, name, rename ? null : example,
-            rename ? next => BuildRenameSql(node, next) : null) { Owner = this };
-        if (preview.ShowDialog() != true || !WorkspaceIdle || !_servers.Contains(catalog))
+        var Preview = new ExplorerDdlPreview(Target, Name, Rename ? null : Example,
+            Rename ? Next => BuildRenameSql(Node, Next) : null)
+        { Owner = this };
+        if (Preview.ShowDialog() != true || !WorkspaceIdle || !Servers.Contains(Catalog))
         {
             return;
         }
 
-        string action = rename ? "Rename" : "Drop";
-        await RunExplorerDdlAsync(catalog, node.Item?.DatabaseName, preview, rename ? "Renaming object…" : "Dropping object…", async token =>
+        string Action = Rename ? "Rename" : "Drop";
+        await RunExplorerDdlAsync(Catalog, Node.Item?.DatabaseName, Preview, Rename ? "Renaming object…" : "Dropping object…", async Token =>
         {
-            _workspaceActivity = $"{action} completed";
-            InvalidateCompletionMetadata(catalog);
+            WorkspaceActivity = $"{Action} completed";
+            InvalidateCompletionMetadata(Catalog);
             try
             {
-                if (rename)
+                if (Rename)
                 {
-                    await RefreshRenamedExplorerNodeAsync(catalog, node, preview.NewName, token);
+                    await RefreshRenamedExplorerNodeAsync(Catalog, Node, Preview.NewName, Token);
                 }
-                else if (node.Kind == ExplorerNodeKind.Database)
+                else if (Node.Kind == ExplorerNodeKind.Database)
                 {
-                    ClearDroppedDatabaseContext(catalog, node.Name);
-                    ShowDatabases(catalog, await catalog.ListDatabasesAsync(token));
+                    ClearDroppedDatabaseContext(Catalog, Node.Name);
+                    ShowDatabases(Catalog, await Catalog.ListDatabasesAsync(Token));
                 }
-                else if (node.Item is { } changed && catalog.DatabaseNodes.TryGetValue(changed.DatabaseName, out var database))
+                else if (Node.Item is { } Changed && Catalog.DatabaseNodes.TryGetValue(Changed.DatabaseName, out var Database))
                 {
-                    await LoadDatabaseObjectsAsync(catalog, database, token);
+                    await LoadDatabaseObjectsAsync(Catalog, Database, Token);
                 }
             }
             catch (Exception)
             {
-                _workspaceActivity = $"{action} completed. Refresh Object Explorer to reload metadata.";
+                WorkspaceActivity = $"{Action} completed. Refresh Object Explorer to reload metadata.";
             }
         });
     }
 
-    private async Task RunExplorerDdlAsync(WorkbayServer catalog, string? database, ExplorerDdlPreview preview, string activity,
-        Func<CancellationToken, Task> refresh)
+    private async Task RunExplorerDdlAsync(WorkbayServer Catalog, string? Database, ExplorerDdlPreview Preview, string Activity,
+        Func<CancellationToken, Task> Refresh)
     {
-        string? failure = null;
-        await RunOperationAsync(null, activity, async token =>
+        string? Failure = null;
+        await RunOperationAsync(null, Activity, async Token =>
         {
             try
             {
-                if (catalog.SqlServer is { } sqlServer)
+                if (Catalog.SqlServer is { } SqlServer)
                 {
-                    await sqlServer.ExecuteDdlAsync(database ?? "master", preview.Sql, token);
+                    await SqlServer.ExecuteDdlAsync(Database ?? "master", Preview.Sql, Token);
                 }
                 else
                 {
-                    await catalog.MySql!.ExecuteDdlAsync(preview.Sql, token);
+                    await Catalog.MySql!.ExecuteDdlAsync(Preview.Sql, Token);
                 }
             }
-            catch (Exception exception) when (exception is not OperationCanceledException)
+            catch (Exception Error) when (Error is not OperationCanceledException)
             {
-                failure = exception.Message;
+                Failure = Error.Message;
                 throw;
             }
 
-            await refresh(token);
+            await Refresh(Token);
         });
-        if (failure is not null && !_closing)
+        if (Failure is not null && !IsClosing)
         {
-            MessageBox.Show(this, failure, preview.Title, MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, Failure, Preview.Title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
-    private static async Task RefreshRenamedExplorerNodeAsync(WorkbayServer catalog, ExplorerNode node, string name, CancellationToken token)
+    private static async Task RefreshRenamedExplorerNodeAsync(WorkbayServer Catalog, ExplorerNode Node, string Name, CancellationToken Token)
     {
-        node.ApplyRename(name);
-        if (catalog.MySql is { } mySql && node.Member is null && node.Item is { } renamed)
+        Node.ApplyRename(Name);
+        if (Catalog.MySql is { } MySql && Node.Member is null && Node.Item is { } Renamed)
         {
-            if (await mySql.FindObjectNameAsync(renamed, token) is { } canonical && canonical != name)
+            if (await MySql.FindObjectNameAsync(Renamed, Token) is { } Canonical && Canonical != Name)
             {
-                node.ApplyRename(canonical);
+                Node.ApplyRename(Canonical);
             }
         }
 
-        var table = node.Member is null ? node : node.Parent?.Parent;
-        if (table is { Kind: ExplorerNodeKind.Table })
+        var Table = Node.Member is null ? Node : Node.Parent?.Parent;
+        if (Table is { Kind: ExplorerNodeKind.Table })
         {
-            await Task.WhenAll(table.Children.Where(folder => folder.TablePart is not null &&
-                (folder.IsExpanded || folder.IsLoading || !folder.NeedsLoad))
-                .Select(folder => LoadExplorerNodeAsync(catalog, folder, token, refresh: true)));
+            await Task.WhenAll(Table.Children.Where(Folder => Folder.TablePart is not null &&
+                (Folder.IsExpanded || Folder.IsLoading || !Folder.NeedsLoad))
+                .Select(Folder => LoadExplorerNodeAsync(Catalog, Folder, Token, Refresh: true)));
         }
     }
 
-    private void ClearDroppedDatabaseContext(WorkbayServer server, string database)
+    private void ClearDroppedDatabaseContext(WorkbayServer Server, string Database)
     {
-        foreach (var query in Queries.Where(query => query.Server == server && query.Database == database))
+        foreach (var Query in Queries.Where(Query => Query.Server == Server && Query.Database == Database))
         {
-            query.Database = null;
+            Query.Database = null;
         }
-        if (server.Database == database)
+        if (Server.Database == Database)
         {
-            server.Database = server.Engine == DatabaseEngine.SqlServer ? "master" : "";
+            Server.Database = Server.Engine == DatabaseEngine.SqlServer ? "master" : "";
         }
     }
 }

@@ -11,113 +11,113 @@ public sealed partial class SqlServerCatalog
     private const string PartitionPermissionNote =
         "Allocation sizes require VIEW DATABASE PERFORMANCE STATE and VIEW SECURITY DEFINITION in this database.";
 
-    public async Task<DatabaseProperties> ReadDatabasePropertiesAsync(string database, CancellationToken token)
+    public async Task<DatabaseProperties> ReadDatabasePropertiesAsync(string Database, CancellationToken Token)
     {
-        var collations = await ReadAsync(database, "SELECT CONVERT(nvarchar(128), DATABASEPROPERTYEX(DB_NAME(), 'Collation'));",
-            null, row => OptionalString(row, 0), token).ConfigureAwait(false);
-        var files = await ReadAsync(database, """
+        var Collations = await ReadAsync(Database, "SELECT CONVERT(nvarchar(128), DATABASEPROPERTYEX(DB_NAME(), 'Collation'));",
+            null, Row => OptionalString(Row, 0), Token).ConfigureAwait(false);
+        var Files = await ReadAsync(Database, """
             SELECT name, type_desc, CONVERT(bigint, size),
                 CASE WHEN type = 0 THEN CONVERT(bigint, FILEPROPERTY(name, 'SpaceUsed')) END
             FROM sys.database_files ORDER BY file_id;
-            """, null, row => new DatabaseStorageFile(row.GetString(0), row.GetString(1),
-                row.GetInt64(2) * BytesPerPage, PageBytes(row, 3)), token).ConfigureAwait(false);
-        var objects = await ListObjectsAsync(database, token).ConfigureAwait(false);
-        var (partitions, note) = await ReadPropertiesPartitionsAsync(database, table: null, token).ConfigureAwait(false);
-        var storage = partitions.ToLookup(partition => (partition.Schema, partition.Name));
-        var tables = objects.Where(item => item.Kind == DatabaseObjectKind.Table).Select(item =>
-            new TableSpace(item, ReadObjectSpace(storage[(item.Schema, item.Name)]))).ToArray();
-        return new DatabaseProperties(tables, files, collations.SingleOrDefault(), DateTimeOffset.UtcNow,
-            JoinNote(note, "Table sizes cover reported on-disk partitions. File allocation includes data and log files."));
+            """, null, Row => new DatabaseStorageFile(Row.GetString(0), Row.GetString(1),
+                Row.GetInt64(2) * BytesPerPage, PageBytes(Row, 3)), Token).ConfigureAwait(false);
+        var Objects = await ListObjectsAsync(Database, Token).ConfigureAwait(false);
+        var (Partitions, Note) = await ReadPropertiesPartitionsAsync(Database, Table: null, Token).ConfigureAwait(false);
+        var Storage = Partitions.ToLookup(Partition => (Partition.Schema, Partition.Name));
+        var Tables = Objects.Where(Item => Item.Kind == DatabaseObjectKind.Table).Select(Item =>
+            new TableSpace(Item, ReadObjectSpace(Storage[(Item.Schema, Item.Name)]))).ToArray();
+        return new DatabaseProperties(Tables, Files, Collations.SingleOrDefault(), DateTimeOffset.UtcNow,
+            JoinNote(Note, "Table sizes cover reported on-disk partitions. File allocation includes data and log files."));
     }
 
-    public async Task<ObjectProperties> ReadObjectPropertiesAsync(DatabaseObject item, CancellationToken token)
+    public async Task<ObjectProperties> ReadObjectPropertiesAsync(DatabaseObject Item, CancellationToken Token)
     {
-        var headers = await ReadAsync(item.DatabaseName, $"""
+        var Headers = await ReadAsync(Item.DatabaseName, $"""
             SELECT o.type, ISNULL(t.is_memory_optimized, 0),
                    CASE WHEN o.type = 'V' THEN OBJECT_DEFINITION(o.object_id) END,
                    CAST(CASE WHEN t.filestream_data_space_id > 0 THEN 1 ELSE 0 END AS bit)
             FROM sys.objects AS o LEFT JOIN sys.tables AS t ON o.object_id = t.object_id
             WHERE {PropertiesObjectFilter} AND o.type IN ('U','V');
-            """, command => AddObjectParameters(command, item), row => new SqlObjectPropertiesHeader(
-                row.GetString(0).TrimEnd() == "V", row.GetBoolean(1), OptionalString(row, 2), row.GetBoolean(3)), token).ConfigureAwait(false);
-        var header = headers.SingleOrDefault();
-        if (header is null || header.IsView != (item.Kind == DatabaseObjectKind.View))
+            """, Command => AddObjectParameters(Command, Item), Row => new SqlObjectPropertiesHeader(
+                Row.GetString(0).TrimEnd() == "V", Row.GetBoolean(1), OptionalString(Row, 2), Row.GetBoolean(3)), Token).ConfigureAwait(false);
+        var Header = Headers.SingleOrDefault();
+        if (Header is null || Header.IsView != (Item.Kind == DatabaseObjectKind.View))
         {
             throw new InvalidOperationException("The object is no longer visible under this name. Refresh Object Explorer.");
         }
 
-        var (stats, permissionNote) = await ReadPropertiesPartitionsAsync(item.DatabaseName, item, token).ConfigureAwait(false);
-        var indexes = await ReadPropertiesIndexesAsync(item, stats, token).ConfigureAwait(false);
-        var basePartitions = stats.Where(partition => partition.IndexId <= 1).ToArray();
-        var partitions = basePartitions.Select(partition => new ObjectPartition($"Partition {partition.Number}",
-            new ObjectSpace(partition.Rows, partition.Used, null, partition.Reserved), partition.Compression)).ToArray();
-        string? kind = header.IsMemoryOptimized ? "Memory optimized" :
-            indexes.FirstOrDefault(index => index.Type.StartsWith("CLUSTERED", StringComparison.Ordinal))?.Type ??
-            (header.IsView ? null : "Heap");
-        var columns = header.IsView ? await ListColumnsAsync(item, token).ConfigureAwait(false) : [];
-        string? note = header.IsView && header.Definition is null ? "The view definition is restricted or encrypted." : null;
-        if (header.IsMemoryOptimized || header.HasFileStream || indexes.Any(index => index.Type is "XML" or "SPATIAL" or "FULLTEXT" or "JSON"))
+        var (Stats, PermissionNote) = await ReadPropertiesPartitionsAsync(Item.DatabaseName, Item, Token).ConfigureAwait(false);
+        var Indexes = await ReadPropertiesIndexesAsync(Item, Stats, Token).ConfigureAwait(false);
+        var BasePartitions = Stats.Where(Partition => Partition.IndexId <= 1).ToArray();
+        var Partitions = BasePartitions.Select(Partition => new ObjectPartition($"Partition {Partition.Number}",
+            new ObjectSpace(Partition.Rows, Partition.Used, null, Partition.Reserved), Partition.Compression)).ToArray();
+        string? Kind = Header.IsMemoryOptimized ? "Memory optimized" :
+            Indexes.FirstOrDefault(Index => Index.Type.StartsWith("CLUSTERED", StringComparison.Ordinal))?.Type ??
+            (Header.IsView ? null : "Heap");
+        var Columns = Header.IsView ? await ListColumnsAsync(Item, Token).ConfigureAwait(false) : [];
+        string? Note = Header.IsView && Header.Definition is null ? "The view definition is restricted or encrypted." : null;
+        if (Header.IsMemoryOptimized || Header.HasFileStream || Indexes.Any(Index => Index.Type is "XML" or "SPATIAL" or "FULLTEXT" or "JSON"))
         {
-            note = JoinNote(note, "Storage totals cover reported on-disk partitions. Special storage may be accounted for separately.");
+            Note = JoinNote(Note, "Storage totals cover reported on-disk partitions. Special storage may be accounted for separately.");
         }
-        return new ObjectProperties(ReadObjectSpace(stats), kind, null, null, partitions, indexes, columns, header.Definition,
-            DateTimeOffset.UtcNow, JoinNote(permissionNote, note));
+        return new ObjectProperties(ReadObjectSpace(Stats), Kind, null, null, Partitions, Indexes, Columns, Header.Definition,
+            DateTimeOffset.UtcNow, JoinNote(PermissionNote, Note));
     }
 
-    public async Task<decimal> CountTableRowsAsync(DatabaseObject table, CancellationToken token)
+    public async Task<decimal> CountTableRowsAsync(DatabaseObject Table, CancellationToken Token)
     {
-        if (table.Kind != DatabaseObjectKind.Table)
+        if (Table.Kind != DatabaseObjectKind.Table)
         {
-            throw new ArgumentException("Choose a table to count its rows.", nameof(table));
+            throw new ArgumentException("Choose a table to count its rows.", nameof(Table));
         }
-        await using var connection = SqlServerSession.CreateConnection(options, table.DatabaseName);
-        await connection.OpenAsync(token).ConfigureAwait(false);
-        using var command = new SqlCommand($"SELECT COUNT_BIG(*) FROM {SqlServerLanguage.QualifiedName(table)};", connection)
+        await using var Connection = SqlServerSession.CreateConnection(OptionsArgument, Table.DatabaseName);
+        await Connection.OpenAsync(Token).ConfigureAwait(false);
+        await using var Command = new SqlCommand($"SELECT COUNT_BIG(*) FROM {SqlServerLanguage.QualifiedName(Table)};", Connection)
         {
             CommandTimeout = 0
         };
-        return await command.ExecuteScalarAsync(token).ConfigureAwait(false) is long count
-            ? count : throw new InvalidOperationException("SQL Server returned no row count.");
+        return await Command.ExecuteScalarAsync(Token).ConfigureAwait(false) is long Count
+            ? Count : throw new InvalidOperationException("SQL Server returned no row count.");
     }
 
     private async Task<(IReadOnlyList<SqlPartitionSpace> Rows, string? Note)> ReadPropertiesPartitionsAsync(
-        string database, DatabaseObject? table, CancellationToken token)
+        string Database, DatabaseObject? Table, CancellationToken Token)
     {
         try
         {
-            return (await ReadPartitionsAsync(includeAllocation: true).ConfigureAwait(false), null);
+            return (await ReadPartitionsAsync(IncludeAllocation: true).ConfigureAwait(false), null);
         }
-        catch (SqlException exception) when (exception.Number is 229 or 297 or 300)
+        catch (SqlException Exception) when (Exception.Number is 229 or 297 or 300)
         {
-            return (await ReadPartitionsAsync(includeAllocation: false).ConfigureAwait(false), PartitionPermissionNote);
+            return (await ReadPartitionsAsync(IncludeAllocation: false).ConfigureAwait(false), PartitionPermissionNote);
         }
 
-        Task<IReadOnlyList<SqlPartitionSpace>> ReadPartitionsAsync(bool includeAllocation)
+        Task<IReadOnlyList<SqlPartitionSpace>> ReadPartitionsAsync(bool IncludeAllocation)
         {
-            string values = includeAllocation ? "d.row_count, d.used_page_count, d.reserved_page_count" :
+            string Values = IncludeAllocation ? "d.row_count, d.used_page_count, d.reserved_page_count" :
                 "p.rows, CAST(NULL AS bigint), CAST(NULL AS bigint)";
-            string join = includeAllocation ? "LEFT JOIN sys.dm_db_partition_stats AS d ON p.partition_id = d.partition_id" : "";
-            string scope = table is null ? "o.is_ms_shipped = 0 AND o.type = 'U'" : PropertiesObjectFilter;
-            return ReadAsync(database, $"""
-                SELECT s.name, o.name, p.index_id, p.partition_number, p.data_compression_desc, {values}
+            string Join = IncludeAllocation ? "LEFT JOIN sys.dm_db_partition_stats AS d ON p.partition_id = d.partition_id" : "";
+            string Scope = Table is null ? "o.is_ms_shipped = 0 AND o.type = 'U'" : PropertiesObjectFilter;
+            return ReadAsync(Database, $"""
+                SELECT s.name, o.name, p.index_id, p.partition_number, p.data_compression_desc, {Values}
                 FROM sys.partitions AS p
                 JOIN sys.objects AS o ON p.object_id = o.object_id
                 JOIN sys.schemas AS s ON o.schema_id = s.schema_id
                 JOIN sys.indexes AS i ON i.object_id = p.object_id AND i.index_id = p.index_id
                 LEFT JOIN sys.tables AS t ON t.object_id = o.object_id
-                {join}
-                WHERE {scope} AND i.is_hypothetical = 0 AND ISNULL(t.is_memory_optimized, 0) = 0
+                {Join}
+                WHERE {Scope} AND i.is_hypothetical = 0 AND ISNULL(t.is_memory_optimized, 0) = 0
                 ORDER BY s.name, o.name, p.index_id, p.partition_number;
-                """, table is null ? null : command => AddObjectParameters(command, table),
-                row => new SqlPartitionSpace(row.GetString(0), row.GetString(1), row.GetInt32(2), row.GetInt32(3),
-                    row.GetString(4), row.IsDBNull(5) ? null : row.GetInt64(5), PageBytes(row, 6), PageBytes(row, 7)), token);
+                """, Table is null ? null : Command => AddObjectParameters(Command, Table),
+                Row => new SqlPartitionSpace(Row.GetString(0), Row.GetString(1), Row.GetInt32(2), Row.GetInt32(3),
+                    Row.GetString(4), Row.IsDBNull(5) ? null : Row.GetInt64(5), PageBytes(Row, 6), PageBytes(Row, 7)), Token);
         }
     }
 
     private async Task<IReadOnlyList<ObjectIndex>> ReadPropertiesIndexesAsync(
-        DatabaseObject table, IReadOnlyList<SqlPartitionSpace> partitions, CancellationToken token)
+        DatabaseObject Table, IReadOnlyList<SqlPartitionSpace> Partitions, CancellationToken Token)
     {
-        var keys = await ReadAsync(table.DatabaseName, $"""
+        var Keys = await ReadAsync(Table.DatabaseName, $"""
             SELECT i.index_id, i.name, i.type_desc, i.is_unique, i.is_primary_key, i.is_disabled, i.filter_definition,
                    c.name, CAST(ic.key_ordinal AS int), ic.is_included_column, ic.is_descending_key, ic.index_column_id,
                    CASE WHEN i.data_space_id > 0 THEN i.allow_page_locks END
@@ -135,58 +135,58 @@ public sealed partial class SqlServerCatalog
             LEFT JOIN sys.columns AS c ON c.object_id = fc.object_id AND c.column_id = fc.column_id
             WHERE {PropertiesObjectFilter}
             ORDER BY 2, 12;
-            """, command => AddObjectParameters(command, table), row =>
+            """, Command => AddObjectParameters(Command, Table), Row =>
         {
-            string type = row.GetString(2);
-            int position = row.IsDBNull(8) ? 0 : row.GetInt32(8);
-            string? name = OptionalString(row, 7);
-            bool included = !row.IsDBNull(9) && row.GetBoolean(9) && !type.Contains("COLUMNSTORE", StringComparison.Ordinal);
-            var column = name is null ? null : new ObjectIndexColumn(name, position > 0 ? position : null,
-                position > 0 ? "Key" : included ? "Included" : "Column",
-                position > 0 ? (row.GetBoolean(10) ? "Descending" : "Ascending") : null);
-            return new SqlIndexPart(row.GetInt32(0), row.GetString(1), type, row.GetBoolean(3), row.GetBoolean(4),
-                row.GetBoolean(5), OptionalString(row, 6), column, row.IsDBNull(12) ? null : row.GetBoolean(12));
-        }, token).ConfigureAwait(false);
+            string Type = Row.GetString(2);
+            int Position = Row.IsDBNull(8) ? 0 : Row.GetInt32(8);
+            string? Name = OptionalString(Row, 7);
+            bool Included = !Row.IsDBNull(9) && Row.GetBoolean(9) && !Type.Contains("COLUMNSTORE", StringComparison.Ordinal);
+            var Column = Name is null ? null : new ObjectIndexColumn(Name, Position > 0 ? Position : null,
+                Position > 0 ? "Key" : Included ? "Included" : "Column",
+                Position > 0 ? (Row.GetBoolean(10) ? "Descending" : "Ascending") : null);
+            return new SqlIndexPart(Row.GetInt32(0), Row.GetString(1), Type, Row.GetBoolean(3), Row.GetBoolean(4),
+                Row.GetBoolean(5), OptionalString(Row, 6), Column, Row.IsDBNull(12) ? null : Row.GetBoolean(12));
+        }, Token).ConfigureAwait(false);
 
-        var indexStorage = partitions.ToLookup(partition => partition.IndexId);
-        return keys.GroupBy(key => key.Id).Select(group =>
+        var IndexStorage = Partitions.ToLookup(Partition => Partition.IndexId);
+        return Keys.GroupBy(Key => Key.Id).Select(Group =>
         {
-            var index = group.First();
-            var space = indexStorage[index.Id].ToArray();
-            var columns = group.Select(key => key.Column).OfType<ObjectIndexColumn>().OrderBy(column => column.KeyPosition ?? int.MaxValue).ToArray();
-            return new ObjectIndex(index.Name, index.Type, index.IsUnique, index.IsPrimary, columns,
-                space.Length == 0 ? null : SumAvailable(space.Select(partition => partition.Used)),
-                space.Length == 0 ? null : SumAvailable(space.Select(partition => partition.Reserved)),
-                IsDisabled: index.IsDisabled, Filter: index.Filter, AllowsPageLocks: index.AllowsPageLocks);
+            var Index = Group.First();
+            var Space = IndexStorage[Index.Id].ToArray();
+            var Columns = Group.Select(Key => Key.Column).OfType<ObjectIndexColumn>().OrderBy(Column => Column.KeyPosition ?? int.MaxValue).ToArray();
+            return new ObjectIndex(Index.Name, Index.Type, Index.IsUnique, Index.IsPrimary, Columns,
+                Space.Length == 0 ? null : SumAvailable(Space.Select(Partition => Partition.Used)),
+                Space.Length == 0 ? null : SumAvailable(Space.Select(Partition => Partition.Reserved)),
+                IsDisabled: Index.IsDisabled, Filter: Index.Filter, AllowsPageLocks: Index.AllowsPageLocks);
         }).ToArray();
     }
 
-    private static ObjectSpace ReadObjectSpace(IEnumerable<SqlPartitionSpace> source)
+    private static ObjectSpace ReadObjectSpace(IEnumerable<SqlPartitionSpace> Source)
     {
-        var partitions = source.ToArray();
-        var data = partitions.Where(partition => partition.IndexId <= 1).ToArray();
-        if (data.Length == 0)
+        var Partitions = Source.ToArray();
+        var Data = Partitions.Where(Partition => Partition.IndexId <= 1).ToArray();
+        if (Data.Length == 0)
         {
             return new ObjectSpace(null, null, null);
         }
-        decimal? baseBytes = SumAvailable(data.Select(partition => partition.Used));
-        return new ObjectSpace(SumAvailable(data.Select(partition => partition.Rows)),
-            baseBytes, baseBytes is null ? null : SumAvailable(partitions.Where(partition => partition.IndexId > 1).Select(partition => partition.Used)),
-            SumAvailable(partitions.Select(partition => partition.Reserved)));
+        decimal? BaseBytes = SumAvailable(Data.Select(Partition => Partition.Used));
+        return new ObjectSpace(SumAvailable(Data.Select(Partition => Partition.Rows)),
+            BaseBytes, BaseBytes is null ? null : SumAvailable(Partitions.Where(Partition => Partition.IndexId > 1).Select(Partition => Partition.Used)),
+            SumAvailable(Partitions.Select(Partition => Partition.Reserved)));
     }
 
-    private static decimal? SumAvailable(IEnumerable<decimal?> values)
+    private static decimal? SumAvailable(IEnumerable<decimal?> Values)
     {
-        decimal? sum = 0;
-        foreach (var value in values)
+        decimal? Sum = 0;
+        foreach (var Value in Values)
         {
-            sum += value;
+            Sum += Value;
         }
-        return sum;
+        return Sum;
     }
 
-    private static decimal? PageBytes(SqlDataReader row, int field) => row.IsDBNull(field) ? null : row.GetInt64(field) * BytesPerPage;
-    private static string? JoinNote(string? first, string? second) => first is null ? second : second is null ? first : $"{first} {second}";
+    private static decimal? PageBytes(SqlDataReader Row, int Field) => Row.IsDBNull(Field) ? null : Row.GetInt64(Field) * BytesPerPage;
+    private static string? JoinNote(string? First, string? Second) => First is null ? Second : Second is null ? First : $"{First} {Second}";
 
     private sealed record SqlObjectPropertiesHeader(bool IsView, bool IsMemoryOptimized, string? Definition, bool HasFileStream);
     private sealed record SqlPartitionSpace(string Schema, string Name, int IndexId, int Number, string Compression,

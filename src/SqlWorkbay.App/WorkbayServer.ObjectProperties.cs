@@ -15,33 +15,33 @@ internal enum TableMaintenanceAction
 
 internal sealed partial class WorkbayServer
 {
-    internal Task<DatabaseProperties> ReadDatabasePropertiesAsync(string database, CancellationToken token) =>
-        MySql?.ReadDatabasePropertiesAsync(database, token) ?? SqlServer!.ReadDatabasePropertiesAsync(database, token);
+    internal Task<DatabaseProperties> ReadDatabasePropertiesAsync(string Database, CancellationToken Token) =>
+        MySql?.ReadDatabasePropertiesAsync(Database, Token) ?? SqlServer!.ReadDatabasePropertiesAsync(Database, Token);
 
-    internal Task<ObjectProperties> ReadObjectPropertiesAsync(DatabaseObject item, CancellationToken token) =>
-        MySql?.ReadObjectPropertiesAsync(item, token) ?? SqlServer!.ReadObjectPropertiesAsync(item, token);
+    internal Task<ObjectProperties> ReadObjectPropertiesAsync(DatabaseObject Item, CancellationToken Token) =>
+        MySql?.ReadObjectPropertiesAsync(Item, Token) ?? SqlServer!.ReadObjectPropertiesAsync(Item, Token);
 
-    internal Task<decimal> CountTableRowsAsync(DatabaseObject table, CancellationToken token) =>
-        MySql?.CountTableRowsAsync(table, token) ?? SqlServer!.CountTableRowsAsync(table, token);
+    internal Task<decimal> CountTableRowsAsync(DatabaseObject Table, CancellationToken Token) =>
+        MySql?.CountTableRowsAsync(Table, Token) ?? SqlServer!.CountTableRowsAsync(Table, Token);
 
-    internal static string TableMaintenanceSql(DatabaseObject table, TableMaintenanceAction action, ObjectIndex? index) => action switch
+    internal static string TableMaintenanceSql(DatabaseObject Table, TableMaintenanceAction Action, ObjectIndex? Index) => Action switch
     {
-        TableMaintenanceAction.AnalyzeTable => MySqlCatalog.AnalyzeTableSql(table),
-        TableMaintenanceAction.OptimizeTable => MySqlCatalog.OptimizeTableSql(table),
-        TableMaintenanceAction.UpdateStatistics => SqlServerCatalog.UpdateStatisticsSql(table),
-        TableMaintenanceAction.ReorganizeIndex or TableMaintenanceAction.RebuildIndex when index is not null =>
-            SqlServerCatalog.IndexMaintenanceSql(table, index, rebuild: action == TableMaintenanceAction.RebuildIndex),
-        _ => throw new ArgumentException("Choose a maintenance action and its target.", nameof(action))
+        TableMaintenanceAction.AnalyzeTable => MySqlCatalog.AnalyzeTableSql(Table),
+        TableMaintenanceAction.OptimizeTable => MySqlCatalog.OptimizeTableSql(Table),
+        TableMaintenanceAction.UpdateStatistics => SqlServerCatalog.UpdateStatisticsSql(Table),
+        TableMaintenanceAction.ReorganizeIndex or TableMaintenanceAction.RebuildIndex when Index is not null =>
+            SqlServerCatalog.IndexMaintenanceSql(Table, Index, Rebuild: Action == TableMaintenanceAction.RebuildIndex),
+        _ => throw new ArgumentException("Choose a maintenance action and its target.", nameof(Action))
     };
 
     internal Task<TableMaintenanceResult> RunTableMaintenanceAsync(
-        DatabaseObject table, TableMaintenanceAction action, ObjectIndex? index, CancellationToken token) => action switch
-    {
-        TableMaintenanceAction.AnalyzeTable => MySql!.AnalyzeTableAsync(table, token),
-        TableMaintenanceAction.OptimizeTable => MySql!.OptimizeTableAsync(table, token),
-        TableMaintenanceAction.UpdateStatistics => SqlServer!.UpdateStatisticsAsync(table, token),
-        TableMaintenanceAction.ReorganizeIndex or TableMaintenanceAction.RebuildIndex when index is not null =>
-            SqlServer!.MaintainIndexAsync(table, index, rebuild: action == TableMaintenanceAction.RebuildIndex, token),
-        _ => throw new ArgumentException("Choose a maintenance action and its target.", nameof(action))
-    };
+        DatabaseObject Table, TableMaintenanceAction Action, ObjectIndex? Index, CancellationToken Token) => Action switch
+        {
+            TableMaintenanceAction.AnalyzeTable => MySql!.AnalyzeTableAsync(Table, Token),
+            TableMaintenanceAction.OptimizeTable => MySql!.OptimizeTableAsync(Table, Token),
+            TableMaintenanceAction.UpdateStatistics => SqlServer!.UpdateStatisticsAsync(Table, Token),
+            TableMaintenanceAction.ReorganizeIndex or TableMaintenanceAction.RebuildIndex when Index is not null =>
+                SqlServer!.MaintainIndexAsync(Table, Index, Rebuild: Action == TableMaintenanceAction.RebuildIndex, Token),
+            _ => throw new ArgumentException("Choose a maintenance action and its target.", nameof(Action))
+        };
 }

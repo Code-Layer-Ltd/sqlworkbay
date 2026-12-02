@@ -7,216 +7,216 @@ namespace SqlWorkbay.SqlServer;
 
 public sealed partial class SqlServerSession
 {
-    public async Task<SqlServerResultEdit> PrepareResultEditAsync(IReadOnlyList<ResultColumnOrigin?> origins,
-        ResultRow row, int ordinal, CancellationToken token)
+    public async Task<SqlServerResultEdit> PrepareResultEditAsync(IReadOnlyList<ResultColumnOrigin?> Origins,
+        ResultRow Row, int Ordinal, CancellationToken Token)
     {
-        if (origins[ordinal] is not { Database: { } database } target)
+        if (Origins[Ordinal] is not { Database: { } Database } Target)
         {
             throw new InvalidOperationException("The selected cell has no verified source table column.");
         }
 
-        var table = new DatabaseObject(target.Schema, target.Table, DatabaseObjectKind.Table, database);
-        var columns = await ReadEditMetadataAsync(table, token).ConfigureAwait(false);
-        var column = columns.SingleOrDefault(column => column.Name == target.Column);
-        if (column is null || !SqlServerResultEdit.IsSupported(column) || row.IsTruncated(ordinal) ||
-            column is { KeyOrdinal: > 0 } or { Identity: true } or { Computed: true } or { Generated: not 0 } or
-                { Hidden: true } or { Type: "timestamp" or "rowversion" })
+        var Table = new DatabaseObject(Target.Schema, Target.Table, DatabaseObjectKind.Table, Database);
+        var Columns = await ReadEditMetadataAsync(Table, Token).ConfigureAwait(false);
+        var ColumnValue = Columns.SingleOrDefault(ColumnArgument => ColumnArgument.Name == Target.Column);
+        if (ColumnValue is null || !SqlServerResultEdit.IsSupported(ColumnValue) || Row.IsTruncated(Ordinal) ||
+            ColumnValue is { KeyOrdinal: > 0 } or { Identity: true } or { Computed: true } or { Generated: not 0 } or
+            { Hidden: true } or { Type: "timestamp" or "rowversion" })
         {
             throw new InvalidOperationException("This cell is read-only. Edit an ordinary projected column with a complete primary key.");
         }
 
-        var keyColumns = columns.Where(item => item.KeyOrdinal > 0).OrderBy(item => item.KeyOrdinal).ToArray();
-        if (keyColumns.Length == 0)
+        var KeyColumns = Columns.Where(Item => Item.KeyOrdinal > 0).OrderBy(Item => Item.KeyOrdinal).ToArray();
+        if (KeyColumns.Length == 0)
         {
             throw new InvalidOperationException("Grid editing requires a primary key.");
         }
 
-        var keys = new List<(SqlServerColumn, string)>(keyColumns.Length + 1);
-        foreach (var key in keyColumns)
+        var Keys = new List<(SqlServerColumn, string)>(KeyColumns.Length + 1);
+        foreach (var Key in KeyColumns)
         {
-            if (!TryAddKey(key))
+            if (!TryAddKey(Key))
             {
-                throw new InvalidOperationException($"Project the complete primary key to edit a result row. Key column {key.Name} is unavailable.");
+                throw new InvalidOperationException($"Project the complete primary key to edit a result row. Key column {Key.Name} is unavailable.");
             }
         }
-        if (columns.FirstOrDefault(item => item.Type is "timestamp" or "rowversion") is { } version)
+        if (Columns.FirstOrDefault(Item => Item.Type is "timestamp" or "rowversion") is { } Version)
         {
-            _ = TryAddKey(version);
+            _ = TryAddKey(Version);
         }
 
-        return new SqlServerResultEdit(target, column, row[ordinal], keys);
+        return new SqlServerResultEdit(Target, ColumnValue, Row[Ordinal], Keys);
 
-        bool TryAddKey(SqlServerColumn key)
+        bool TryAddKey(SqlServerColumn Key)
         {
-            int keyOrdinal = -1;
-            for (int index = 0; index < origins.Count; index++)
+            int KeyOrdinal = -1;
+            for (int Index = 0; Index < Origins.Count; Index++)
             {
-                if (origins[index] == target with { Column = key.Name })
+                if (Origins[Index] == Target with { Column = Key.Name })
                 {
-                    if (keyOrdinal >= 0)
+                    if (KeyOrdinal >= 0)
                     {
                         return false;
                     }
-                    keyOrdinal = index;
+                    KeyOrdinal = Index;
                 }
             }
-            if (keyOrdinal < 0 || !SqlServerResultEdit.IsSupported(key) || row.IsTruncated(keyOrdinal) || row[keyOrdinal] is not { } value)
+            if (KeyOrdinal < 0 || !SqlServerResultEdit.IsSupported(Key) || Row.IsTruncated(KeyOrdinal) || Row[KeyOrdinal] is not { } Value)
             {
                 return false;
             }
-            keys.Add((key, value));
+            Keys.Add((Key, Value));
             return true;
         }
     }
 
-    public async Task<bool> ApplyResultUpdatesAsync(IReadOnlyList<SqlServerResultUpdate> updates, Action<SqlServerResultUpdate> rowApplied,
-        CancellationToken token, Action<SqlServerResultUpdate, ResultRow> rowReadBack)
+    public async Task<bool> ApplyResultUpdatesAsync(IReadOnlyList<SqlServerResultUpdate> Updates, Action<SqlServerResultUpdate> RowApplied,
+        CancellationToken Token, Action<SqlServerResultUpdate, ResultRow> RowReadBack)
     {
-        var metadata = new Dictionary<DatabaseObject, IReadOnlyList<SqlServerColumn>>();
-        bool pendingInTransaction = false;
-        foreach (var update in updates)
+        var Metadata = new Dictionary<DatabaseObject, IReadOnlyList<SqlServerColumn>>();
+        bool PendingInTransaction = false;
+        foreach (var Update in Updates)
         {
-            if (!metadata.TryGetValue(update.Table, out var columns))
+            if (!Metadata.TryGetValue(Update.Table, out var Columns))
             {
-                columns = await ReadEditMetadataAsync(update.Table, token).ConfigureAwait(false);
-                metadata.Add(update.Table, columns);
+                Columns = await ReadEditMetadataAsync(Update.Table, Token).ConfigureAwait(false);
+                Metadata.Add(Update.Table, Columns);
             }
-            if (update.Changes.Any(change => !columns.Contains(((SqlServerResultEdit)change.Edit).Column)) ||
-                update.First.Keys.Any(key => !columns.Contains(key.Column)) ||
-                update.First.Keys.Count(key => key.Column.KeyOrdinal > 0) != columns.Count(column => column.KeyOrdinal > 0))
+            if (Update.Changes.Any(Change => !Columns.Contains(((SqlServerResultEdit)Change.Edit).Column)) ||
+                Update.First.Keys.Any(Key => !Columns.Contains(Key.Column)) ||
+                Update.First.Keys.Count(Key => Key.Column.KeyOrdinal > 0) != Columns.Count(Column => Column.KeyOrdinal > 0))
             {
                 throw new InvalidOperationException("The source table changed. Rerun the query before applying edits.");
             }
         }
 
-        foreach (var update in updates)
+        foreach (var Update in Updates)
         {
-            token.ThrowIfCancellationRequested();
-            using var state = new SqlCommand("SELECT @@TRANCOUNT, XACT_STATE(), @@OPTIONS & 2;", _connection);
-            bool useOwnTransaction;
-            await using (var reader = await state.ExecuteReaderAsync(CommandBehavior.SingleRow, token).ConfigureAwait(false))
+            Token.ThrowIfCancellationRequested();
+            await using var State = new SqlCommand("SELECT @@TRANCOUNT, XACT_STATE(), @@OPTIONS & 2;", Connection);
+            bool UseOwnTransaction;
+            await using (var Reader = await State.ExecuteReaderAsync(CommandBehavior.SingleRow, Token).ConfigureAwait(false))
             {
-                if (!await reader.ReadAsync(token).ConfigureAwait(false) || reader.GetInt16(1) < 0)
+                if (!await Reader.ReadAsync(Token).ConfigureAwait(false) || Reader.GetInt16(1) < 0)
                 {
                     throw new InvalidOperationException("The current transaction cannot accept grid updates. Roll it back before editing.");
                 }
-                useOwnTransaction = reader.GetInt32(0) == 0 && reader.GetInt32(2) == 0;
+                UseOwnTransaction = Reader.GetInt32(0) == 0 && Reader.GetInt32(2) == 0;
             }
 
-            await using var transaction = useOwnTransaction
-                ? (SqlTransaction)await _connection.BeginTransactionAsync(token).ConfigureAwait(false) : null;
-            bool writeStarted = false, writeConfirmed = false, commitStarted = false;
+            await using var Transaction = UseOwnTransaction
+                ? (SqlTransaction)await Connection.BeginTransactionAsync(Token).ConfigureAwait(false) : null;
+            bool WriteStarted = false, WriteConfirmed = false, CommitStarted = false;
             try
             {
-                string nonce = Guid.NewGuid().ToString("N");
-                string sql = "DECLARE @SqlWorkbayAffected table (value bit NOT NULL);\r\n" + update.UpdateSql +
-                    $"\r\nSELECT N'{nonce}' AS [__sqlworkbay_edit], COUNT_BIG(*) FROM @SqlWorkbayAffected;";
-                using var command = EditCommand(update, sql, transaction);
-                writeStarted = true;
-                long? affected = await ReadAffectedAsync(command, nonce, token).ConfigureAwait(false);
-                if (affected == 0)
+                string Nonce = Guid.NewGuid().ToString("N");
+                string Sql = "DECLARE @SqlWorkbayAffected table (value bit NOT NULL);\r\n" + Update.UpdateSql +
+                    $"\r\nSELECT N'{Nonce}' AS [__sqlworkbay_edit], COUNT_BIG(*) FROM @SqlWorkbayAffected;";
+                await using var Command = EditCommand(Update, Sql, Transaction);
+                WriteStarted = true;
+                long? Affected = await ReadAffectedAsync(Command, Nonce, Token).ConfigureAwait(false);
+                if (Affected == 0)
                 {
-                    writeStarted = false;
+                    WriteStarted = false;
                     throw new InvalidOperationException("The original row or values changed. Rerun the query to refresh it.");
                 }
-                if (affected != 1)
+                if (Affected != 1)
                 {
                     throw new InvalidOperationException("SQL Server could not verify a single target row.");
                 }
 
-                if (transaction is null)
+                if (Transaction is null)
                 {
-                    pendingInTransaction = true;
-                    writeConfirmed = true;
-                    rowApplied(update);
+                    PendingInTransaction = true;
+                    WriteConfirmed = true;
+                    RowApplied(Update);
                 }
-                using var readback = EditCommand(update, update.ReadbackSql, transaction);
-                ResultRow row;
-                await using (var reader = await readback.ExecuteReaderAsync(CommandBehavior.SequentialAccess | CommandBehavior.SingleRow, token)
+                await using var Readback = EditCommand(Update, Update.ReadbackSql, Transaction);
+                ResultRow Row;
+                await using (var Reader = await Readback.ExecuteReaderAsync(CommandBehavior.SequentialAccess | CommandBehavior.SingleRow, Token)
                     .ConfigureAwait(false))
                 {
-                    if (!await reader.ReadAsync(token).ConfigureAwait(false))
+                    if (!await Reader.ReadAsync(Token).ConfigureAwait(false))
                     {
                         throw new InvalidOperationException("The stored values could not be read back. Rerun the query to refresh the grid.");
                     }
-                    row = await ReadRowAsync(reader, Enumerable.Range(0, reader.FieldCount).Select(reader.GetDataTypeName).ToArray(), token)
+                    Row = await ReadRowAsync(Reader, Enumerable.Range(0, Reader.FieldCount).Select(Reader.GetDataTypeName).ToArray(), Token)
                         .ConfigureAwait(false);
                 }
-                if (transaction is not null)
+                if (Transaction is not null)
                 {
-                    commitStarted = true;
-                    await transaction.CommitAsync(token).ConfigureAwait(false);
-                    writeConfirmed = true;
-                    rowApplied(update);
+                    CommitStarted = true;
+                    await Transaction.CommitAsync(Token).ConfigureAwait(false);
+                    WriteConfirmed = true;
+                    RowApplied(Update);
                 }
-                rowReadBack(update, row);
+                RowReadBack(Update, Row);
             }
-            catch (Exception exception)
+            catch (Exception Error)
             {
-                bool rolledBack = false;
-                if (transaction is { Connection: not null })
+                bool RolledBack = false;
+                if (Transaction is { Connection: not null })
                 {
                     try
                     {
-                        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-                        await transaction.RollbackAsync(timeout.Token).ConfigureAwait(false);
-                        rolledBack = true;
+                        using var Timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                        await Transaction.RollbackAsync(Timeout.Token).ConfigureAwait(false);
+                        RolledBack = true;
                     }
                     catch
                     {
-                        _usable = false;
+                        Usable = false;
                     }
                 }
-                if (writeStarted && !writeConfirmed && (!rolledBack || commitStarted))
+                if (WriteStarted && !WriteConfirmed && (!RolledBack || CommitStarted))
                 {
-                    throw new SqlServerEditOutcomeException(exception);
+                    throw new SqlServerEditOutcomeException(Error);
                 }
                 throw;
             }
         }
-        return pendingInTransaction;
+        return PendingInTransaction;
     }
 
-    private async Task<IReadOnlyList<SqlServerColumn>> ReadEditMetadataAsync(DatabaseObject table, CancellationToken token)
+    private async Task<IReadOnlyList<SqlServerColumn>> ReadEditMetadataAsync(DatabaseObject Table, CancellationToken Token)
     {
-        string prefix = QuoteIdentifier(table.DatabaseName) + ".sys.";
-        string sql = SqlServerCatalog.ColumnsSql.Replace("sys.", prefix, StringComparison.Ordinal) +
-            $" AND o.type = 'U' AND NOT EXISTS (SELECT 1 FROM {prefix}triggers AS tr " +
-            $"JOIN {prefix}trigger_events AS te ON te.object_id = tr.object_id " +
+        string Prefix = QuoteIdentifier(Table.DatabaseName) + ".sys.";
+        string Sql = SqlServerCatalog.ColumnsSql.Replace("sys.", Prefix, StringComparison.Ordinal) +
+            $" AND o.type = 'U' AND NOT EXISTS (SELECT 1 FROM {Prefix}triggers AS tr " +
+            $"JOIN {Prefix}trigger_events AS te ON te.object_id = tr.object_id " +
             "WHERE tr.parent_id = o.object_id AND tr.is_disabled = 0 AND tr.is_instead_of_trigger = 1 AND te.type_desc = 'UPDATE') " +
             "ORDER BY c.column_id;";
-        using var command = new SqlCommand(sql, _connection) { CommandTimeout = 10 };
-        SqlServerCatalog.AddObjectParameters(command, table);
-        return await SqlServerCatalog.ReadCommandAsync(command, SqlServerCatalog.ReadColumn, token).ConfigureAwait(false);
+        await using var Command = new SqlCommand(Sql, Connection) { CommandTimeout = 10 };
+        SqlServerCatalog.AddObjectParameters(Command, Table);
+        return await SqlServerCatalog.ReadCommandAsync(Command, SqlServerCatalog.ReadColumn, Token).ConfigureAwait(false);
     }
 
-    private SqlCommand EditCommand(SqlServerResultUpdate update, string sql, SqlTransaction? transaction)
+    private SqlCommand EditCommand(SqlServerResultUpdate Update, string Sql, SqlTransaction? Transaction)
     {
-        var command = new SqlCommand(sql, _connection, transaction);
-        foreach (var parameter in update.Parameters)
+        var Command = new SqlCommand(Sql, Connection, Transaction);
+        foreach (var Parameter in Update.Parameters)
         {
-            command.Parameters.Add(parameter.MakeParameter());
+            Command.Parameters.Add(Parameter.MakeParameter());
         }
-        return command;
+        return Command;
     }
 
-    private static async Task<long?> ReadAffectedAsync(SqlCommand command, string nonce, CancellationToken token)
+    private static async Task<long?> ReadAffectedAsync(SqlCommand Command, string Nonce, CancellationToken Token)
     {
-        long? affected = null;
-        await using var reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
+        long? Affected = null;
+        await using var Reader = await Command.ExecuteReaderAsync(Token).ConfigureAwait(false);
         do
         {
-            if (reader.FieldCount == 2 && reader.GetName(0) == "__sqlworkbay_edit" && reader.GetFieldType(0) == typeof(string) &&
-                reader.GetFieldType(1) == typeof(long) && await reader.ReadAsync(token).ConfigureAwait(false) &&
-                !reader.IsDBNull(0) && reader.GetString(0) == nonce)
+            if (Reader.FieldCount == 2 && Reader.GetName(0) == "__sqlworkbay_edit" && Reader.GetFieldType(0) == typeof(string) &&
+                Reader.GetFieldType(1) == typeof(long) && await Reader.ReadAsync(Token).ConfigureAwait(false) &&
+                !await Reader.IsDBNullAsync(0, Token).ConfigureAwait(false) && Reader.GetString(0) == Nonce)
             {
-                affected = reader.GetInt64(1);
+                Affected = Reader.GetInt64(1);
             }
         }
-        while (await reader.NextResultAsync(token).ConfigureAwait(false));
-        return affected;
+        while (await Reader.NextResultAsync(Token).ConfigureAwait(false));
+        return Affected;
     }
 }
 
-public sealed class SqlServerEditOutcomeException(Exception cause)
-    : Exception($"The server outcome for a row update is unknown. Rerun the query and verify the row before editing again. {cause.Message}", cause);
+public sealed class SqlServerEditOutcomeException(Exception Cause)
+    : Exception($"The server outcome for a row update is unknown. Rerun the query and verify the row before editing again. {Cause.Message}", Cause);

@@ -13,161 +13,160 @@ public partial class ExecutionPlanPane : UserControl
     private const double CardWidth = 176;
     private const double ColumnSpacing = 45;
     private const double RowSpacing = 16;
-    private readonly ExecutionPlan _plan;
-    private double CardHeight => _plan.IsActual ? 92 : 72;
-    internal ExecutionPlan Plan => _plan;
-    private Border? _selectedCard;
+    private readonly ExecutionPlan DisplayedPlan;
+    private double CardHeight => DisplayedPlan.IsActual ? 92 : 72;
+    internal ExecutionPlan Plan => DisplayedPlan;
+    private Border? SelectedCard;
 
-    internal ExecutionPlanPane(ExecutionPlan plan)
+    internal ExecutionPlanPane(ExecutionPlan Plan)
     {
-        _plan = plan;
+        DisplayedPlan = Plan;
         InitializeComponent();
-        RawTab.Header = "_" + plan.Format;
-        string kind = plan.IsActual ? "Actual plan" : "Estimated plan";
-        PlanStatus.Text = PlanDisplay.Join(kind, plan.GraphLimited ? "First 200 operators shown" : "Data flows right to left", plan.Note);
-        if (plan.Root is null)
+        RawTab.Header = "_" + Plan.Format;
+        string Kind = Plan.IsActual ? "Actual plan" : "Estimated plan";
+        PlanStatus.Text = PlanDisplay.Join(Kind, Plan.GraphLimited ? "First 200 operators shown" : "Data flows right to left", Plan.Note);
+        if (Plan.Root is null)
         {
             PlanViews.SelectedItem = RawTab;
             return;
         }
 
-        DrawGraph(plan.Root);
+        DrawGraph(Plan.Root);
     }
 
-    private void DrawGraph(PlanOperator root)
+    private void DrawGraph(PlanOperator Root)
     {
-        var placements = new List<Placement>();
-        var connections = new List<(Point Input, Point Output)>();
-        double nextRow = MarginSize;
-        Place(root, 0);
-        Graph.Width = placements.Max(item => item.Location.X) + CardWidth + MarginSize;
-        Graph.Height = nextRow - RowSpacing + MarginSize;
-        foreach (var (input, output) in connections)
+        var Placements = new List<Placement>();
+        var Connections = new List<(Point Input, Point Output)>();
+        double NextRow = MarginSize;
+        Place(Root, 0);
+        Graph.Width = Placements.Max(Item => Item.Location.X) + CardWidth + MarginSize;
+        Graph.Height = NextRow - RowSpacing + MarginSize;
+        foreach (var (Input, Output) in Connections)
         {
-            DrawConnection(input, output);
+            DrawConnection(Input, Output);
         }
 
-        foreach (var placement in placements)
+        foreach (var PlacementValue in Placements)
         {
-            var card = AddCard(placement);
-            if (ReferenceEquals(placement.Operator, root))
+            var Card = AddCard(PlacementValue);
+            if (ReferenceEquals(PlacementValue.Operator, Root))
             {
-                SelectOperator(placement.Operator, card);
+                SelectOperator(PlacementValue.Operator, Card);
             }
         }
 
-        Point Place(PlanOperator operation, int depth)
+        Point Place(PlanOperator Operation, int Depth)
         {
-            var children = operation.Children.Select(child => Place(child, depth + 1)).ToArray();
-            double y;
-            if (children.Length == 0)
+            var Children = Operation.Children.Select(Child => Place(Child, Depth + 1)).ToArray();
+            double Y;
+            if (Children.Length == 0)
             {
-                y = nextRow;
-                nextRow += CardHeight + RowSpacing;
+                Y = NextRow;
+                NextRow += CardHeight + RowSpacing;
             }
             else
             {
-                y = (children[0].Y + children[^1].Y) / 2;
+                Y = (Children[0].Y + Children[^1].Y) / 2;
             }
-            var position = new Point(MarginSize + depth * (CardWidth + ColumnSpacing), y);
-            placements.Add(new Placement(operation, position));
-            foreach (var child in children)
+            var Position = new Point(MarginSize + (Depth * (CardWidth + ColumnSpacing)), Y);
+            Placements.Add(new Placement(Operation, Position));
+            foreach (var Child in Children)
             {
-                connections.Add((new Point(child.X, child.Y + CardHeight / 2),
-                    new Point(position.X + CardWidth, position.Y + CardHeight / 2)));
+                Connections.Add((new Point(Child.X, Child.Y + (CardHeight / 2)),
+                    new Point(Position.X + CardWidth, Position.Y + (CardHeight / 2))));
             }
-            return position;
+            return Position;
         }
     }
 
-    private void DrawConnection(Point input, Point output)
+    private void DrawConnection(Point Input, Point Output)
     {
-        double center = (input.X + output.X) / 2;
-        var line = new Polyline
+        double Center = (Input.X + Output.X) / 2;
+        var Line = new Polyline
         {
-            Points = [input, new Point(center, input.Y), new Point(center, output.Y), output],
+            Points = [Input, new Point(Center, Input.Y), new Point(Center, Output.Y), Output],
             StrokeThickness = 1.2,
             IsHitTestVisible = false
         };
-        line.SetResourceReference(Shape.StrokeProperty, "SecondaryInk");
-        Graph.Children.Add(line);
-        var arrow = new Polygon
+        Line.SetResourceReference(Shape.StrokeProperty, "SecondaryInk");
+        Graph.Children.Add(Line);
+        var Arrow = new Polygon
         {
-            Points = [output, new Point(output.X + 6, output.Y - 4), new Point(output.X + 6, output.Y + 4)],
+            Points = [Output, new Point(Output.X + 6, Output.Y - 4), new Point(Output.X + 6, Output.Y + 4)],
             IsHitTestVisible = false
         };
-        arrow.SetResourceReference(Shape.FillProperty, "SecondaryInk");
-        Graph.Children.Add(arrow);
+        Arrow.SetResourceReference(Shape.FillProperty, "SecondaryInk");
+        Graph.Children.Add(Arrow);
     }
 
-    private Border AddCard(Placement placement)
+    private Border AddCard(Placement PlacementArgument)
     {
-        var operation = placement.Operator;
-        var labels = new StackPanel();
-        labels.Children.Add(new TextBlock
+        var Operation = PlacementArgument.Operator;
+        var Labels = new StackPanel();
+        Labels.Children.Add(new TextBlock
         {
-            Text = operation.Name,
+            Text = Operation.Name,
             TextTrimming = TextTrimming.CharacterEllipsis,
             FontWeight = FontWeights.SemiBold
         });
-        if (operation.Table is not null || operation.Index is not null)
+        if (Operation.Table is not null || Operation.Index is not null)
         {
-            var subject = string.Join(" · ", new[] { operation.Table, operation.Index }.OfType<string>());
-            labels.Children.Add(new TextBlock { Text = subject, TextTrimming = TextTrimming.CharacterEllipsis });
+            var Subject = string.Join(" · ", new[] { Operation.Table, Operation.Index }.OfType<string>());
+            Labels.Children.Add(new TextBlock { Text = Subject, TextTrimming = TextTrimming.CharacterEllipsis });
         }
-        AddMetrics(PlanDisplay.Estimates(operation));
-        AddMetrics(PlanDisplay.Runtime(operation, _plan.Format == "TREE"));
+        AddMetrics(PlanDisplay.Estimates(Operation));
+        AddMetrics(PlanDisplay.Runtime(Operation, DisplayedPlan.Format == "TREE"));
 
-        var button = new Button
+        var ButtonValue = new Button
         {
-            Content = labels,
+            Content = Labels,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Style = (Style)FindResource("PlanOperatorButton"),
-            ToolTip = operation.Name
+            ToolTip = Operation.Name
         };
-        AutomationProperties.SetName(button, $"{operation.Name} {operation.Table}".Trim());
-        var card = new Border
+        AutomationProperties.SetName(ButtonValue, $"{Operation.Name} {Operation.Table}".Trim());
+        var Card = new Border
         {
             Width = CardWidth,
             Height = CardHeight,
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(5),
-            Child = button
+            Child = ButtonValue
         };
-        card.SetResourceReference(Border.BorderBrushProperty, "Line");
-        card.SetResourceReference(Border.BackgroundProperty, "Surface");
-        button.Click += (_, _) => SelectOperator(operation, card);
-        Canvas.SetLeft(card, placement.Location.X);
-        Canvas.SetTop(card, placement.Location.Y);
-        Graph.Children.Add(card);
-        return card;
+        Card.SetResourceReference(Border.BorderBrushProperty, "Line");
+        Card.SetResourceReference(Border.BackgroundProperty, "Surface");
+        ButtonValue.Click += (_, _) => SelectOperator(Operation, Card);
+        Canvas.SetLeft(Card, PlacementArgument.Location.X);
+        Canvas.SetTop(Card, PlacementArgument.Location.Y);
+        Graph.Children.Add(Card);
+        return Card;
 
-        void AddMetrics(string text)
+        void AddMetrics(string TextArgument)
         {
-            if (text.Length > 0)
+            if (TextArgument.Length > 0)
             {
-                var caption = new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 11 };
-                caption.SetResourceReference(TextBlock.ForegroundProperty, "SecondaryInk");
-                labels.Children.Add(caption);
+                var Caption = new TextBlock { Text = TextArgument, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 11 };
+                Caption.SetResourceReference(TextBlock.ForegroundProperty, "SecondaryInk");
+                Labels.Children.Add(Caption);
             }
         }
     }
 
-    private void SelectOperator(PlanOperator operation, Border card)
+    private void SelectOperator(PlanOperator Operation, Border Card)
     {
-        _selectedCard?.SetResourceReference(Border.BorderBrushProperty, "Line");
-        _selectedCard = card;
-        card.SetResourceReference(Border.BorderBrushProperty, "Accent");
-        OperatorTitle.Text = operation.Name;
-        OperatorDetails.Text = PlanDisplay.Describe(operation, _plan.Format == "TREE");
+        SelectedCard?.SetResourceReference(Border.BorderBrushProperty, "Line");
+        SelectedCard = Card;
+        Card.SetResourceReference(Border.BorderBrushProperty, "Accent");
+        OperatorTitle.Text = Operation.Name;
+        OperatorDetails.Text = PlanDisplay.Describe(Operation, DisplayedPlan.Format == "TREE");
     }
 
-    private void SelectPlanView(object sender, SelectionChangedEventArgs e)
+    private void SelectPlanView(object Sender, SelectionChangedEventArgs E)
     {
-        if (ReferenceEquals(e.Source, PlanViews) && PlanViews.SelectedItem == RawTab && RawJson is not null &&
-            RawJson.Text.Length == 0)
+        if (ReferenceEquals(E.Source, PlanViews) && PlanViews.SelectedItem == RawTab && RawJson?.Text.Length == 0)
         {
-            RawJson.Text = _plan.Raw;
+            RawJson.Text = DisplayedPlan.Raw;
         }
     }
 

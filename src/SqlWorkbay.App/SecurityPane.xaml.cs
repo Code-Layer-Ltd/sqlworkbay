@@ -6,18 +6,18 @@ namespace SqlWorkbay.App;
 
 public partial class SecurityPane : UserControl
 {
-    private readonly WorkbayServer _server;
-    private SecurityPrincipals? _principals;
-    private RunningOperation? _operation;
-    private bool _started;
-    private bool _closed;
-    private bool _settingScope;
+    private readonly WorkbayServer Server;
+    private SecurityPrincipals? Principals;
+    private RunningOperation? Operation;
+    private bool Started;
+    private bool Closed;
+    private bool SettingScope;
 
-    internal SecurityPane(WorkbayServer server, string? database)
+    internal SecurityPane(WorkbayServer TargetServer, string? Database)
     {
-        _server = server;
+        Server = TargetServer;
         InitializeComponent();
-        SetScopes(database);
+        SetScopes(Database);
         if (IsMySql)
         {
             ScopePicker.Visibility = ScopeLabel.Visibility = Visibility.Collapsed;
@@ -31,59 +31,59 @@ public partial class SecurityPane : UserControl
         UpdateButtons();
     }
 
-    private bool IsMySql => _server.Engine == DatabaseEngine.MySql;
+    private bool IsMySql => Server.Engine == DatabaseEngine.MySql;
     internal string? Database => (ScopePicker.SelectedItem as ScopeChoice)?.Database;
     private SecurityPrincipal? Selected => PrincipalsGrid.SelectedItem as SecurityPrincipal;
 
-    private async void LoadSecurity(object sender, RoutedEventArgs e)
+    private async void LoadSecurityAsync(object Sender, RoutedEventArgs E)
     {
-        if (!_started)
+        if (!Started)
         {
-            _started = true;
+            Started = true;
             await RefreshAsync();
         }
     }
 
-    private void SetScopes(string? database)
+    private void SetScopes(string? Database)
     {
-        ScopeChoice[] choices = [new("Server", null), .. _server.DatabaseNodes.Keys
-            .Select(name => new ScopeChoice($"Database · {name}", name))];
-        _settingScope = true;
-        ScopePicker.ItemsSource = choices;
-        ScopePicker.SelectedItem = choices.FirstOrDefault(choice => choice.Database == database) ?? choices[0];
-        _settingScope = false;
+        ScopeChoice[] Choices = [new("Server", null), .. Server.DatabaseNodes.Keys
+            .Select(Name => new ScopeChoice($"Database · {Name}", Name))];
+        SettingScope = true;
+        ScopePicker.ItemsSource = Choices;
+        ScopePicker.SelectedItem = Choices.FirstOrDefault(Choice => Choice.Database == Database) ?? Choices[0];
+        SettingScope = false;
     }
 
-    internal async Task SelectDatabaseAsync(string database)
+    internal async Task SelectDatabaseAsync(string TargetDatabase)
     {
-        if (IsMySql || _closed || _operation is not null || Database == database)
+        if (IsMySql || Closed || Operation is not null || Database == TargetDatabase)
         {
             return;
         }
-        SetScopes(database);
-        if (_started)
+        SetScopes(TargetDatabase);
+        if (Started)
         {
             ClearPrincipalList();
             await RefreshAsync();
         }
     }
 
-    private async void ChangeScope(object sender, SelectionChangedEventArgs e)
+    private async void ChangeScopeAsync(object Sender, SelectionChangedEventArgs E)
     {
-        if (_started && !_settingScope && !_closed && _operation is null)
+        if (Started && !SettingScope && !Closed && Operation is null)
         {
             ClearPrincipalList();
             await RefreshAsync();
         }
     }
 
-    private async void RefreshSecurity(object sender, RoutedEventArgs e)
+    private async void RefreshSecurityAsync(object Sender, RoutedEventArgs E)
     {
-        if (_operation is null && !_closed)
+        if (Operation is null && !Closed)
         {
-            string? database = Database;
-            SetScopes(database);
-            if (Database != database)
+            string? TargetDatabase = Database;
+            SetScopes(TargetDatabase);
+            if (Database != TargetDatabase)
             {
                 ClearPrincipalList();
             }
@@ -91,36 +91,36 @@ public partial class SecurityPane : UserControl
         }
     }
 
-    private Task RefreshAsync() => RunAsync("Reading users and roles…", canCancel: true,
-        token => RefreshSnapshotAsync(Database, Selected, token));
+    private Task RefreshAsync() => RunAsync("Reading users and roles…", CanCancel: true,
+        Token => RefreshSnapshotAsync(Database, Selected, Token));
 
-    private async Task RefreshSnapshotAsync(string? database, SecurityPrincipal? selected, CancellationToken token)
+    private async Task RefreshSnapshotAsync(string? Database, SecurityPrincipal? SelectedArgument, CancellationToken Token)
     {
-        var principals = await _server.ListSecurityPrincipalsAsync(database, token);
-        token.ThrowIfCancellationRequested();
-        if (_closed)
+        var PrincipalsValue = await Server.ListSecurityPrincipalsAsync(Database, Token);
+        Token.ThrowIfCancellationRequested();
+        if (Closed)
         {
             return;
         }
-        _principals = principals;
-        PrincipalsGrid.ItemsSource = principals.Items;
-        PrincipalsGrid.SelectedItem = selected is null ? null : principals.Items.FirstOrDefault(item =>
-            item.Name == selected.Name && item.Host == selected.Host && item.Identity == selected.Identity);
-        PrincipalNote.Text = principals.Note ?? "";
-        StatusText.Text = $"{principals.Items.Count:N0} visible {(IsMySql ? "accounts" : "principals")}";
-        await ReadSelectedAsync(database, Selected, token);
+        Principals = PrincipalsValue;
+        PrincipalsGrid.ItemsSource = PrincipalsValue.Items;
+        PrincipalsGrid.SelectedItem = SelectedArgument is null ? null : PrincipalsValue.Items.FirstOrDefault(Item =>
+            Item.Name == SelectedArgument.Name && Item.Host == SelectedArgument.Host && Item.Identity == SelectedArgument.Identity);
+        PrincipalNote.Text = PrincipalsValue.Note ?? "";
+        StatusText.Text = $"{PrincipalsValue.Items.Count:N0} visible {(IsMySql ? "accounts" : "principals")}";
+        await ReadSelectedAsync(Database, Selected, Token);
     }
 
-    private async void SelectPrincipal(object sender, SelectionChangedEventArgs e)
+    private async void SelectPrincipalAsync(object Sender, SelectionChangedEventArgs E)
     {
-        if (_operation is null && _started && !_closed)
+        if (Operation is null && Started && !Closed)
         {
-            if (Selected is { } principal)
+            if (Selected is { } Principal)
             {
-                await RunAsync("Reading permissions…", canCancel: true, async token =>
+                await RunAsync("Reading permissions…", CanCancel: true, async Token =>
                 {
-                    await ReadSelectedAsync(Database, principal, token);
-                    StatusText.Text = $"{_principals?.Items.Count ?? 0:N0} visible {(IsMySql ? "accounts" : "principals")}";
+                    await ReadSelectedAsync(Database, Principal, Token);
+                    StatusText.Text = $"{Principals?.Items.Count ?? 0:N0} visible {(IsMySql ? "accounts" : "principals")}";
                 });
             }
             else
@@ -131,186 +131,186 @@ public partial class SecurityPane : UserControl
         }
     }
 
-    private async Task ReadSelectedAsync(string? database, SecurityPrincipal? principal, CancellationToken token)
+    private async Task ReadSelectedAsync(string? Database, SecurityPrincipal? Principal, CancellationToken Token)
     {
-        ResetDetails(principal);
-        if (principal is null)
+        ResetDetails(Principal);
+        if (Principal is null)
         {
             return;
         }
-        var details = await _server.ReadSecurityDetailsAsync(database, principal, token);
-        if (!_closed)
+        var Details = await Server.ReadSecurityDetailsAsync(Database, Principal, Token);
+        if (!Closed)
         {
-            GrantsGrid.ItemsSource = details.Grants;
-            MembershipsGrid.ItemsSource = details.Memberships;
-            DetailNote.Text = details.Note ?? "";
+            GrantsGrid.ItemsSource = Details.Grants;
+            MembershipsGrid.ItemsSource = Details.Memberships;
+            DetailNote.Text = Details.Note ?? "";
         }
     }
 
     private void ClearPrincipalList()
     {
-        _principals = null;
+        Principals = null;
         PrincipalsGrid.ItemsSource = null;
         PrincipalNote.Text = "";
         ResetDetails(null);
     }
 
-    private void ResetDetails(SecurityPrincipal? principal)
+    private void ResetDetails(SecurityPrincipal? Principal)
     {
-        SelectionName.Text = principal?.DisplayName ?? "Select an account or role";
-        SelectionDetails.Text = principal?.Details ?? "";
+        SelectionName.Text = Principal?.DisplayName ?? "Select an account or role";
+        SelectionDetails.Text = Principal?.Details ?? "";
         GrantsGrid.ItemsSource = null;
         MembershipsGrid.ItemsSource = null;
         DetailNote.Text = "";
     }
 
-    private async void CreatePrincipal(object sender, RoutedEventArgs e)
+    private async void CreatePrincipalAsync(object Sender, RoutedEventArgs E)
     {
-        if (_closed || _operation is not null)
+        if (Closed || Operation is not null)
         {
             return;
         }
-        IReadOnlyList<SecurityPrincipal> logins = [];
+        IReadOnlyList<SecurityPrincipal> Logins = [];
         if (!IsMySql && Database is not null)
         {
-            await RunAsync("Reading visible logins…", canCancel: true, async token =>
+            await RunAsync("Reading visible logins…", CanCancel: true, async Token =>
             {
-                var serverPrincipals = await _server.ListSecurityPrincipalsAsync(null, token);
-                logins = serverPrincipals.Items.Where(item => item.Kind is SecurityPrincipalKind.SqlLogin or SecurityPrincipalKind.WindowsLogin)
+                var ServerPrincipals = await Server.ListSecurityPrincipalsAsync(null, Token);
+                Logins = ServerPrincipals.Items.Where(Item => Item.Kind is SecurityPrincipalKind.SqlLogin or SecurityPrincipalKind.WindowsLogin)
                     .ToArray();
                 StatusText.Text = "";
             });
         }
-        await EditAsync(SecurityEditorMode.New, null, logins: logins);
+        await EditAsync(SecurityEditorMode.New, null, Logins: Logins);
     }
 
-    private async void EditRoles(object sender, RoutedEventArgs e) => await EditAsync(SecurityEditorMode.Roles, Selected);
+    private async void EditRolesAsync(object Sender, RoutedEventArgs E) => await EditAsync(SecurityEditorMode.Roles, Selected);
 
-    private async void EditPermissions(object sender, RoutedEventArgs e) => await EditAsync(SecurityEditorMode.Permissions, Selected);
+    private async void EditPermissionsAsync(object Sender, RoutedEventArgs E) => await EditAsync(SecurityEditorMode.Permissions, Selected);
 
-    private async void SetPassword(object sender, RoutedEventArgs e) =>
+    private async void SetPasswordAsync(object Sender, RoutedEventArgs E) =>
         await EditAsync(SecurityEditorMode.Single, Selected, SecurityAction.SetPassword);
 
-    private async void ToggleLock(object sender, RoutedEventArgs e) =>
+    private async void ToggleLockAsync(object Sender, RoutedEventArgs E) =>
         await EditAsync(SecurityEditorMode.Single, Selected, Selected?.Locked == true ? SecurityAction.Enable : SecurityAction.Disable);
 
-    private async void DropPrincipal(object sender, RoutedEventArgs e) =>
+    private async void DropPrincipalAsync(object Sender, RoutedEventArgs E) =>
         await EditAsync(SecurityEditorMode.Single, Selected, SecurityAction.DropPrincipal);
 
-    private async Task EditAsync(SecurityEditorMode mode, SecurityPrincipal? principal, SecurityAction action = default,
-        IReadOnlyList<SecurityPrincipal>? logins = null)
+    private async Task EditAsync(SecurityEditorMode Mode, SecurityPrincipal? Principal, SecurityAction Action = default,
+        IReadOnlyList<SecurityPrincipal>? Logins = null)
     {
-        if (_closed || _operation is not null || (mode != SecurityEditorMode.New && principal is null))
+        if (Closed || Operation is not null || (Mode != SecurityEditorMode.New && Principal is null))
         {
             return;
         }
-        string? database = Database;
-        var dialog = new SecurityChangeDialog(_server, database, mode, principal, action, _principals?.Items ?? [], logins ?? [])
+        string? TargetDatabase = Database;
+        var Dialog = new SecurityChangeDialog(Server, TargetDatabase, Mode, Principal, Action, Principals?.Items ?? [], Logins ?? [])
         {
             Owner = Window.GetWindow(this)
         };
-        if (dialog.ShowDialog() != true || dialog.Statement is not { } statement || _closed)
+        if (Dialog.ShowDialog() != true || Dialog.Statement is not { } Statement || Closed)
         {
             return;
         }
 
-        string? password = dialog.TakePassword();
-        await RunAsync("Applying security change…", canCancel: false, async token =>
+        string? Password = Dialog.TakePassword();
+        await RunAsync("Applying security change…", CanCancel: false, async Token =>
         {
             try
             {
-                await _server.ExecuteSecurityStatementAsync(database, statement, password, token);
+                await Server.ExecuteSecurityStatementAsync(TargetDatabase, Statement, Password, Token);
             }
             finally
             {
-                password = null;
+                Password = null;
             }
             try
             {
-                await RefreshSnapshotAsync(database, principal, token);
+                await RefreshSnapshotAsync(TargetDatabase, Principal, Token);
                 StatusText.Text = "Change applied.";
             }
-            catch (Exception exception)
+            catch (Exception Error)
             {
-                if (!_closed)
+                if (!Closed)
                 {
                     ClearPrincipalList();
-                    StatusText.Text = $"Change applied. Refresh to reload users and permissions. {exception.Message}";
+                    StatusText.Text = $"Change applied. Refresh to reload users and permissions. {Error.Message}";
                 }
             }
         });
     }
 
-    private async Task RunAsync(string activity, bool canCancel, Func<CancellationToken, Task> work)
+    private async Task RunAsync(string Activity, bool CanCancel, Func<CancellationToken, Task> Work)
     {
-        if (_operation is not null || _closed)
+        if (Operation is not null || Closed)
         {
             return;
         }
-        var operation = new RunningOperation(canCancel);
-        _operation = operation;
-        StatusText.Text = activity;
+        var CurrentOperation = new RunningOperation(CanCancel);
+        Operation = CurrentOperation;
+        StatusText.Text = Activity;
         UpdateButtons();
         try
         {
-            await work(operation.Token);
+            await Work(CurrentOperation.Token);
         }
-        catch (OperationCanceledException) when (operation.Token.IsCancellationRequested)
+        catch (OperationCanceledException) when (CurrentOperation.Token.IsCancellationRequested)
         {
         }
-        catch (Exception exception)
+        catch (Exception Error)
         {
-            if (!_closed)
+            if (!Closed)
             {
-                StatusText.Text = canCancel ? exception.Message : $"{exception.Message} Refresh before retrying.";
+                StatusText.Text = CanCancel ? Error.Message : $"{Error.Message} Refresh before retrying.";
             }
         }
         finally
         {
             try
             {
-                await operation.FinishCancellationAsync();
+                await CurrentOperation.FinishCancellationAsync();
             }
             catch (AggregateException)
             {
                 // The operation has already stopped and the tab can close.
             }
-            _operation = null;
+            Operation = null;
             UpdateButtons();
-            operation.Complete();
+            CurrentOperation.Complete();
         }
     }
 
     internal async Task CloseAsync()
     {
-        _closed = true;
-        if (_operation is { } operation)
+        Closed = true;
+        if (Operation is { } CurrentOperation)
         {
-            operation.Cancel();
-            await operation.Completion;
+            CurrentOperation.Cancel();
+            await CurrentOperation.Completion;
         }
     }
 
     private void UpdateButtons()
     {
-        bool ready = !_closed && _operation is null;
-        ScopePicker.IsEnabled = RefreshButton.IsEnabled = NewButton.IsEnabled = PrincipalsGrid.IsEnabled = ready;
-        var principal = Selected;
-        bool manage = ready && principal is not null && (!IsMySql || principal.Host is not null);
-        bool mutable = manage && principal is { Protected: false, Kind: not SecurityPrincipalKind.Other };
-        RolesButton.IsEnabled = PermissionsButton.IsEnabled = manage;
-        DropButton.IsEnabled = mutable;
-        LockButton.IsEnabled = mutable && principal is { Locked: not null } && principal.Type != "WINDOWS GROUP";
-        LockButton.Content = (IsMySql, principal?.Locked) switch
+        bool Ready = !Closed && Operation is null;
+        ScopePicker.IsEnabled = RefreshButton.IsEnabled = NewButton.IsEnabled = PrincipalsGrid.IsEnabled = Ready;
+        var Principal = Selected;
+        bool Manage = Ready && Principal is not null && (!IsMySql || Principal.Host is not null);
+        bool Mutable = Manage && Principal is { Protected: false, Kind: not SecurityPrincipalKind.Other };
+        RolesButton.IsEnabled = PermissionsButton.IsEnabled = Manage;
+        DropButton.IsEnabled = Mutable;
+        LockButton.IsEnabled = Mutable && Principal is { Locked: not null } && Principal.Type != "WINDOWS GROUP";
+        LockButton.Content = (IsMySql, Principal?.Locked) switch
         {
             (true, true) => "_Unlock…",
             (true, _) => "_Lock…",
             (false, true) => "_Enable…",
             _ => "Disa_ble…"
         };
-        PasswordButton.IsEnabled = mutable && (principal?.Kind == SecurityPrincipalKind.SqlLogin ||
-            IsMySql && principal?.Type != "Assigned role" &&
-            principal?.Details is "caching_sha2_password" or "mysql_native_password" or "sha256_password");
+        PasswordButton.IsEnabled = Mutable && (Principal?.Kind == SecurityPrincipalKind.SqlLogin ||
+            (IsMySql && Principal?.Type != "Assigned role" &&
+            Principal?.Details is "caching_sha2_password" or "mysql_native_password" or "sha256_password"));
     }
 
     private sealed record ScopeChoice(string Label, string? Database);

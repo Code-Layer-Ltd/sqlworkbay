@@ -4,88 +4,88 @@ namespace SqlWorkbay.MySql;
 
 public static class MySqlStatements
 {
-    public static string Preview(DatabaseObject item) =>
-        $"SELECT * FROM {QualifiedName(item.Schema, item.Name)} LIMIT 100;";
+    public static string Preview(DatabaseObject Item) =>
+        $"SELECT * FROM {QualifiedName(Item.Schema, Item.Name)} LIMIT 100;";
 
-    public static string Analyze(string sql, string serverVersion)
+    public static string Analyze(string Sql, string ServerVersion)
     {
-        if (!MySqlUpdateGuard.IsAnalyzableSelect(sql))
+        if (!MySqlUpdateGuard.IsAnalyzableSelect(Sql))
         {
             throw new InvalidOperationException("Select one SELECT statement without INTO to capture a MySQL actual plan. A WITH clause is supported.");
         }
 
-        if (Version.TryParse(serverVersion.Split('-', 2)[0], out var version))
+        if (Version.TryParse(ServerVersion.Split('-', 2)[0], out var VersionValue))
         {
-            if (version < new Version(8, 0, 18))
+            if (VersionValue < new Version(8, 0, 18))
             {
                 throw new InvalidOperationException("Actual plans require MySQL 8.0.18 or later.");
             }
-            if (version < new Version(8, 0, 21))
+            if (VersionValue < new Version(8, 0, 21))
             {
-                return $"EXPLAIN ANALYZE\n{sql}";
+                return $"EXPLAIN ANALYZE\n{Sql}";
             }
         }
 
-        return $"EXPLAIN ANALYZE FORMAT=TREE\n{sql}";
+        return $"EXPLAIN ANALYZE FORMAT=TREE\n{Sql}";
     }
 
-    public static string Explain(string sql)
+    public static string Explain(string Sql)
     {
-        if (!MySqlUpdateGuard.IsExplainableStatement(sql))
+        if (!MySqlUpdateGuard.IsExplainableStatement(Sql))
         {
             throw new InvalidOperationException("Select one SELECT, WITH, INSERT, UPDATE, DELETE, REPLACE, or TABLE statement to explain.");
         }
 
-        return $"EXPLAIN FORMAT=JSON\n{sql}";
+        return $"EXPLAIN FORMAT=JSON\n{Sql}";
     }
 
-    public static string Rename(DatabaseObject item, string name) =>
-        $"RENAME TABLE {QualifiedName(item.Schema, item.Name)} TO {QualifiedName(item.Schema, name)};";
+    public static string Rename(DatabaseObject Item, string Name) =>
+        $"RENAME TABLE {QualifiedName(Item.Schema, Item.Name)} TO {QualifiedName(Item.Schema, Name)};";
 
-    public static string? RenameTableMember(DatabaseObject table, MySqlTableMember member, string name) => member.Kind switch
+    public static string? RenameTableMember(DatabaseObject Table, MySqlTableMember Member, string Name) => Member.Kind switch
     {
-        MySqlTableMemberKind.Column => $"ALTER TABLE {QualifiedName(table.Schema, table.Name)} RENAME COLUMN {QuoteIdentifier(member.Name)} TO {QuoteIdentifier(name)};",
-        MySqlTableMemberKind.Index => $"ALTER TABLE {QualifiedName(table.Schema, table.Name)} RENAME INDEX {QuoteIdentifier(member.Name)} TO {QuoteIdentifier(name)};",
+        MySqlTableMemberKind.Column => $"ALTER TABLE {QualifiedName(Table.Schema, Table.Name)} RENAME COLUMN {QuoteIdentifier(Member.Name)} TO {QuoteIdentifier(Name)};",
+        MySqlTableMemberKind.Index => $"ALTER TABLE {QualifiedName(Table.Schema, Table.Name)} RENAME INDEX {QuoteIdentifier(Member.Name)} TO {QuoteIdentifier(Name)};",
         _ => null
     };
 
-    public static string CreateDatabase(string name) => $"CREATE DATABASE {QuoteIdentifier(name)};";
+    public static string CreateDatabase(string Name) => $"CREATE DATABASE {QuoteIdentifier(Name)};";
 
-    public static string DropDatabase(string name) => $"DROP DATABASE {QuoteIdentifier(name)};";
+    public static string DropDatabase(string Name) => $"DROP DATABASE {QuoteIdentifier(Name)};";
 
-    public static string Drop(DatabaseObject item) =>
-        $"DROP {ObjectKeyword(item.Kind)} {QualifiedName(item.Schema, item.Name)};";
+    public static string Drop(DatabaseObject Item) =>
+        $"DROP {ObjectKeyword(Item.Kind)} {QualifiedName(Item.Schema, Item.Name)};";
 
-    internal static string ObjectKeyword(DatabaseObjectKind kind) => kind switch
+    internal static string ObjectKeyword(DatabaseObjectKind Kind) => Kind switch
     {
         DatabaseObjectKind.Table => "TABLE",
         DatabaseObjectKind.View => "VIEW",
         DatabaseObjectKind.Procedure => "PROCEDURE",
         DatabaseObjectKind.Function => "FUNCTION",
-        _ => throw new ArgumentOutOfRangeException(nameof(kind))
+        _ => throw new ArgumentOutOfRangeException(nameof(Kind))
     };
 
-    public static string? DropTableMember(DatabaseObject table, MySqlTableMember member)
+    public static string? DropTableMember(DatabaseObject Table, MySqlTableMember Member)
     {
-        if (member.Kind == MySqlTableMemberKind.Trigger)
+        if (Member.Kind == MySqlTableMemberKind.Trigger)
         {
-            return $"DROP TRIGGER {QualifiedName(table.Schema, member.Name)};";
+            return $"DROP TRIGGER {QualifiedName(Table.Schema, Member.Name)};";
         }
 
-        string name = QuoteIdentifier(member.Name);
-        string? clause = member.Kind switch
+        string Name = QuoteIdentifier(Member.Name);
+        string? Clause = Member.Kind switch
         {
-            MySqlTableMemberKind.Column => $"DROP COLUMN {name}",
+            MySqlTableMemberKind.Column => $"DROP COLUMN {Name}",
             MySqlTableMemberKind.PrimaryKey => "DROP PRIMARY KEY",
-            MySqlTableMemberKind.ForeignKey => $"DROP FOREIGN KEY {name}",
-            MySqlTableMemberKind.CheckConstraint => $"DROP CHECK {name}",
-            MySqlTableMemberKind.Index => $"DROP INDEX {name}",
+            MySqlTableMemberKind.ForeignKey => $"DROP FOREIGN KEY {Name}",
+            MySqlTableMemberKind.CheckConstraint => $"DROP CHECK {Name}",
+            MySqlTableMemberKind.Index => $"DROP INDEX {Name}",
             _ => null
         };
-        return clause is null ? null : $"ALTER TABLE {QualifiedName(table.Schema, table.Name)} {clause};";
+        return Clause is null ? null : $"ALTER TABLE {QualifiedName(Table.Schema, Table.Name)} {Clause};";
     }
 
-    public static string QualifiedName(string schema, string name) => $"{QuoteIdentifier(schema)}.{QuoteIdentifier(name)}";
+    public static string QualifiedName(string Schema, string Name) => $"{QuoteIdentifier(Schema)}.{QuoteIdentifier(Name)}";
 
-    public static string QuoteIdentifier(string value) => "`" + value.Replace("`", "``", StringComparison.Ordinal) + "`";
+    public static string QuoteIdentifier(string Value) => "`" + Value.Replace("`", "``", StringComparison.Ordinal) + "`";
 }

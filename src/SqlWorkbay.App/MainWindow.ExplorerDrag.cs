@@ -6,53 +6,53 @@ namespace SqlWorkbay.App;
 
 public partial class MainWindow
 {
-    private string? _explorerDragText;
-    private Point _explorerDragOrigin;
+    private string? ExplorerDragText;
+    private Point ExplorerDragOrigin;
 
-    private void StartTrackingExplorerDrag(object sender, MouseButtonEventArgs e)
+    private void StartTrackingExplorerDrag(object Sender, MouseButtonEventArgs E)
     {
-        _explorerDragText = e.ClickCount == 1 && FindAncestor<ButtonBase>(e.OriginalSource as DependencyObject) is null &&
-            sender is FrameworkElement { DataContext: ExplorerNode node } ? GetExplorerDragText(node) : null;
-        _explorerDragOrigin = e.GetPosition(this);
+        ExplorerDragText = E.ClickCount == 1 && FindAncestor<ButtonBase>(E.OriginalSource as DependencyObject) is null &&
+            Sender is FrameworkElement { DataContext: ExplorerNode Node } ? GetExplorerDragText(Node) : null;
+        ExplorerDragOrigin = E.GetPosition(this);
     }
 
-    private void StopTrackingExplorerDrag(object sender, MouseEventArgs e) => _explorerDragText = null;
+    private void StopTrackingExplorerDrag(object Sender, MouseEventArgs E) => ExplorerDragText = null;
 
-    private void TrackExplorerDrag(object sender, MouseEventArgs e)
+    private void TrackExplorerDrag(object Sender, MouseEventArgs E)
     {
-        if (e.LeftButton != MouseButtonState.Pressed || _closing)
+        if (E.LeftButton != MouseButtonState.Pressed || IsClosing)
         {
-            _explorerDragText = null;
+            ExplorerDragText = null;
         }
-        if (_explorerDragText is not { } text)
+        if (ExplorerDragText is not { } Text)
         {
             return;
         }
 
-        Point position = e.GetPosition(this);
-        if (Math.Abs(position.X - _explorerDragOrigin.X) < SystemParameters.MinimumHorizontalDragDistance &&
-            Math.Abs(position.Y - _explorerDragOrigin.Y) < SystemParameters.MinimumVerticalDragDistance)
+        Point Position = E.GetPosition(this);
+        if (Math.Abs(Position.X - ExplorerDragOrigin.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(Position.Y - ExplorerDragOrigin.Y) < SystemParameters.MinimumVerticalDragDistance)
         {
             return;
         }
 
-        _explorerDragText = null;
-        DragDrop.DoDragDrop(ObjectTree, new DataObject(DataFormats.UnicodeText, text), DragDropEffects.Copy);
+        ExplorerDragText = null;
+        DragDrop.DoDragDrop(ObjectTree, new DataObject(DataFormats.UnicodeText, Text), DragDropEffects.Copy);
     }
 
-    internal static string? GetExplorerDragText(ExplorerNode node)
+    internal static string? GetExplorerDragText(ExplorerNode Node)
     {
-        if (node.Server is not { } server)
+        if (Node.Server is not { } Server)
         {
             return null;
         }
 
-        return node switch
+        return Node switch
         {
-            { Kind: ExplorerNodeKind.Database or ExplorerNodeKind.Schema } => server.Quote(node.Name),
-            { Kind: ExplorerNodeKind.Table or ExplorerNodeKind.View or ExplorerNodeKind.Routine, Item: { } item } =>
-                server.QualifiedName(item),
-            { Kind: ExplorerNodeKind.TableMember, Member: { } member } => server.Quote(member.Name),
+            { Kind: ExplorerNodeKind.Database or ExplorerNodeKind.Schema } => Server.Quote(Node.Name),
+            { Kind: ExplorerNodeKind.Table or ExplorerNodeKind.View or ExplorerNodeKind.Routine, Item: { } Item } =>
+                Server.QualifiedName(Item),
+            { Kind: ExplorerNodeKind.TableMember, Member: { } Member } => Server.Quote(Member.Name),
             _ => null
         };
     }

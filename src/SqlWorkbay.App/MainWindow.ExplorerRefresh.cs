@@ -4,58 +4,58 @@ namespace SqlWorkbay.App;
 
 public partial class MainWindow
 {
-    private static ExplorerNode? ExplorerRefreshTarget(ExplorerNode node) => node.Kind switch
+    private static ExplorerNode? ExplorerRefreshTarget(ExplorerNode Node) => Node.Kind switch
     {
         ExplorerNodeKind.DatabasesFolder or ExplorerNodeKind.Schema or ExplorerNodeKind.TablesFolder or
-            ExplorerNodeKind.ViewsFolder or ExplorerNodeKind.TableFolder or ExplorerNodeKind.RoutineFolder => node,
-        ExplorerNodeKind.View => node.Parent,
+            ExplorerNodeKind.ViewsFolder or ExplorerNodeKind.TableFolder or ExplorerNodeKind.RoutineFolder => Node,
+        ExplorerNodeKind.View => Node.Parent,
         _ => null
     };
 
-    private async void RefreshExplorerBranch(object sender, RoutedEventArgs e)
+    private async void RefreshExplorerBranchAsync(object Sender, RoutedEventArgs E)
     {
-        if (!WorkspaceIdle || GetContextNode(sender) is not { } node ||
-            ExplorerRefreshTarget(node) is not { IsLoading: false, Server: { ExplorerLifetime: { } lifetime } server } target)
+        if (!WorkspaceIdle || GetContextNode(Sender) is not { } Node ||
+            ExplorerRefreshTarget(Node) is not { IsLoading: false, Server: { ExplorerLifetime: { } Lifetime } Server } Target)
         {
             return;
         }
 
-        if (target.Kind == ExplorerNodeKind.RoutineFolder)
+        if (Target.Kind == ExplorerNodeKind.RoutineFolder)
         {
-            await LoadExplorerNodeAsync(server, target, lifetime.Token);
+            await LoadExplorerNodeAsync(Server, Target, Lifetime.Token);
             return;
         }
 
-        await RunOperationAsync(null, $"Refreshing {target.Name}…", async operationToken =>
+        await RunOperationAsync(null, $"Refreshing {Target.Name}…", async OperationToken =>
         {
-            using var refresh = CancellationTokenSource.CreateLinkedTokenSource(operationToken, lifetime.Token);
-            var token = refresh.Token;
-            if (target.Kind == ExplorerNodeKind.DatabasesFolder)
+            using var Refresh = CancellationTokenSource.CreateLinkedTokenSource(OperationToken, Lifetime.Token);
+            var Token = Refresh.Token;
+            if (Target.Kind == ExplorerNodeKind.DatabasesFolder)
             {
-                var databases = await server.ListDatabasesAsync(token);
-                token.ThrowIfCancellationRequested();
-                SetExplorerDatabases(server, target, databases);
+                var Databases = await Server.ListDatabasesAsync(Token);
+                Token.ThrowIfCancellationRequested();
+                SetExplorerDatabases(Server, Target, Databases);
                 UpdateActiveDatabase();
             }
             else
             {
-                await LoadExplorerNodeAsync(server, target, token, refresh: true);
+                await LoadExplorerNodeAsync(Server, Target, Token, Refresh: true);
             }
-            InvalidateCompletionMetadata(server);
-            _workspaceActivity = $"Refreshed {target.Name}";
+            InvalidateCompletionMetadata(Server);
+            WorkspaceActivity = $"Refreshed {Target.Name}";
         });
     }
 
     private static void SetExplorerDatabases(
-        WorkbayServer server, ExplorerNode folder, IReadOnlyList<string> databases, string? emptyText = null)
+        WorkbayServer Server, ExplorerNode Folder, IReadOnlyList<string> Databases, string? EmptyText = null)
     {
-        var nodes = databases.Select(name => server.DatabaseNodes.GetValueOrDefault(name) ?? ExplorerNode.Database(name, server)).ToArray();
-        server.DatabaseNodes.Clear();
-        foreach (var database in nodes)
+        var Nodes = Databases.Select(Name => Server.DatabaseNodes.GetValueOrDefault(Name) ?? ExplorerNode.Database(Name, Server)).ToArray();
+        Server.DatabaseNodes.Clear();
+        foreach (var Database in Nodes)
         {
-            server.DatabaseNodes.Add(database.Name, database);
+            Server.DatabaseNodes.Add(Database.Name, Database);
         }
-        folder.UpdateChildren(nodes.Length == 0
-            ? [new ExplorerNode(emptyText ?? "No visible databases", ExplorerNodeKind.Placeholder)] : nodes);
+        Folder.UpdateChildren(Nodes.Length == 0
+            ? [new ExplorerNode(EmptyText ?? "No visible databases", ExplorerNodeKind.Placeholder)] : Nodes);
     }
 }

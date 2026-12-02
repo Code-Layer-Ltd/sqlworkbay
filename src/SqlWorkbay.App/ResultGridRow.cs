@@ -6,76 +6,76 @@ using SqlWorkbay.Core;
 
 namespace SqlWorkbay.App;
 
-internal sealed class ResultGridRow(ResultView result, ResultRow source, long rowIndex) : INotifyPropertyChanged
+internal sealed class ResultGridRow(ResultView Result, ResultRow SourceArgument, long RowIndexArgument) : INotifyPropertyChanged
 {
-    private int _draftColumn = -1;
-    private IResultEdit? _draftPlan;
+    private int DraftColumn = -1;
+    private IResultEdit? DraftPlan;
 
-    internal ResultRow Original { get; } = source;
-    internal ResultRow Source => result.GetStoredRow(Original, RowIndex);
-    internal long RowIndex { get; } = rowIndex;
-    internal bool IsTruncated(int column) => result.GetStoredCell(Original, RowIndex, column).IsTruncated;
+    internal ResultRow Original { get; } = SourceArgument;
+    internal ResultRow Source => Result.GetStoredRow(Original, RowIndex);
+    internal long RowIndex { get; } = RowIndexArgument;
+    internal bool IsTruncated(int Column) => Result.GetStoredCell(Original, RowIndex, Column).IsTruncated;
 
-    public string? this[int column]
+    public string? this[int Column]
     {
-        get => result.PendingEdits.TryGetValue((RowIndex, column), out var change) ? change.Value :
-            result.GetStoredCell(Original, RowIndex, column).Value;
+        get => Result.PendingEdits.TryGetValue((RowIndex, Column), out var Change) ? Change.Value :
+            Result.GetStoredCell(Original, RowIndex, Column).Value;
         set
         {
-            if (column == _draftColumn && _draftPlan is { } plan)
+            if (Column == DraftColumn && DraftPlan is { } Plan)
             {
-                SetDraftValue(column, plan, value);
+                SetDraftValue(Column, Plan, value);
             }
         }
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    internal void BeginDraft(int column, IResultEdit plan)
+    internal void BeginDraft(int Column, IResultEdit Plan)
     {
-        _draftColumn = column;
-        _draftPlan = plan;
+        DraftColumn = Column;
+        DraftPlan = Plan;
     }
 
     internal void EndDraft()
     {
-        _draftColumn = -1;
-        _draftPlan = null;
+        DraftColumn = -1;
+        DraftPlan = null;
     }
 
-    internal void SetDraftValue(int column, IResultEdit plan, string? value)
+    internal void SetDraftValue(int Column, IResultEdit Plan, string? Value)
     {
-        if (this[column] == value)
+        if (this[Column] == Value)
         {
             return;
         }
 
-        if (value == plan.OriginalValue)
+        if (Value == Plan.OriginalValue)
         {
-            result.PendingEdits.Remove((RowIndex, column));
+            Result.PendingEdits.Remove((RowIndex, Column));
         }
         else
         {
-            result.PendingEdits[(RowIndex, column)] = new ResultEditChange(plan, value);
+            Result.PendingEdits[(RowIndex, Column)] = new ResultEditChange(Plan, Value);
         }
-        result.EditError = null;
+        Result.EditError = null;
         RefreshValues();
     }
 
     internal void RefreshValues() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(Binding.IndexerName));
 }
 
-internal sealed class ResultValueColumn(string path) : DataGridTextColumn
+internal sealed class ResultValueColumn(string Path) : DataGridTextColumn
 {
-    protected override FrameworkElement GenerateEditingElement(DataGridCell cell, object dataItem)
+    protected override FrameworkElement GenerateEditingElement(DataGridCell Cell, object DataItem)
     {
-        var editor = (TextBox)base.GenerateEditingElement(cell, dataItem);
-        editor.AcceptsReturn = true;
-        editor.SetBinding(TextBox.TextProperty, new Binding(path)
+        var Editor = (TextBox)base.GenerateEditingElement(Cell, DataItem);
+        Editor.AcceptsReturn = true;
+        Editor.SetBinding(TextBox.TextProperty, new Binding(Path)
         {
             Mode = BindingMode.TwoWay,
             UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged
         });
-        return editor;
+        return Editor;
     }
 }

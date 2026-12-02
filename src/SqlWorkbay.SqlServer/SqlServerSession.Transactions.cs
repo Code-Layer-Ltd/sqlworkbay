@@ -13,9 +13,9 @@ public sealed partial class SqlServerSession : ITransactionSession
     private static readonly MethodInfo? GetOpenConnection = typeof(SqlConnection).GetMethod("GetOpenTdsConnection", InternalInstance, Type.EmptyTypes);
     private static readonly PropertyInfo? CurrentTransaction = GetOpenConnection?.ReturnType.GetProperty("CurrentTransaction", InternalInstance);
 
-    public Task<TransactionState> ReadTransactionStateAsync(CancellationToken cancellationToken)
+    public Task<TransactionState> ReadTransactionStateAsync(CancellationToken Token)
     {
-        cancellationToken.ThrowIfCancellationRequested();
+        Token.ThrowIfCancellationRequested();
         if (!IsConnected || GetOpenConnection is null || CurrentTransaction is null)
         {
             return Task.FromResult(TransactionState.Unknown);
@@ -23,8 +23,8 @@ public sealed partial class SqlServerSession : ITransactionSession
 
         try
         {
-            var innerConnection = GetOpenConnection.Invoke(_connection, null);
-            return Task.FromResult(CurrentTransaction.GetValue(innerConnection) is null ? TransactionState.None : TransactionState.Open);
+            var InnerConnection = GetOpenConnection.Invoke(Connection, null);
+            return Task.FromResult(CurrentTransaction.GetValue(InnerConnection) is null ? TransactionState.None : TransactionState.Open);
         }
         catch (TargetInvocationException)
         {
@@ -32,9 +32,9 @@ public sealed partial class SqlServerSession : ITransactionSession
         }
     }
 
-    public async Task EndTransactionAsync(bool commit, CancellationToken cancellationToken)
+    public async Task EndTransactionAsync(bool Commit, CancellationToken Token)
     {
-        using var command = new SqlCommand(commit ? "COMMIT TRANSACTION;" : "ROLLBACK TRANSACTION;", _connection);
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        await using var Command = new SqlCommand(Commit ? "COMMIT TRANSACTION;" : "ROLLBACK TRANSACTION;", Connection);
+        await Command.ExecuteNonQueryAsync(Token).ConfigureAwait(false);
     }
 }

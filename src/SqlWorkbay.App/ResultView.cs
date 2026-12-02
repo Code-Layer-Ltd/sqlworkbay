@@ -3,16 +3,16 @@ using SqlWorkbay.Core;
 
 namespace SqlWorkbay.App;
 
-internal sealed class ResultView(IReadOnlyList<string> columns)
+internal sealed class ResultView(IReadOnlyList<string> ColumnsArgument)
 {
-    private readonly Dictionary<long, Dictionary<int, StoredCell>> _appliedEdits = [];
+    private readonly Dictionary<long, Dictionary<int, StoredCell>> AppliedEdits = [];
 
-    internal IReadOnlyList<string> Columns { get; } = columns;
-    internal double[] InitialColumnWidths { get; } = new double[columns.Count];
+    internal IReadOnlyList<string> Columns { get; } = ColumnsArgument;
+    internal double[] InitialColumnWidths { get; } = new double[ColumnsArgument.Count];
     internal IReadOnlyList<ResultColumnOrigin?>? Origins { get; init; }
     internal IDatabaseSession? Session { get; init; }
     internal ObservableCollection<ResultGridRow> FirstPage { get; } = [];
-    internal ResultPageStore Pages { get; } = new(columns.Count);
+    internal ResultPageStore Pages { get; } = new(ColumnsArgument.Count);
     internal ResultFinished? Completion { get; set; }
     internal long TotalRows { get; set; }
     internal int PageCount { get; set; } = 1;
@@ -22,43 +22,43 @@ internal sealed class ResultView(IReadOnlyList<string> columns)
     internal Dictionary<(long Row, int Column), ResultEditChange> PendingEdits { get; } = [];
     internal string? EditError { get; set; }
 
-    internal void UpdateStoredCell(long row, int column, StoredCell value)
+    internal void UpdateStoredCell(long Row, int Column, StoredCell Value)
     {
-        if (!_appliedEdits.TryGetValue(row, out var cells))
+        if (!AppliedEdits.TryGetValue(Row, out var Cells))
         {
-            _appliedEdits.Add(row, cells = []);
+            AppliedEdits.Add(Row, Cells = []);
         }
-        cells[column] = value;
-        if (value.IsTruncated && Completion is { PreviewLimited: false } completion)
+        Cells[Column] = Value;
+        if (Value.IsTruncated && Completion is { PreviewLimited: false } CompletionValue)
         {
-            Completion = completion with { PreviewLimited = true };
+            Completion = CompletionValue with { PreviewLimited = true };
         }
     }
 
-    internal StoredCell GetStoredCell(ResultRow original, long row, int column) =>
-        _appliedEdits.TryGetValue(row, out var cells) && cells.TryGetValue(column, out var cell)
-            ? cell : new StoredCell(original[column], original.IsTruncated(column));
+    internal StoredCell GetStoredCell(ResultRow Original, long Row, int Column) =>
+        AppliedEdits.TryGetValue(Row, out var Cells) && Cells.TryGetValue(Column, out var Cell)
+            ? Cell : new StoredCell(Original[Column], Original.IsTruncated(Column));
 
-    internal ResultRow GetStoredRow(ResultRow original, long row)
+    internal ResultRow GetStoredRow(ResultRow Original, long Row)
     {
-        if (!_appliedEdits.TryGetValue(row, out var changes))
+        if (!AppliedEdits.TryGetValue(Row, out var Changes))
         {
-            return original;
+            return Original;
         }
 
-        var values = new string?[Columns.Count];
-        bool[]? truncated = null;
-        for (int column = 0; column < values.Length; column++)
+        var Values = new string?[Columns.Count];
+        bool[]? Truncated = null;
+        for (int Column = 0; Column < Values.Length; Column++)
         {
-            var cell = changes.TryGetValue(column, out var changed) ? changed :
-                new StoredCell(original[column], original.IsTruncated(column));
-            values[column] = cell.Value;
-            if (cell.IsTruncated)
+            var Cell = Changes.TryGetValue(Column, out var Changed) ? Changed :
+                new StoredCell(Original[Column], Original.IsTruncated(Column));
+            Values[Column] = Cell.Value;
+            if (Cell.IsTruncated)
             {
-                (truncated ??= new bool[values.Length])[column] = true;
+                (Truncated ??= new bool[Values.Length])[Column] = true;
             }
         }
-        return new ResultRow(values, truncated);
+        return new ResultRow(Values, Truncated);
     }
 
     internal readonly record struct StoredCell(string? Value, bool IsTruncated);

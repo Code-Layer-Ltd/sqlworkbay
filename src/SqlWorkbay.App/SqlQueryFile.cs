@@ -28,74 +28,74 @@ internal static class SqlQueryFile
         (SqlFileEncoding.Utf8, new UTF8Encoding(false, true))
     ];
 
-    internal static async Task<(string Sql, SqlFileReference File)> ReadAsync(string path, CancellationToken token)
+    internal static async Task<(string Sql, SqlFileReference File)> ReadAsync(string Path, CancellationToken Token)
     {
-        byte[] bytes = await File.ReadAllBytesAsync(path, token).ConfigureAwait(false);
-        foreach (var (kind, encoding) in Encodings)
+        byte[] Bytes = await File.ReadAllBytesAsync(Path, Token).ConfigureAwait(false);
+        foreach (var (Kind, Encoding) in Encodings)
         {
-            var preamble = encoding.Preamble;
-            if (bytes.AsSpan().StartsWith(preamble))
+            var Preamble = Encoding.Preamble;
+            if (Bytes.AsSpan().StartsWith(Preamble))
             {
-                string sql = encoding.GetString(bytes.AsSpan(preamble.Length));
-                return (sql, new SqlFileReference(path, kind, Convert.ToHexString(SHA256.HashData(bytes))));
+                string Sql = Encoding.GetString(Bytes.AsSpan(Preamble.Length));
+                return (Sql, new SqlFileReference(Path, Kind, Convert.ToHexString(SHA256.HashData(Bytes))));
             }
         }
 
         throw new InvalidOperationException("The default SQL file encoding is missing.");
     }
 
-    internal static async Task<SqlFileReference> SaveAsync(string path, string sql, SqlFileReference? original,
-        CancellationToken token)
+    internal static async Task<SqlFileReference> SaveAsync(string FilePath, string Sql, SqlFileReference? Original,
+        CancellationToken Token)
     {
-        var kind = original?.Encoding ?? SqlFileEncoding.Utf8;
-        var encoding = Encodings.First(candidate => candidate.Kind == kind).Encoding;
-        byte[] preamble = encoding.GetPreamble();
-        byte[] bytes = encoding.GetBytes(sql);
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        hash.AppendData(preamble);
-        hash.AppendData(bytes);
+        var Kind = Original?.Encoding ?? SqlFileEncoding.Utf8;
+        var Encoding = Encodings.First(Candidate => Candidate.Kind == Kind).Encoding;
+        byte[] Preamble = Encoding.GetPreamble();
+        byte[] Bytes = Encoding.GetBytes(Sql);
+        using var Hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        Hash.AppendData(Preamble);
+        Hash.AppendData(Bytes);
 
-        string temporaryPath = Path.Combine(Path.GetDirectoryName(path)!, $".sqlworkbay-{Guid.NewGuid():N}.tmp");
+        string TemporaryPath = Path.Combine(Path.GetDirectoryName(FilePath)!, $".sqlworkbay-{Guid.NewGuid():N}.tmp");
         try
         {
-            await using (var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+            await using (var Stream = new FileStream(TemporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None,
                 bufferSize: 4096, FileOptions.Asynchronous))
             {
-                await stream.WriteAsync(preamble, token).ConfigureAwait(false);
-                await stream.WriteAsync(bytes, token).ConfigureAwait(false);
+                await Stream.WriteAsync(Preamble, Token).ConfigureAwait(false);
+                await Stream.WriteAsync(Bytes, Token).ConfigureAwait(false);
             }
 
-            if (original is not null)
+            if (Original is not null)
             {
-                string diskHash;
-                await using (var stream = File.OpenRead(path))
+                string DiskHash;
+                await using (var Stream = File.OpenRead(FilePath))
                 {
-                    diskHash = Convert.ToHexString(await SHA256.HashDataAsync(stream, token).ConfigureAwait(false));
+                    DiskHash = Convert.ToHexString(await SHA256.HashDataAsync(Stream, Token).ConfigureAwait(false));
                 }
-                if (!string.Equals(diskHash, original.Hash, StringComparison.Ordinal))
+                if (!string.Equals(DiskHash, Original.Hash, StringComparison.Ordinal))
                 {
                     throw new IOException("The SQL file changed on disk. Use Save As to save your edits to another file.");
                 }
             }
 
-            token.ThrowIfCancellationRequested();
-            if (original is not null || File.Exists(path))
+            Token.ThrowIfCancellationRequested();
+            if (Original is not null || File.Exists(FilePath))
             {
-                File.Replace(temporaryPath, path, destinationBackupFileName: null);
+                File.Replace(TemporaryPath, FilePath, destinationBackupFileName: null);
             }
             else
             {
-                File.Move(temporaryPath, path);
+                File.Move(TemporaryPath, FilePath);
             }
-            return new SqlFileReference(path, kind, Convert.ToHexString(hash.GetHashAndReset()));
+            return new SqlFileReference(FilePath, Kind, Convert.ToHexString(Hash.GetHashAndReset()));
         }
         finally
         {
             try
             {
-                File.Delete(temporaryPath);
+                File.Delete(TemporaryPath);
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception Error) when (Error is IOException or UnauthorizedAccessException)
             {
                 // Preserve the original write error.
             }

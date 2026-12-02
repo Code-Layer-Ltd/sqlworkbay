@@ -10,139 +10,138 @@ public sealed record PlanDifference(PlanLocation? Before, PlanLocation? After, P
 
 public static class ExecutionPlanComparison
 {
-    public static IReadOnlyList<PlanDifference> Compare(ExecutionPlan before, ExecutionPlan after)
+    public static IReadOnlyList<PlanDifference> Compare(ExecutionPlan Before, ExecutionPlan After)
     {
-        bool differentFormats = before.Format != after.Format;
-        var left = Flatten(before.Root, differentFormats);
-        var right = Flatten(after.Root, differentFormats);
-        var pairs = new Dictionary<string, PlanLocation>(StringComparer.Ordinal);
-        var available = right.ToList();
+        bool DifferentFormats = Before.Format != After.Format;
+        var Left = Flatten(Before.Root, DifferentFormats);
+        var Pairs = new Dictionary<string, PlanLocation>(StringComparer.Ordinal);
+        var Available = Flatten(After.Root, DifferentFormats);
 
-        Match((first, second) => first.Path == second.Path && SameOperator(first, second));
+        Match((First, Second) => First.Path == Second.Path && SameOperator(First, Second));
         Match(SameOperator);
-        Match((first, second) => first.Path == second.Path &&
-            Identifier(first.Operator.Table) == Identifier(second.Operator.Table));
+        Match((First, Second) => First.Path == Second.Path &&
+            Identifier(First.Operator.Table) == Identifier(Second.Operator.Table));
 
-        var differences = left.Select(item => pairs.TryGetValue(item.Path, out var match)
-            ? Difference(item, match, differentFormats, before.IsActual && after.IsActual)
-            : new PlanDifference(item, null, PlanChange.Removed, "Only in the baseline")).ToList();
-        differences.AddRange(available.Select(item => new PlanDifference(null, item, PlanChange.Added, "Only in the comparison")));
-        return differences;
+        var Differences = Left.ConvertAll(Item => Pairs.TryGetValue(Item.Path, out var MatchValue)
+            ? Difference(Item, MatchValue, DifferentFormats, Before.IsActual && After.IsActual)
+            : new PlanDifference(Item, null, PlanChange.Removed, "Only in the baseline"));
+        Differences.AddRange(Available.Select(Item => new PlanDifference(null, Item, PlanChange.Added, "Only in the comparison")));
+        return Differences;
 
-        bool SameOperator(PlanLocation first, PlanLocation second) =>
-            Name(first.Operator.Name, differentFormats).Equals(Name(second.Operator.Name, differentFormats), StringComparison.OrdinalIgnoreCase) &&
-            Identifier(first.Operator.Table) == Identifier(second.Operator.Table) &&
-            Identifier(first.Operator.Index) == Identifier(second.Operator.Index);
+        bool SameOperator(PlanLocation First, PlanLocation Second) =>
+            Name(First.Operator.Name, DifferentFormats).Equals(Name(Second.Operator.Name, DifferentFormats), StringComparison.OrdinalIgnoreCase) &&
+            Identifier(First.Operator.Table) == Identifier(Second.Operator.Table) &&
+            Identifier(First.Operator.Index) == Identifier(Second.Operator.Index);
 
-        void Match(Func<PlanLocation, PlanLocation, bool> matches)
+        void Match(Func<PlanLocation, PlanLocation, bool> Matches)
         {
-            foreach (var item in left.Where(item => !pairs.ContainsKey(item.Path)))
+            foreach (var Item in Left.Where(Item => !Pairs.ContainsKey(Item.Path)))
             {
-                int index = available.FindIndex(candidate => matches(item, candidate));
-                if (index >= 0)
+                int Index = Available.FindIndex(Candidate => Matches(Item, Candidate));
+                if (Index >= 0)
                 {
-                    pairs.Add(item.Path, available[index]);
-                    available.RemoveAt(index);
+                    Pairs.Add(Item.Path, Available[Index]);
+                    Available.RemoveAt(Index);
                 }
             }
         }
     }
 
-    private static IReadOnlyList<PlanLocation> Flatten(PlanOperator? root, bool differentFormats)
+    private static List<PlanLocation> Flatten(PlanOperator? Root, bool DifferentFormats)
     {
-        var locations = new List<PlanLocation>();
-        if (root is not null)
+        var Locations = new List<PlanLocation>();
+        if (Root is not null)
         {
-            Add([root], "", 0);
+            Add([Root], "", 0);
         }
-        return locations;
+        return Locations;
 
-        void Add(IEnumerable<PlanOperator> siblings, string parent, int depth)
+        void Add(IEnumerable<PlanOperator> Siblings, string Parent, int Depth)
         {
-            int position = 0;
-            foreach (var operation in siblings.SelectMany(Expand))
+            int Position = 0;
+            foreach (var Operation in Siblings.SelectMany(Expand))
             {
-                position++;
-                string path = parent.Length == 0 ? position.ToString(CultureInfo.InvariantCulture) : $"{parent}.{position}";
-                locations.Add(new PlanLocation(operation, path, depth));
-                Add(operation.Children, path, depth + 1);
+                Position++;
+                string Path = Parent.Length == 0 ? Position.ToString(CultureInfo.InvariantCulture) : $"{Parent}.{Position}";
+                Locations.Add(new PlanLocation(Operation, Path, Depth));
+                Add(Operation.Children, Path, Depth + 1);
             }
         }
 
-        IEnumerable<PlanOperator> Expand(PlanOperator operation) =>
-            operation.Children.Count > 0 && (operation.Name == "Statement plans" ||
-                differentFormats && (operation.Name.StartsWith("Query block", StringComparison.Ordinal) ||
-                    operation.Name is "Join inputs" or "Join input" or "Query input" or "Query inputs"))
-                ? operation.Children.SelectMany(Expand)
-                : [operation];
+        IEnumerable<PlanOperator> Expand(PlanOperator Operation) =>
+            Operation.Children.Count > 0 && (Operation.Name == "Statement plans" ||
+                (DifferentFormats && (Operation.Name.StartsWith("Query block", StringComparison.Ordinal) ||
+                    Operation.Name is "Join inputs" or "Join input" or "Query input" or "Query inputs")))
+                ? Operation.Children.SelectMany(Expand)
+                : [Operation];
     }
 
-    private static PlanDifference Difference(PlanLocation first, PlanLocation second, bool differentFormats, bool compareRuntime)
+    private static PlanDifference Difference(PlanLocation First, PlanLocation Second, bool DifferentFormats, bool CompareRuntime)
     {
-        var left = first.Operator;
-        var right = second.Operator;
-        var changes = new List<string>();
-        if (!Name(left.Name, differentFormats).Equals(Name(right.Name, differentFormats), StringComparison.OrdinalIgnoreCase))
+        var Left = First.Operator;
+        var Right = Second.Operator;
+        var Changes = new List<string>();
+        if (!Name(Left.Name, DifferentFormats).Equals(Name(Right.Name, DifferentFormats), StringComparison.OrdinalIgnoreCase))
         {
-            changes.Add("Operator");
+            Changes.Add("Operator");
         }
-        if (Identifier(left.Table) != Identifier(right.Table) || Identifier(left.Index) != Identifier(right.Index) ||
-            Property(left, "Schema") != Property(right, "Schema") || Property(left, "Database") != Property(right, "Database"))
+        if (Identifier(Left.Table) != Identifier(Right.Table) || Identifier(Left.Index) != Identifier(Right.Index) ||
+            Property(Left, "Schema") != Property(Right, "Schema") || Property(Left, "Database") != Property(Right, "Database"))
         {
-            changes.Add("Source or index");
+            Changes.Add("Source or index");
         }
-        if (first.Path != second.Path)
+        if (First.Path != Second.Path)
         {
-            changes.Add("Position");
+            Changes.Add("Position");
         }
-        if (!SameNumber(left.EstimatedRows, right.EstimatedRows))
+        if (!SameNumber(Left.EstimatedRows, Right.EstimatedRows))
         {
-            changes.Add("Estimated rows");
+            Changes.Add("Estimated rows");
         }
-        if (!SameNumber(left.Cost, right.Cost))
+        if (!SameNumber(Left.Cost, Right.Cost))
         {
-            changes.Add("Cost");
+            Changes.Add("Cost");
         }
-        if (!differentFormats && (left.Detail != right.Detail ||
-            Property(left, "LogicalOp") != Property(right, "LogicalOp") || Property(left, "Parallel") != Property(right, "Parallel")))
+        if (!DifferentFormats && (Left.Detail != Right.Detail ||
+            Property(Left, "LogicalOp") != Property(Right, "LogicalOp") || Property(Left, "Parallel") != Property(Right, "Parallel")))
         {
-            changes.Add("Operator details");
+            Changes.Add("Operator details");
         }
 
-        bool runtimeChanged = compareRuntime && left.Runtime != right.Runtime;
-        var change = changes.Count > 0 ? PlanChange.Changed : runtimeChanged ? PlanChange.RuntimeChanged : PlanChange.Unchanged;
-        if (runtimeChanged)
+        bool RuntimeChanged = CompareRuntime && Left.Runtime != Right.Runtime;
+        var Change = Changes.Count > 0 ? PlanChange.Changed : RuntimeChanged ? PlanChange.RuntimeChanged : PlanChange.Unchanged;
+        if (RuntimeChanged)
         {
-            changes.Add("Runtime metrics");
+            Changes.Add("Runtime metrics");
         }
-        return new PlanDifference(first, second, change, string.Join(", ", changes));
+        return new PlanDifference(First, Second, Change, string.Join(", ", Changes));
     }
 
-    private static string? Property(PlanOperator operation, string name) =>
-        operation.Properties.FirstOrDefault(property => property.Key == name).Value;
+    private static string? Property(PlanOperator Operation, string Name) =>
+        Operation.Properties.FirstOrDefault(Property => Property.Key == Name).Value;
 
-    private static string Name(string name, bool differentFormats)
+    private static string Name(string Name, bool DifferentFormats)
     {
-        if (!differentFormats)
+        if (!DifferentFormats)
         {
-            return name;
+            return Name;
         }
-        if (name.StartsWith("Covering ", StringComparison.OrdinalIgnoreCase))
+        if (Name.StartsWith("Covering ", StringComparison.OrdinalIgnoreCase))
         {
-            name = name[9..];
+            Name = Name[9..];
         }
-        return name switch
+        return Name switch
         {
             "Single-row index lookup" => "Index lookup",
             "Single row lookup" => "Index lookup",
-            _ => name
+            _ => Name
         };
     }
 
-    private static string? Identifier(string? name) => name is { Length: >= 2 } && name[0] == '`' && name[^1] == '`'
-        ? name[1..^1].Replace("``", "`", StringComparison.Ordinal) : name;
+    private static string? Identifier(string? Name) => Name is { Length: >= 2 } && Name[0] == '`' && Name[^1] == '`'
+        ? Name[1..^1].Replace("``", "`", StringComparison.Ordinal) : Name;
 
-    private static bool SameNumber(string? first, string? second) => first == second ||
-        decimal.TryParse(first, NumberStyles.Float, CultureInfo.InvariantCulture, out var left) &&
-        decimal.TryParse(second, NumberStyles.Float, CultureInfo.InvariantCulture, out var right) && left == right;
+    private static bool SameNumber(string? First, string? Second) => First == Second ||
+        (decimal.TryParse(First, NumberStyles.Float, CultureInfo.InvariantCulture, out var Left) &&
+        decimal.TryParse(Second, NumberStyles.Float, CultureInfo.InvariantCulture, out var Right) && Left == Right);
 }

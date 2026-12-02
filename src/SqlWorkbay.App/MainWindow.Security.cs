@@ -5,33 +5,33 @@ namespace SqlWorkbay.App;
 
 public partial class MainWindow
 {
-    private async void OpenSecurityFromMenu(object sender, RoutedEventArgs e)
+    private async void OpenSecurityFromMenuAsync(object Sender, RoutedEventArgs E)
     {
-        var node = GetContextNode(sender);
-        string? database = node is { Kind: ExplorerNodeKind.Database, Server.Engine: DatabaseEngine.SqlServer } ? node.Name : null;
-        if (OpenSecurity(node?.Server, database) is { } pane && database is not null)
+        var Node = GetContextNode(Sender);
+        string? Database = Node is { Kind: ExplorerNodeKind.Database, Server.Engine: DatabaseEngine.SqlServer } ? Node.Name : null;
+        if (OpenSecurity(Node?.Server, Database) is { } Pane && Database is not null)
         {
-            await pane.SelectDatabaseAsync(database);
+            await Pane.SelectDatabaseAsync(Database);
         }
     }
 
-    private SecurityPane? OpenSecurity(WorkbayServer? server, string? database = null)
+    private SecurityPane? OpenSecurity(WorkbayServer? Server, string? Database = null)
     {
-        if (!WorkspaceIdle || server is null || !server.Supports(DatabaseFeatures.Security) || !_servers.Contains(server))
+        if (!WorkspaceIdle || Server?.Supports(DatabaseFeatures.Security) != true || !Servers.Contains(Server))
         {
             return null;
         }
-        var existing = _workspaceTabs.OfType<WorkspaceTabItem>()
-            .FirstOrDefault(tab => tab.Server == server && tab.Content is SecurityPane);
-        if (existing?.Content is SecurityPane pane)
+        var Existing = WorkspaceTabs.OfType<WorkspaceTabItem>()
+            .FirstOrDefault(Tab => Tab.Server == Server && Tab.Content is SecurityPane);
+        if (Existing?.Content is SecurityPane Pane)
         {
-            QueryTabs.SelectedItem = existing;
-            return pane;
+            QueryTabs.SelectedItem = Existing;
+            return Pane;
         }
 
-        var security = new SecurityPane(server, database);
-        var tab = AddWorkspaceTab("Users and Permissions", security, server: server);
-        tab.ToolTip = $"{server.Preferences.TargetName} · Users and Permissions";
-        return security;
+        var Security = new SecurityPane(Server, Database);
+        var Tab = AddWorkspaceTab("Users and Permissions", Security, TargetServer: Server);
+        Tab.ToolTip = $"{Server.Preferences.TargetName} · Users and Permissions";
+        return Security;
     }
 }

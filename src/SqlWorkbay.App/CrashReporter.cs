@@ -5,26 +5,26 @@ namespace SqlWorkbay.App;
 
 internal static class CrashReporter
 {
-    private static int _reported;
+    private static int Reported;
 
-    internal static void Report(object error, string context)
+    internal static void Report(object Error, string Context)
     {
         // A dispatcher exception can also reach the entry point when it unwinds.
-        if (Interlocked.Exchange(ref _reported, 1) != 0)
+        if (Interlocked.Exchange(ref Reported, 1) != 0)
         {
             return;
         }
 
-        string? path = null;
+        string? FilePath = null;
         try
         {
-            path = WriteLog(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), error, context);
+            FilePath = WriteLog(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Error, Context);
         }
         catch (Exception)
         {
             try
             {
-                path = WriteLog(Path.GetTempPath(), error, context);
+                FilePath = WriteLog(Path.GetTempPath(), Error, Context);
             }
             catch (Exception)
             {
@@ -32,12 +32,12 @@ internal static class CrashReporter
             }
         }
 
-        string message = $"SQL Workbay encountered an unexpected error and will close.{Environment.NewLine}{Environment.NewLine}" +
-            (path is not null ? $"Crash details were saved to:{Environment.NewLine}{path}" :
-                $"A crash log could not be saved.{Environment.NewLine}{error.GetType().Name}");
+        string Message = $"SQL Workbay encountered an unexpected error and will close.{Environment.NewLine}{Environment.NewLine}" +
+            (FilePath is not null ? $"Crash details were saved to:{Environment.NewLine}{FilePath}" :
+                $"A crash log could not be saved.{Environment.NewLine}{Error.GetType().Name}");
         try
         {
-            Console.Error.WriteLine(error);
+            Console.Error.WriteLine(Error);
         }
         catch (Exception)
         {
@@ -46,7 +46,7 @@ internal static class CrashReporter
 
         try
         {
-            MessageBox.Show(message, "SQL Workbay Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(Message, "SQL Workbay Error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         catch (Exception)
         {
@@ -54,16 +54,16 @@ internal static class CrashReporter
         }
     }
 
-    internal static string WriteLog(string localFolder, object error, string context)
+    internal static string WriteLog(string LocalFolder, object Error, string Context)
     {
-        string directory = Path.Combine(localFolder, UserDataDirectory.FolderName, UserDataDirectory.CrashLogsFolder);
-        DateTimeOffset now = DateTimeOffset.UtcNow;
-        string name = FormattableString.Invariant($"crash-{now:yyyyMMdd-HHmmss-fffffff}-{Environment.ProcessId}.log");
-        string path = Path.Combine(directory, name);
-        Directory.CreateDirectory(directory);
-        File.WriteAllText(path, $"SQL Workbay {typeof(App).Assembly.GetName().Version}{Environment.NewLine}" +
-            $"UTC {now:O}{Environment.NewLine}{context}{Environment.NewLine}{Environment.Version} on {Environment.OSVersion}{Environment.NewLine}" +
-            $"{Environment.NewLine}{error}");
-        return path;
+        string DirectoryPath = Path.Combine(LocalFolder, UserDataDirectory.FolderName, UserDataDirectory.CrashLogsFolder);
+        DateTimeOffset Now = DateTimeOffset.UtcNow;
+        string Name = FormattableString.Invariant($"crash-{Now:yyyyMMdd-HHmmss-fffffff}-{Environment.ProcessId}.log");
+        string FilePath = Path.Combine(DirectoryPath, Name);
+        Directory.CreateDirectory(DirectoryPath);
+        File.WriteAllText(FilePath, $"SQL Workbay {typeof(App).Assembly.GetName().Version}{Environment.NewLine}" +
+            $"UTC {Now:O}{Environment.NewLine}{Context}{Environment.NewLine}{Environment.Version} on {Environment.OSVersion}{Environment.NewLine}" +
+            $"{Environment.NewLine}{Error}");
+        return FilePath;
     }
 }

@@ -14,39 +14,39 @@ internal sealed record PropertiesTarget(string Database, DatabaseObject? Object 
 
 public partial class ObjectPropertiesPane : UserControl
 {
-    private readonly WorkbayServer _server;
-    private RunningOperation? _operation;
-    private bool _started;
-    private bool _closed;
+    private readonly WorkbayServer Server;
+    private RunningOperation? Operation;
+    private bool Started;
+    private bool Closed;
 
-    internal ObjectPropertiesPane(WorkbayServer server, PropertiesTarget target)
+    internal ObjectPropertiesPane(WorkbayServer TargetServer, PropertiesTarget TargetArgument)
     {
-        _server = server;
-        Target = target;
+        Server = TargetServer;
+        Target = TargetArgument;
         InitializeComponent();
-        ObjectName.Text = target.Index ?? target.Object?.Name ?? target.Database;
-        ConnectionName.Text = target.Object is { } item
-            ? $"{server.Name} · {server.Preferences.TargetName} · {server.QualifiedName(item)}"
-            : $"{server.Name} · {server.Preferences.TargetName}";
-        bool database = target.Object is null;
-        bool view = target.Object?.Kind == DatabaseObjectKind.View;
-        bool mysql = server.Engine == DatabaseEngine.MySql;
-        TablesTab.Visibility = Show(database);
-        if (database)
+        ObjectName.Text = TargetArgument.Index ?? TargetArgument.Object?.Name ?? TargetArgument.Database;
+        ConnectionName.Text = TargetArgument.Object is { } Item
+            ? $"{TargetServer.Name} · {TargetServer.Preferences.TargetName} · {TargetServer.QualifiedName(Item)}"
+            : $"{TargetServer.Name} · {TargetServer.Preferences.TargetName}";
+        bool Database = TargetArgument.Object is null;
+        bool View = TargetArgument.Object?.Kind == DatabaseObjectKind.View;
+        bool Mysql = TargetServer.Engine == DatabaseEngine.MySql;
+        TablesTab.Visibility = Show(Database);
+        if (Database)
         {
             AddTableStatisticsMenu();
         }
-        FilesTab.Visibility = Show(database && !mysql);
-        ColumnsTab.Visibility = DefinitionTab.Visibility = Show(view);
-        IndexColumnsTab.Visibility = Show(target.Index is not null);
-        PartitionIndexSizeColumn.Visibility = PrefixColumn.Visibility = DistinctColumn.Visibility = Show(mysql);
-        PartitionReservedColumn.Visibility = PartitionCompressionColumn.Visibility = Show(!mysql);
-        CountRowsButton.Visibility = Show(target.IsTable);
-        if (target.IsTable)
+        FilesTab.Visibility = Show(Database && !Mysql);
+        ColumnsTab.Visibility = DefinitionTab.Visibility = Show(View);
+        IndexColumnsTab.Visibility = Show(TargetArgument.Index is not null);
+        PartitionIndexSizeColumn.Visibility = PrefixColumn.Visibility = DistinctColumn.Visibility = Show(Mysql);
+        PartitionReservedColumn.Visibility = PartitionCompressionColumn.Visibility = Show(!Mysql);
+        CountRowsButton.Visibility = Show(TargetArgument.IsTable);
+        if (TargetArgument.IsTable)
         {
             InitializeMaintenance();
         }
-        if (view)
+        if (View)
         {
             Sections.SelectedItem = DefinitionTab;
         }
@@ -56,202 +56,202 @@ public partial class ObjectPropertiesPane : UserControl
     internal PropertiesTarget Target { get; }
     internal event Action<PropertiesTarget>? InspectRequested;
     internal event Action<DatabaseObject>? TableStatisticsRequested;
-    private bool Ready => !_closed && _operation is null;
+    private bool Ready => !Closed && Operation is null;
 
-    private async void LoadProperties(object sender, RoutedEventArgs e)
+    private async void LoadPropertiesAsync(object Sender, RoutedEventArgs E)
     {
-        if (!_started)
+        if (!Started)
         {
-            _started = true;
+            Started = true;
             await RefreshAsync();
         }
     }
 
-    private async void RefreshProperties(object sender, RoutedEventArgs e) => await RefreshAsync();
+    private async void RefreshPropertiesAsync(object Sender, RoutedEventArgs E) => await RefreshAsync();
 
-    private Task RefreshAsync() => ReadAsync("Reading properties…", async token =>
+    private Task RefreshAsync() => ReadAsync("Reading properties…", async Token =>
     {
-        if (Target.Object is not { } item)
+        if (Target.Object is not { } Item)
         {
-            var database = await _server.ReadDatabasePropertiesAsync(Target.Database, token);
-            token.ThrowIfCancellationRequested();
-            ShowDatabase(database);
+            var Database = await Server.ReadDatabasePropertiesAsync(Target.Database, Token);
+            Token.ThrowIfCancellationRequested();
+            ShowDatabase(Database);
             return;
         }
 
-        var properties = await _server.ReadObjectPropertiesAsync(item, token);
-        token.ThrowIfCancellationRequested();
-        if (Target.Index is { } indexName)
+        var Properties = await Server.ReadObjectPropertiesAsync(Item, Token);
+        Token.ThrowIfCancellationRequested();
+        if (Target.Index is { } IndexName)
         {
-            var index = properties.Indexes.FirstOrDefault(entry => entry.Name == indexName &&
-                (_server.Engine == DatabaseEngine.MySql || (entry.Type == "FULLTEXT") == Target.FullText))
+            var Index = Properties.Indexes.FirstOrDefault(Entry => Entry.Name == IndexName &&
+                (Server.Engine == DatabaseEngine.MySql || (Entry.Type == "FULLTEXT") == Target.FullText))
                 ?? throw new InvalidOperationException("The index is no longer visible. Refresh its folder in Object Explorer.");
-            ShowIndex(index, properties.ReadAt, properties.Note);
+            ShowIndex(Index, Properties.ReadAt, Properties.Note);
         }
         else
         {
-            ShowObject(properties);
+            ShowObject(Properties);
         }
     });
 
-    private void ShowDatabase(DatabaseProperties database)
+    private void ShowDatabase(DatabaseProperties Database)
     {
-        var fields = new List<PropertyRow> { new("Visible tables", database.Tables.Count.ToString("N0")) };
-        AddSpace(fields, ObjectSpace.Sum(database.Tables.Select(table => table.Space)), reserved: _server.Engine == DatabaseEngine.SqlServer);
-        AddIfPresent(fields, "Default collation", database.Collation);
-        if (database.Files.Count > 0)
+        var Fields = new List<PropertyRow> { new("Visible tables", Database.Tables.Count.ToString("N0")) };
+        AddSpace(Fields, ObjectSpace.Sum(Database.Tables.Select(Table => Table.Space)), Reserved: Server.Engine == DatabaseEngine.SqlServer);
+        AddIfPresent(Fields, "Default collation", Database.Collation);
+        if (Database.Files.Count > 0)
         {
-            fields.Add(new("Files allocated", StorageSizeConverter.Format(database.Files.Sum(file => file.AllocatedBytes))));
-            foreach (var group in database.Files.GroupBy(file => file.Type))
+            Fields.Add(new("Files allocated", StorageSizeConverter.Format(Database.Files.Sum(File => File.AllocatedBytes))));
+            foreach (var Group in Database.Files.GroupBy(File => File.Type))
             {
-                string label = group.Key switch { "ROWS" => "Data files", "LOG" => "Log files", _ => group.Key };
-                fields.Add(new($"{label} allocated", StorageSizeConverter.Format(group.Sum(file => file.AllocatedBytes))));
+                string Label = Group.Key switch { "ROWS" => "Data files", "LOG" => "Log files", _ => Group.Key };
+                Fields.Add(new($"{Label} allocated", StorageSizeConverter.Format(Group.Sum(File => File.AllocatedBytes))));
             }
         }
 
-        SummaryGrid.ItemsSource = fields;
-        TablesGrid.ItemsSource = database.Tables.OrderByDescending(table => table.Space.TotalBytes)
-            .ThenBy(table => table.Object.Schema).ThenBy(table => table.Object.Name).ToArray();
+        SummaryGrid.ItemsSource = Fields;
+        TablesGrid.ItemsSource = Database.Tables.OrderByDescending(Table => Table.Space.TotalBytes)
+            .ThenBy(Table => Table.Object.Schema).ThenBy(Table => Table.Object.Name).ToArray();
         TableSizeColumn.SortDirection = System.ComponentModel.ListSortDirection.Descending;
-        FilesGrid.ItemsSource = database.Files;
-        SetSnapshotStatus(database.ReadAt, database.Note);
+        FilesGrid.ItemsSource = Database.Files;
+        SetSnapshotStatus(Database.ReadAt, Database.Note);
     }
 
-    private void ShowObject(ObjectProperties properties)
+    private void ShowObject(ObjectProperties Properties)
     {
-        bool view = Target.Object?.Kind == DatabaseObjectKind.View;
-        var fields = new List<PropertyRow> { new("Object type", view ? "View" : "Table") };
-        AddIfPresent(fields, "Storage type", properties.StorageEngine);
-        AddIfPresent(fields, "Row format", properties.RowFormat);
-        AddIfPresent(fields, "Collation", properties.Collation);
-        if (!view || properties.Indexes.Count > 0)
+        bool View = Target.Object?.Kind == DatabaseObjectKind.View;
+        var Fields = new List<PropertyRow> { new("Object type", View ? "View" : "Table") };
+        AddIfPresent(Fields, "Storage type", Properties.StorageEngine);
+        AddIfPresent(Fields, "Row format", Properties.RowFormat);
+        AddIfPresent(Fields, "Collation", Properties.Collation);
+        if (!View || Properties.Indexes.Count > 0)
         {
-            AddSpace(fields, properties.Space, reserved: _server.Engine == DatabaseEngine.SqlServer);
+            AddSpace(Fields, Properties.Space, Reserved: Server.Engine == DatabaseEngine.SqlServer);
         }
-        if (properties.Partitions.Count > 0)
+        if (Properties.Partitions.Count > 0)
         {
-            fields.Add(new("Partitions", properties.Partitions.Count.ToString("N0")));
-            var compression = properties.Partitions.Select(partition => partition.Compression).OfType<string>().Distinct().ToArray();
-            if (compression.Length > 0)
+            Fields.Add(new("Partitions", Properties.Partitions.Count.ToString("N0")));
+            var Compression = Properties.Partitions.Select(Partition => Partition.Compression).OfType<string>().Distinct().ToArray();
+            if (Compression.Length > 0)
             {
-                fields.Add(new("Compression", string.Join(", ", compression)));
+                Fields.Add(new("Compression", string.Join(", ", Compression)));
             }
         }
 
-        SummaryGrid.ItemsSource = fields;
-        PartitionsTab.Visibility = Show(properties.Partitions.Count > 0);
-        PartitionsGrid.ItemsSource = properties.Partitions;
-        IndexesTab.Visibility = Show(!view || properties.Indexes.Count > 0);
-        IndexesGrid.ItemsSource = properties.Indexes;
-        if (Target.IsTable && _server.Engine == DatabaseEngine.SqlServer)
+        SummaryGrid.ItemsSource = Fields;
+        PartitionsTab.Visibility = Show(Properties.Partitions.Count > 0);
+        PartitionsGrid.ItemsSource = Properties.Partitions;
+        IndexesTab.Visibility = Show(!View || Properties.Indexes.Count > 0);
+        IndexesGrid.ItemsSource = Properties.Indexes;
+        if (Target.IsTable && Server.Engine == DatabaseEngine.SqlServer)
         {
-            _maintenanceIndexes = properties.Indexes;
+            MaintenanceIndexes = Properties.Indexes;
             UpdateMaintenanceIndexes();
         }
-        ColumnsGrid.ItemsSource = properties.Columns;
-        DefinitionText.Text = properties.Definition ?? "Definition unavailable.";
-        SetSnapshotStatus(properties.ReadAt, properties.Note);
+        ColumnsGrid.ItemsSource = Properties.Columns;
+        DefinitionText.Text = Properties.Definition ?? "Definition unavailable.";
+        SetSnapshotStatus(Properties.ReadAt, Properties.Note);
     }
 
-    private void ShowIndex(ObjectIndex index, DateTimeOffset readAt, string? note)
+    private void ShowIndex(ObjectIndex Index, DateTimeOffset ReadAt, string? Note)
     {
-        var fields = new List<PropertyRow>
+        var Fields = new List<PropertyRow>
         {
-            new("Type", index.Type),
-            new("Unique", YesNo(index.IsUnique)),
-            new("Primary key", YesNo(index.IsPrimary)),
-            new("Index size", StorageSizeConverter.Format(index.SizeBytes))
+            new("Type", Index.Type),
+            new("Unique", YesNo(Index.IsUnique)),
+            new("Primary key", YesNo(Index.IsPrimary)),
+            new("Index size", StorageSizeConverter.Format(Index.SizeBytes))
         };
-        if (_server.Engine == DatabaseEngine.SqlServer)
+        if (Server.Engine == DatabaseEngine.SqlServer)
         {
-            fields.Add(new("Reserved size", StorageSizeConverter.Format(index.ReservedBytes)));
-            fields.Add(new("Disabled", YesNo(index.IsDisabled)));
+            Fields.Add(new("Reserved size", StorageSizeConverter.Format(Index.ReservedBytes)));
+            Fields.Add(new("Disabled", YesNo(Index.IsDisabled)));
         }
-        if (index.IsVisible is { } visible)
+        if (Index.IsVisible is { } Visible)
         {
-            fields.Add(new("Visible to optimizer", YesNo(visible)));
+            Fields.Add(new("Visible to optimizer", YesNo(Visible)));
         }
-        if (index.StatisticsUpdated is { } updated)
+        if (Index.StatisticsUpdated is { } Updated)
         {
-            fields.Add(new("Statistics updated (server time)", updated.ToString("g", CultureInfo.CurrentCulture)));
+            Fields.Add(new("Statistics updated (server time)", Updated.ToString("g", CultureInfo.CurrentCulture)));
         }
-        AddIfPresent(fields, "Filter", index.Filter);
-        SummaryGrid.ItemsSource = fields;
-        IndexColumnsGrid.ItemsSource = index.Columns;
-        SetSnapshotStatus(readAt, note);
+        AddIfPresent(Fields, "Filter", Index.Filter);
+        SummaryGrid.ItemsSource = Fields;
+        IndexColumnsGrid.ItemsSource = Index.Columns;
+        SetSnapshotStatus(ReadAt, Note);
     }
 
-    private async void CountRows(object sender, RoutedEventArgs e)
+    private async void CountRowsAsync(object Sender, RoutedEventArgs E)
     {
-        if (!Target.IsTable || Target.Object is not { } table)
+        if (!Target.IsTable || Target.Object is not { } Table)
         {
             return;
         }
-        await ReadAsync("Counting rows…", async token =>
+        await ReadAsync("Counting rows…", async Token =>
         {
-            decimal count = await _server.CountTableRowsAsync(table, token);
-            token.ThrowIfCancellationRequested();
-            CountText.Text = $"Exact rows · {count:N0} · Counted {DateTime.Now:g}";
+            decimal Count = await Server.CountTableRowsAsync(Table, Token);
+            Token.ThrowIfCancellationRequested();
+            CountText.Text = $"Exact rows · {Count:N0} · Counted {DateTime.Now:g}";
             CountText.Visibility = Visibility.Visible;
             SetStatus(null);
         });
     }
 
-    private async Task ReadAsync(string activity, Func<CancellationToken, Task> work)
+    private async Task ReadAsync(string Activity, Func<CancellationToken, Task> Work)
     {
         if (!Ready || !IsLoaded)
         {
             return;
         }
-        var operation = new RunningOperation(canCancel: true);
-        _operation = operation;
+        var CurrentOperation = new RunningOperation(CanCancelArgument: true);
+        Operation = CurrentOperation;
         UpdateButtons();
-        SetStatus(activity);
+        SetStatus(Activity);
         try
         {
-            await work(operation.Token);
+            await Work(CurrentOperation.Token);
         }
-        catch (Exception) when (operation.Token.IsCancellationRequested)
+        catch (Exception) when (CurrentOperation.Token.IsCancellationRequested)
         {
             SetStatus("Cancelled.");
         }
-        catch (Exception exception)
+        catch (Exception Error)
         {
-            SetStatus(exception.Message);
+            SetStatus(Error.Message);
         }
         finally
         {
             try
             {
-                await operation.FinishCancellationAsync();
+                await CurrentOperation.FinishCancellationAsync();
             }
             catch (AggregateException)
             {
                 // The operation has completed and the cancellation source can be released.
             }
-            _operation = null;
+            Operation = null;
             UpdateButtons();
-            operation.Complete();
+            CurrentOperation.Complete();
         }
     }
 
     internal async Task CloseAsync()
     {
-        _closed = true;
-        if (_operation is { } operation)
+        Closed = true;
+        if (Operation is { } CurrentOperation)
         {
-            operation.Cancel();
-            await operation.Completion;
+            CurrentOperation.Cancel();
+            await CurrentOperation.Completion;
         }
     }
 
-    private void CancelRead(object sender, RoutedEventArgs e)
+    private void CancelRead(object Sender, RoutedEventArgs E)
     {
-        _operation?.Cancel();
+        Operation?.Cancel();
         UpdateButtons();
     }
 
-    private void ChangeSelection(object sender, SelectionChangedEventArgs e) => UpdateButtons();
+    private void ChangeSelection(object Sender, SelectionChangedEventArgs E) => UpdateButtons();
 
     private void UpdateButtons()
     {
@@ -260,80 +260,80 @@ public partial class ObjectPropertiesPane : UserControl
         RunMaintenanceButton.IsEnabled = Ready && MaintenanceSql.Text.Length > 0;
         InspectTableButton.IsEnabled = Ready && TablesGrid.SelectedItem is TableSpace;
         InspectIndexButton.IsEnabled = Ready && IndexesGrid.SelectedItem is ObjectIndex;
-        CancelButton.Visibility = Show(_operation is not null);
-        CancelButton.IsEnabled = _operation?.CanCancel == true;
+        CancelButton.Visibility = Show(Operation is not null);
+        CancelButton.IsEnabled = Operation?.CanCancel == true;
     }
 
-    private void OpenSelectedTable(object sender, RoutedEventArgs e)
+    private void OpenSelectedTable(object Sender, RoutedEventArgs E)
     {
-        if (Ready && TablesGrid.SelectedItem is TableSpace table)
+        if (Ready && TablesGrid.SelectedItem is TableSpace Table)
         {
-            InspectRequested?.Invoke(new PropertiesTarget(table.Object.DatabaseName, table.Object));
+            InspectRequested?.Invoke(new PropertiesTarget(Table.Object.DatabaseName, Table.Object));
         }
     }
 
-    private void OpenSelectedIndex(object sender, RoutedEventArgs e)
+    private void OpenSelectedIndex(object Sender, RoutedEventArgs E)
     {
-        if (Ready && Target.Object is { } item && IndexesGrid.SelectedItem is ObjectIndex index)
+        if (Ready && Target.Object is { } Item && IndexesGrid.SelectedItem is ObjectIndex Index)
         {
-            InspectRequested?.Invoke(new PropertiesTarget(Target.Database, item, index.Name,
-                _server.Engine == DatabaseEngine.SqlServer && index.Type == "FULLTEXT"));
+            InspectRequested?.Invoke(new PropertiesTarget(Target.Database, Item, Index.Name,
+                Server.Engine == DatabaseEngine.SqlServer && Index.Type == "FULLTEXT"));
         }
     }
 
-    private void OpenTableRow(object sender, MouseButtonEventArgs e)
+    private void OpenTableRow(object Sender, MouseButtonEventArgs E)
     {
-        if (ItemsControl.ContainerFromElement(TablesGrid, e.OriginalSource as DependencyObject) is DataGridRow)
+        if (ItemsControl.ContainerFromElement(TablesGrid, E.OriginalSource as DependencyObject) is DataGridRow)
         {
-            OpenSelectedTable(sender, e);
+            OpenSelectedTable(Sender, E);
         }
     }
 
-    private void OpenIndexRow(object sender, MouseButtonEventArgs e)
+    private void OpenIndexRow(object Sender, MouseButtonEventArgs E)
     {
-        if (ItemsControl.ContainerFromElement(IndexesGrid, e.OriginalSource as DependencyObject) is DataGridRow)
+        if (ItemsControl.ContainerFromElement(IndexesGrid, E.OriginalSource as DependencyObject) is DataGridRow)
         {
-            OpenSelectedIndex(sender, e);
+            OpenSelectedIndex(Sender, E);
         }
     }
 
-    private void SetSnapshotStatus(DateTimeOffset readAt, string? note)
+    private void SetSnapshotStatus(DateTimeOffset ReadAt, string? Note)
     {
-        CatalogReadText.Text = $"Catalog read {readAt.ToLocalTime():g}";
+        CatalogReadText.Text = $"Catalog read {ReadAt.ToLocalTime():g}";
         CatalogReadText.Visibility = Visibility.Visible;
         SetStatus(null);
-        SourceNote.Text = note ?? "";
-        SourceNote.Visibility = Show(note is not null);
+        SourceNote.Text = Note ?? "";
+        SourceNote.Visibility = Show(Note is not null);
     }
 
-    private void SetStatus(string? text)
+    private void SetStatus(string? Text)
     {
-        StatusText.Text = text ?? "";
-        StatusText.Visibility = Show(text is not null);
+        StatusText.Text = Text ?? "";
+        StatusText.Visibility = Show(Text is not null);
     }
 
-    private static void AddSpace(List<PropertyRow> fields, ObjectSpace space, bool reserved)
+    private static void AddSpace(List<PropertyRow> Fields, ObjectSpace Space, bool Reserved)
     {
-        fields.Add(new("Estimated rows", space.EstimatedRows?.ToString("N0") ?? "Unavailable"));
-        fields.Add(new("Data size", StorageSizeConverter.Format(space.DataBytes)));
-        fields.Add(new("Index size", StorageSizeConverter.Format(space.IndexBytes)));
-        fields.Add(new("Total size", StorageSizeConverter.Format(space.TotalBytes)));
-        if (reserved)
+        Fields.Add(new("Estimated rows", Space.EstimatedRows?.ToString("N0") ?? "Unavailable"));
+        Fields.Add(new("Data size", StorageSizeConverter.Format(Space.DataBytes)));
+        Fields.Add(new("Index size", StorageSizeConverter.Format(Space.IndexBytes)));
+        Fields.Add(new("Total size", StorageSizeConverter.Format(Space.TotalBytes)));
+        if (Reserved)
         {
-            fields.Add(new("Reserved size", StorageSizeConverter.Format(space.ReservedBytes)));
+            Fields.Add(new("Reserved size", StorageSizeConverter.Format(Space.ReservedBytes)));
         }
     }
 
-    private static void AddIfPresent(List<PropertyRow> fields, string name, string? value)
+    private static void AddIfPresent(List<PropertyRow> Fields, string Name, string? Value)
     {
-        if (!string.IsNullOrEmpty(value))
+        if (!string.IsNullOrEmpty(Value))
         {
-            fields.Add(new(name, value));
+            Fields.Add(new(Name, Value));
         }
     }
 
-    private static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
-    private static string YesNo(bool value) => value ? "Yes" : "No";
+    private static Visibility Show(bool Visible) => Visible ? Visibility.Visible : Visibility.Collapsed;
+    private static string YesNo(bool Value) => Value ? "Yes" : "No";
     private sealed record PropertyRow(string Name, string Value);
 }
 
@@ -341,21 +341,21 @@ public sealed class StorageSizeConverter : IValueConverter
 {
     private static readonly string[] Units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
 
-    internal static string Format(decimal? bytes, CultureInfo? culture = null)
+    internal static string Format(decimal? Bytes, CultureInfo? Culture = null)
     {
-        if (bytes is not { } size)
+        if (Bytes is not { } Size)
         {
             return "Unavailable";
         }
-        int unit = 0;
-        while (size >= 1024 && unit < Units.Length - 1)
+        int Unit = 0;
+        while (Size >= 1024 && Unit < Units.Length - 1)
         {
-            size /= 1024;
-            unit++;
+            Size /= 1024;
+            Unit++;
         }
-        return $"{size.ToString(unit == 0 ? "N0" : "#,0.##", culture ?? CultureInfo.CurrentCulture)} {Units[unit]}";
+        return $"{Size.ToString(Unit == 0 ? "N0" : "#,0.##", Culture ?? CultureInfo.CurrentCulture)} {Units[Unit]}";
     }
 
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => Format(value as decimal?, culture);
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
+    public object Convert(object Value, Type TargetType, object Parameter, CultureInfo Culture) => Format(Value as decimal?, Culture);
+    public object ConvertBack(object Value, Type TargetType, object Parameter, CultureInfo Culture) => Binding.DoNothing;
 }

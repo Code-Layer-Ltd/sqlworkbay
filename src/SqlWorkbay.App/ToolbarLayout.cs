@@ -22,29 +22,29 @@ internal static class ToolbarLayout
         new(nameof(MainWindow.CloseTabToolbarButton), "Close Tab", Visible: false)
     ];
 
-    private static readonly Dictionary<string, string> Labels = Defaults.ToDictionary(button => button.Id, button => button.Label);
+    private static readonly Dictionary<string, string> Labels = Defaults.ToDictionary(Button => Button.Id, Button => Button.Label);
 
-    internal static string LabelFor(string id) => Labels[id];
+    internal static string LabelFor(string Id) => Labels[Id];
 
-    internal static ToolbarButtonSetting[] Normalize(ToolbarButtonSetting[]? stored)
+    internal static ToolbarButtonSetting[] Normalize(ToolbarButtonSetting[]? Stored)
     {
-        var known = new HashSet<string>(StringComparer.Ordinal);
-        var buttons = new List<ToolbarButtonSetting>(Defaults.Length);
-        foreach (var button in stored ?? [])
+        var Known = new HashSet<string>(StringComparer.Ordinal);
+        var Buttons = new List<ToolbarButtonSetting>(Defaults.Length);
+        foreach (var Button in Stored ?? [])
         {
-            if (button.Id is not null && Labels.ContainsKey(button.Id) && known.Add(button.Id))
+            if (Button.Id is not null && Labels.ContainsKey(Button.Id) && Known.Add(Button.Id))
             {
-                buttons.Add(button);
+                Buttons.Add(Button);
             }
         }
-        foreach (var button in Defaults)
+        foreach (var Button in Defaults)
         {
-            if (known.Add(button.Id))
+            if (Known.Add(Button.Id))
             {
-                buttons.Add(new ToolbarButtonSetting(button.Id, button.Visible));
+                Buttons.Add(new ToolbarButtonSetting(Button.Id, Button.Visible));
             }
         }
-        return buttons.ToArray();
+        return Buttons.ToArray();
     }
 
     private sealed record ButtonDefinition(string Id, string Label, bool Visible = true);

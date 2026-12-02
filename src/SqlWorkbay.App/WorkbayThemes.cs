@@ -21,34 +21,34 @@ internal static class WorkbayThemes
 {
     // Keep the original enum values so saved DarkGray and CoolBreeze preferences still load.
     internal const WorkbayThemeName DefaultTheme = WorkbayThemeName.CoolBreeze;
-    private static WorkbayThemeName? _current;
-    private static ResourceDictionary? _palette;
+    private static WorkbayThemeName? Current;
+    private static ResourceDictionary? Palette;
 
     internal static event Action? Changed;
 
-    internal static void Apply(WorkbayThemeName theme)
+    internal static void Apply(WorkbayThemeName Theme)
     {
-        theme = Enum.IsDefined(theme) ? theme : DefaultTheme;
-        if (_current == theme)
+        Theme = Enum.IsDefined(Theme) ? Theme : DefaultTheme;
+        if (Current == Theme)
         {
             return;
         }
 
-        var resources = Application.Current.Resources.MergedDictionaries;
-        var next = theme == WorkbayThemeName.DarkGray ? null : new ResourceDictionary
+        var Resources = Application.Current.Resources.MergedDictionaries;
+        var Next = Theme == WorkbayThemeName.DarkGray ? null : new ResourceDictionary
         {
-            Source = new Uri($"pack://application:,,,/SqlWorkbay;component/{theme}Theme.xaml")
+            Source = new Uri($"pack://application:,,,/SqlWorkbay;component/{Theme}Theme.xaml")
         };
-        if (next is not null)
+        if (Next is not null)
         {
-            resources.Add(next);
+            Resources.Add(Next);
         }
-        if (_palette is not null)
+        if (Palette is not null)
         {
-            resources.Remove(_palette);
+            Resources.Remove(Palette);
         }
-        _palette = next;
-        _current = theme;
+        Palette = Next;
+        Current = Theme;
         Changed?.Invoke();
     }
 }

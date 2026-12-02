@@ -8,47 +8,47 @@ public partial class MainWindow
     public static RoutedUICommand RunCurrentStatementCommand { get; } =
         new("Run Current Statement", nameof(RunCurrentStatementCommand), typeof(MainWindow));
 
-    private CancellationTokenSource? _statementLookup;
+    private CancellationTokenSource? StatementLookup;
 
-    private void CanRunCurrentStatement(object sender, CanExecuteRoutedEventArgs e) =>
-        e.CanExecute = CanExecuteInActiveTab && ActiveQuery?.Server?.Provider.Dialect.FindCurrentStatement is not null;
+    private void CanRunCurrentStatement(object Sender, CanExecuteRoutedEventArgs E) =>
+        E.CanExecute = CanExecuteInActiveTab && ActiveQuery?.Server?.Provider.Dialect.FindCurrentStatement is not null;
 
-    private async void RunCurrentStatement(object sender, ExecutedRoutedEventArgs e)
+    private async void RunCurrentStatementAsync(object Sender, ExecutedRoutedEventArgs E)
     {
-        if (!CanExecuteInActiveTab || ActiveQuery is not { Server: { } server } query ||
-            server.Provider.Dialect.FindCurrentStatement is not { } locate)
+        if (!CanExecuteInActiveTab || ActiveQuery is not { Server: { } Server } Query ||
+            Server.Provider.Dialect.FindCurrentStatement is not { } Locate)
         {
             return;
         }
 
-        string document = query.Editor.Text;
-        int caret = query.Editor.CaretIndex;
-        using var request = new CancellationTokenSource();
-        _statementLookup?.Cancel();
-        _statementLookup = request;
-        SqlTextSpan? range;
+        string Document = Query.Editor.Text;
+        int Caret = Query.Editor.CaretIndex;
+        using var Request = new CancellationTokenSource();
+        StatementLookup?.Cancel();
+        StatementLookup = Request;
+        SqlTextSpan? Range;
         try
         {
-            range = await Task.Run(() => locate(document, caret, request.Token), request.Token);
+            Range = await Task.Run(() => Locate(Document, Caret, Request.Token), Request.Token);
         }
-        catch (OperationCanceledException) when (request.IsCancellationRequested)
+        catch (OperationCanceledException) when (Request.IsCancellationRequested)
         {
             return;
         }
-        catch (InvalidOperationException exception)
+        catch (InvalidOperationException Exception)
         {
             if (IsCurrent())
             {
-                Report(query, "Cannot identify a statement", exception.Message + " Select the SQL you want to run and press F5.",
-                    showMessages: true);
+                Report(Query, "Cannot identify a statement", Exception.Message + " Select the SQL you want to run and press F5.",
+                    ShowMessages: true);
             }
             return;
         }
         finally
         {
-            if (ReferenceEquals(_statementLookup, request))
+            if (ReferenceEquals(StatementLookup, Request))
             {
-                _statementLookup = null;
+                StatementLookup = null;
             }
         }
 
@@ -56,21 +56,21 @@ public partial class MainWindow
         {
             return;
         }
-        if (range is not { } statement)
+        if (Range is not { } Statement)
         {
-            Report(query, "No clear statement at the caret",
-                "Place the caret inside a statement, or select the SQL you want to run and press F5.", showMessages: true);
+            Report(Query, "No clear statement at the caret",
+                "Place the caret inside a statement, or select the SQL you want to run and press F5.", ShowMessages: true);
             return;
         }
 
-        await ExecuteQueryAsync(currentStatement: new CurrentStatement(document, caret, statement));
+        await ExecuteQueryAsync(CurrentStatementArgument: new CurrentStatement(Document, Caret, Statement));
 
-        bool IsCurrent() => !request.IsCancellationRequested && CanExecuteInActiveTab &&
-            ActiveQuery == query && query.Server == server && query.Editor.Text == document && query.Editor.CaretIndex == caret;
+        bool IsCurrent() => !Request.IsCancellationRequested && CanExecuteInActiveTab &&
+            ActiveQuery == Query && Query.Server == Server && Query.Editor.Text == Document && Query.Editor.CaretIndex == Caret;
     }
 
     private sealed record CurrentStatement(string Document, int Caret, SqlTextSpan Range)
     {
-        internal bool IsCurrent(SqlQueryEditor editor) => editor.Text == Document && editor.CaretIndex == Caret;
+        internal bool IsCurrent(SqlQueryEditor Editor) => Editor.Text == Document && Editor.CaretIndex == Caret;
     }
 }

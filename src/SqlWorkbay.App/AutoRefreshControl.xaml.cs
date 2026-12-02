@@ -9,17 +9,17 @@ namespace SqlWorkbay.App;
 public partial class AutoRefreshControl : UserControl
 {
     private static readonly int[] RefreshIntervals = [1, 2, 5, 10, 15, 30, 60];
-    private readonly DispatcherTimer _timer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
-    private readonly Stopwatch _countdown = new();
-    private bool _refreshing;
-    private bool _closed;
+    private readonly DispatcherTimer Timer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
+    private readonly Stopwatch Countdown = new();
+    private bool Refreshing;
+    private bool Closed;
 
     public AutoRefreshControl()
     {
         InitializeComponent();
         RefreshIntervalInput.ItemsSource = RefreshIntervals;
         RefreshIntervalInput.SelectedItem = 5;
-        _timer.Tick += OnCountdownTick;
+        Timer.Tick += OnCountdownTickAsync;
     }
 
     internal event Func<Task>? RefreshRequested;
@@ -28,27 +28,27 @@ public partial class AutoRefreshControl : UserControl
 
     internal void DisableAutoRefresh() => AutoRefreshInput.IsChecked = false;
 
-    internal void SetRefreshing(bool refreshing)
+    internal void SetRefreshing(bool RefreshingArgument)
     {
-        _refreshing = refreshing;
+        Refreshing = RefreshingArgument;
         UpdateRefreshSchedule();
     }
 
     internal void Stop()
     {
-        _closed = true;
+        Closed = true;
         UpdateRefreshSchedule();
     }
 
-    private void StopCountdown(object sender, RoutedEventArgs e) => StopCountdown();
+    private void StopCountdown(object Sender, RoutedEventArgs E) => StopCountdown();
 
     private void StopCountdown()
     {
-        _timer.Stop();
+        Timer.Stop();
         RefreshIndicator.BeginAnimation(ProgressBar.ValueProperty, null);
     }
 
-    private void UpdateRefreshSchedule(object sender, RoutedEventArgs e) => UpdateRefreshSchedule();
+    private void UpdateRefreshSchedule(object Sender, RoutedEventArgs E) => UpdateRefreshSchedule();
 
     private void UpdateRefreshSchedule()
     {
@@ -58,45 +58,45 @@ public partial class AutoRefreshControl : UserControl
         }
 
         StopCountdown();
-        bool active = !_closed && IsLoaded && IsEnabledByUser;
-        RefreshCountdown.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
-        if (!active || RefreshIntervalInput.SelectedItem is not int seconds)
+        bool Active = !Closed && IsLoaded && IsEnabledByUser;
+        RefreshCountdown.Visibility = Active ? Visibility.Visible : Visibility.Collapsed;
+        if (!Active || RefreshIntervalInput.SelectedItem is not int Seconds)
         {
             return;
         }
 
-        RefreshIndicator.IsIndeterminate = _refreshing;
-        if (_refreshing)
+        RefreshIndicator.IsIndeterminate = Refreshing;
+        if (Refreshing)
         {
             RefreshCountdownText.Text = "Refreshing…";
             return;
         }
-        _countdown.Restart();
-        RefreshIndicator.BeginAnimation(ProgressBar.ValueProperty, new DoubleAnimation(0, 1, TimeSpan.FromSeconds(seconds)));
-        UpdateCountdownText(seconds, 0);
-        _timer.Start();
+        Countdown.Restart();
+        RefreshIndicator.BeginAnimation(ProgressBar.ValueProperty, new DoubleAnimation(0, 1, TimeSpan.FromSeconds(Seconds)));
+        UpdateCountdownText(Seconds, 0);
+        Timer.Start();
     }
 
-    private async void OnCountdownTick(object? sender, EventArgs e)
+    private async void OnCountdownTickAsync(object? Sender, EventArgs E)
     {
-        if (RefreshIntervalInput.SelectedItem is int seconds)
+        if (RefreshIntervalInput.SelectedItem is int Seconds)
         {
-            double elapsed = _countdown.Elapsed.TotalSeconds;
-            UpdateCountdownText(seconds, elapsed);
-            if (elapsed >= seconds && RefreshRequested is { } refresh)
+            double Elapsed = Countdown.Elapsed.TotalSeconds;
+            UpdateCountdownText(Seconds, Elapsed);
+            if (Elapsed >= Seconds && RefreshRequested is { } Refresh)
             {
-                _timer.Stop();
-                await refresh();
+                Timer.Stop();
+                await Refresh();
             }
         }
     }
 
-    private void UpdateCountdownText(int seconds, double elapsed)
+    private void UpdateCountdownText(int Seconds, double Elapsed)
     {
-        string text = $"Next in {Math.Max(0, Math.Ceiling(seconds - elapsed)):0} s";
-        if (RefreshCountdownText.Text != text)
+        string Text = $"Next in {Math.Max(0, Math.Ceiling(Seconds - Elapsed)):0} s";
+        if (RefreshCountdownText.Text != Text)
         {
-            RefreshCountdownText.Text = text;
+            RefreshCountdownText.Text = Text;
         }
     }
 }

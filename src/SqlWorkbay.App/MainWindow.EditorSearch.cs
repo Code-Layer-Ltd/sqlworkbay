@@ -9,16 +9,16 @@ public partial class MainWindow
     public static RoutedUICommand FindNextInEditorCommand { get; } = new("Find Next", nameof(FindNextInEditorCommand), typeof(MainWindow));
     public static RoutedUICommand FindPreviousInEditorCommand { get; } = new("Find Previous", nameof(FindPreviousInEditorCommand), typeof(MainWindow));
 
-    private void CanSearchEditor(object sender, CanExecuteRoutedEventArgs e) =>
-        e.CanExecute = !_closing && ActiveQuery is { } query &&
-            (e.Command != ReplaceInEditorCommand || !query.Editor.IsReadOnly);
+    private void CanSearchEditor(object Sender, CanExecuteRoutedEventArgs E) =>
+        E.CanExecute = !IsClosing && ActiveQuery is { } Query &&
+            (E.Command != ReplaceInEditorCommand || !Query.Editor.IsReadOnly);
 
-    private void CanNavigateEditorSearch(object sender, CanExecuteRoutedEventArgs e) =>
-        e.CanExecute = !_closing && ActiveQuery is { HasEditorSearchText: true };
+    private void CanNavigateEditorSearch(object Sender, CanExecuteRoutedEventArgs E) =>
+        E.CanExecute = !IsClosing && ActiveQuery is { HasEditorSearchText: true };
 
-    private void OpenEditorSearch(object sender, ExecutedRoutedEventArgs e) =>
-        ActiveQuery?.OpenEditorSearch(replace: e.Command == ReplaceInEditorCommand);
+    private void OpenEditorSearch(object Sender, ExecutedRoutedEventArgs E) =>
+        ActiveQuery?.OpenEditorSearch(Replace: E.Command == ReplaceInEditorCommand);
 
-    private void NavigateEditorSearch(object sender, ExecutedRoutedEventArgs e) =>
-        ActiveQuery?.NavigateEditorSearch(previous: e.Command == FindPreviousInEditorCommand);
+    private void NavigateEditorSearch(object Sender, ExecutedRoutedEventArgs E) =>
+        ActiveQuery?.NavigateEditorSearch(Previous: E.Command == FindPreviousInEditorCommand);
 }

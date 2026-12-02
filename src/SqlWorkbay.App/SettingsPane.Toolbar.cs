@@ -6,93 +6,93 @@ namespace SqlWorkbay.App;
 
 public partial class SettingsPane
 {
-    private readonly ObservableCollection<ToolbarOption> _toolbarOptions = [];
+    private readonly ObservableCollection<ToolbarOption> ToolbarOptions = [];
 
     internal void ShowToolbarSettings() => Categories.SelectedItem = ToolbarCategory;
 
-    internal void RefreshToolbarAndEditorOptions(WorkbaySettings settings)
+    internal void RefreshToolbarAndEditorOptions(WorkbaySettings SettingsArgument)
     {
-        if (settings == _settings)
+        if (SettingsArgument == Settings)
         {
             return;
         }
 
-        bool reloadToolbar = settings.ToolbarButtons != _settings.ToolbarButtons;
-        _ready = false;
-        _settings = settings;
-        WordWrapInput.IsChecked = settings.QueryWordWrap;
-        ToolbarIconsOnlyInput.IsChecked = settings.ToolbarIconsOnly;
-        if (reloadToolbar)
+        bool ReloadToolbar = SettingsArgument.ToolbarButtons != Settings.ToolbarButtons;
+        Ready = false;
+        Settings = SettingsArgument;
+        WordWrapInput.IsChecked = SettingsArgument.QueryWordWrap;
+        ToolbarIconsOnlyInput.IsChecked = SettingsArgument.ToolbarIconsOnly;
+        if (ReloadToolbar)
         {
-            LoadToolbarOptions(settings.ToolbarButtons);
+            LoadToolbarOptions(SettingsArgument.ToolbarButtons);
         }
-        _ready = true;
+        Ready = true;
     }
 
-    private void LoadToolbarOptions(ToolbarButtonSetting[]? stored)
+    private void LoadToolbarOptions(ToolbarButtonSetting[]? Stored)
     {
-        string? selected = (ToolbarCommandsList.SelectedItem as ToolbarOption)?.Id;
-        _toolbarOptions.Clear();
-        foreach (var button in ToolbarLayout.Normalize(stored))
+        string? Selected = (ToolbarCommandsList.SelectedItem as ToolbarOption)?.Id;
+        ToolbarOptions.Clear();
+        foreach (var Button in ToolbarLayout.Normalize(Stored))
         {
-            _toolbarOptions.Add(new ToolbarOption(button.Id, button.Visible));
+            ToolbarOptions.Add(new ToolbarOption(Button.Id, Button.Visible));
         }
-        ToolbarCommandsList.SelectedItem = _toolbarOptions.FirstOrDefault(option => option.Id == selected);
+        ToolbarCommandsList.SelectedItem = ToolbarOptions.FirstOrDefault(Option => Option.Id == Selected);
     }
 
-    private void UpdateToolbarMoveButtons(object sender, SelectionChangedEventArgs e) => UpdateToolbarMoveButtons();
+    private void UpdateToolbarMoveButtons(object Sender, SelectionChangedEventArgs E) => UpdateToolbarMoveButtons();
 
     private void UpdateToolbarMoveButtons()
     {
-        int index = ToolbarCommandsList.SelectedIndex;
-        MoveToolbarUpButton.IsEnabled = index > 0;
-        MoveToolbarDownButton.IsEnabled = index >= 0 && index < _toolbarOptions.Count - 1;
+        int Index = ToolbarCommandsList.SelectedIndex;
+        MoveToolbarUpButton.IsEnabled = Index > 0;
+        MoveToolbarDownButton.IsEnabled = Index >= 0 && Index < ToolbarOptions.Count - 1;
     }
 
-    private void ChangeToolbarVisibility(object sender, RoutedEventArgs e)
+    private void ChangeToolbarVisibility(object Sender, RoutedEventArgs E)
     {
-        if (_ready && sender is CheckBox { DataContext: ToolbarOption option, IsChecked: bool visible } && option.Visible != visible)
+        if (Ready && Sender is CheckBox { DataContext: ToolbarOption Option, IsChecked: bool Visible } && Option.Visible != Visible)
         {
-            option.Visible = visible;
+            Option.Visible = Visible;
             SaveToolbarOptions();
         }
     }
 
-    private void MoveToolbarButton(object sender, RoutedEventArgs e)
+    private void MoveToolbarButton(object Sender, RoutedEventArgs E)
     {
-        int current = ToolbarCommandsList.SelectedIndex;
-        int destination = current + (ReferenceEquals(sender, MoveToolbarUpButton) ? -1 : 1);
-        if (current >= 0 && destination >= 0 && destination < _toolbarOptions.Count)
+        int Current = ToolbarCommandsList.SelectedIndex;
+        int Destination = Current + (ReferenceEquals(Sender, MoveToolbarUpButton) ? -1 : 1);
+        if (Current >= 0 && Destination >= 0 && Destination < ToolbarOptions.Count)
         {
-            var selected = _toolbarOptions[current];
-            _toolbarOptions.Move(current, destination);
-            ToolbarCommandsList.SelectedItem = selected;
-            ToolbarCommandsList.ScrollIntoView(selected);
+            var Selected = ToolbarOptions[Current];
+            ToolbarOptions.Move(Current, Destination);
+            ToolbarCommandsList.SelectedItem = Selected;
+            ToolbarCommandsList.ScrollIntoView(Selected);
             UpdateToolbarMoveButtons();
             SaveToolbarOptions();
         }
     }
 
     private void SaveToolbarOptions() =>
-        PublishSettings(_settings with
+        PublishSettings(Settings with
         {
-            ToolbarButtons = _toolbarOptions.Select(option => new ToolbarButtonSetting(option.Id, option.Visible)).ToArray()
+            ToolbarButtons = ToolbarOptions.Select(Option => new ToolbarButtonSetting(Option.Id, Option.Visible)).ToArray()
         });
 
-    private void RestoreToolbarDefaults(object sender, RoutedEventArgs e)
+    private void RestoreToolbarDefaults(object Sender, RoutedEventArgs E)
     {
-        var defaults = _settings with { ToolbarButtons = null, ToolbarIconsOnly = false };
-        if (defaults != _settings)
+        var Defaults = Settings with { ToolbarButtons = null, ToolbarIconsOnly = false };
+        if (Defaults != Settings)
         {
-            RefreshToolbarAndEditorOptions(defaults);
-            SettingsChanged?.Invoke(defaults);
+            RefreshToolbarAndEditorOptions(Defaults);
+            SettingsChanged?.Invoke(Defaults);
         }
     }
 
-    private sealed class ToolbarOption(string id, bool visible)
+    private sealed class ToolbarOption(string IdArgument, bool VisibleArgument)
     {
-        public string Id { get; } = id;
+        public string Id { get; } = IdArgument;
         public string Label => ToolbarLayout.LabelFor(Id);
-        public bool Visible { get; set; } = visible;
+        public bool Visible { get; set; } = VisibleArgument;
     }
 }

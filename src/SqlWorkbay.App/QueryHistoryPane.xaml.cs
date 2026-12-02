@@ -6,24 +6,24 @@ namespace SqlWorkbay.App;
 
 public partial class QueryHistoryPane : UserControl
 {
-    private readonly QueryHistory _history;
+    private readonly QueryHistory History;
 
-    internal QueryHistoryPane(QueryHistory history)
+    internal QueryHistoryPane(QueryHistory HistoryArgument)
     {
-        _history = history;
+        History = HistoryArgument;
         InitializeComponent();
         Loaded += (_, _) =>
         {
-            _history.Changed += UpdateHistory;
+            History.Changed += UpdateHistory;
             UpdateHistory();
         };
-        Unloaded += (_, _) => _history.Changed -= UpdateHistory;
+        Unloaded += (_, _) => History.Changed -= UpdateHistory;
         UpdateHistory();
     }
 
     internal event Action<QueryHistoryEntry>? OpenRequested;
 
-    private void FilterHistory(object sender, TextChangedEventArgs e)
+    private void FilterHistory(object Sender, TextChangedEventArgs E)
     {
         if (IsInitialized)
         {
@@ -33,20 +33,20 @@ public partial class QueryHistoryPane : UserControl
 
     private void UpdateHistory()
     {
-        string filter = SearchInput.Text.Trim();
-        var matches = _history.Entries.Where(entry => entry.Sql.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
-            entry.EngineName.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
-            entry.DisplayServer.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
-            entry.Database?.Contains(filter, StringComparison.OrdinalIgnoreCase) == true).ToArray();
-        var selected = HistoryGrid.SelectedItem as QueryHistoryEntry;
-        HistoryGrid.ItemsSource = matches;
-        HistoryGrid.SelectedItem = selected is not null && matches.Contains(selected) ? selected : matches.FirstOrDefault();
+        string Filter = SearchInput.Text.Trim();
+        var Matches = History.Entries.Where(Entry => Entry.Sql.Contains(Filter, StringComparison.OrdinalIgnoreCase) ||
+            Entry.EngineName.Contains(Filter, StringComparison.OrdinalIgnoreCase) ||
+            Entry.DisplayServer.Contains(Filter, StringComparison.OrdinalIgnoreCase) ||
+            Entry.Database?.Contains(Filter, StringComparison.OrdinalIgnoreCase) == true).ToArray();
+        var Selected = HistoryGrid.SelectedItem as QueryHistoryEntry;
+        HistoryGrid.ItemsSource = Matches;
+        HistoryGrid.SelectedItem = Selected is not null && Matches.Contains(Selected) ? Selected : Matches.FirstOrDefault();
         UpdateSelection();
-        HistoryStatus.Text = _history.Error ?? (matches.Length == 0 ? "No matching queries." : "");
-        ClearButton.IsEnabled = _history.Entries.Count > 0 || _history.Error is not null;
+        HistoryStatus.Text = History.Error ?? (Matches.Length == 0 ? "No matching queries." : "");
+        ClearButton.IsEnabled = History.Entries.Count > 0 || History.Error is not null;
     }
 
-    private void SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void SelectionChanged(object Sender, SelectionChangedEventArgs E)
     {
         if (IsInitialized)
         {
@@ -56,34 +56,34 @@ public partial class QueryHistoryPane : UserControl
 
     private void UpdateSelection()
     {
-        var entry = HistoryGrid.SelectedItem as QueryHistoryEntry;
-        SqlPreview.Text = entry?.Sql ?? "";
-        OpenButton.IsEnabled = entry is not null;
+        var Entry = HistoryGrid.SelectedItem as QueryHistoryEntry;
+        SqlPreview.Text = Entry?.Sql ?? "";
+        OpenButton.IsEnabled = Entry is not null;
     }
 
-    private void ClearHistory(object sender, RoutedEventArgs e)
+    private void ClearHistory(object Sender, RoutedEventArgs E)
     {
         if (MessageBox.Show(Window.GetWindow(this), "Clear the saved query history on this computer?", "Query History",
             MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
         {
-            _history.Clear();
+            History.Clear();
         }
     }
 
-    private void OpenQuery(object sender, RoutedEventArgs e)
+    private void OpenQuery(object Sender, RoutedEventArgs E)
     {
-        if (HistoryGrid.SelectedItem is QueryHistoryEntry entry)
+        if (HistoryGrid.SelectedItem is QueryHistoryEntry Entry)
         {
-            OpenRequested?.Invoke(entry);
+            OpenRequested?.Invoke(Entry);
         }
     }
 
-    private void OpenRow(object sender, MouseButtonEventArgs e)
+    private void OpenRow(object Sender, MouseButtonEventArgs E)
     {
-        if (e.ChangedButton == MouseButton.Left && sender is DataGridRow { Item: QueryHistoryEntry entry })
+        if (E.ChangedButton == MouseButton.Left && Sender is DataGridRow { Item: QueryHistoryEntry Entry })
         {
-            e.Handled = true;
-            OpenRequested?.Invoke(entry);
+            E.Handled = true;
+            OpenRequested?.Invoke(Entry);
         }
     }
 }

@@ -8,49 +8,49 @@ namespace SqlWorkbay.Drivers;
 
 public static class DriverConnections
 {
-    public static DbConnection CreateOdbc(string connectionString) => new OdbcConnection(connectionString);
+    public static DbConnection CreateOdbc(string ConnectionString) => new OdbcConnection(ConnectionString);
 
-    public static DbConnection CreateOleDb(string connectionString) => new OleDbConnection(connectionString);
+    public static DbConnection CreateOleDb(string ConnectionString) => new OleDbConnection(ConnectionString);
 
-    internal static DbConnection Open(Func<DbConnection> create, CancellationToken token)
+    internal static DbConnection Open(Func<DbConnection> Create, CancellationToken Token)
     {
-        token.ThrowIfCancellationRequested();
-        DbConnection? connection = null;
+        Token.ThrowIfCancellationRequested();
+        DbConnection? Connection = null;
         try
         {
-            connection = create();
-            connection.Open();
-            token.ThrowIfCancellationRequested();
-            return connection;
+            Connection = Create();
+            Connection.Open();
+            Token.ThrowIfCancellationRequested();
+            return Connection;
         }
-        catch (Exception exception)
+        catch (Exception Error)
         {
-            connection?.Dispose();
-            token.ThrowIfCancellationRequested();
-            if (exception is not (ArgumentException or ExternalException or InvalidOperationException or NotSupportedException))
+            Connection?.Dispose();
+            Token.ThrowIfCancellationRequested();
+            if (Error is not (ArgumentException or ExternalException or InvalidOperationException or NotSupportedException))
             {
                 throw;
             }
 
             // Providers may include connection-string data in diagnostics. Report codes without the original message.
-            string codes = exception switch
+            string Codes = Error switch
             {
-                OdbcException odbc => FormatCodes(odbc.Errors.Cast<OdbcError>().Select(error => ((string?)error.SQLState, error.NativeError))),
-                OleDbException oleDb => FormatCodes(oleDb.Errors.Cast<OleDbError>().Select(error => ((string?)error.SQLState, error.NativeError))),
+                OdbcException Odbc => FormatCodes(Odbc.Errors.Cast<OdbcError>().Select(Error => ((string?)Error.SQLState, Error.NativeError))),
+                OleDbException OleDb => FormatCodes(OleDb.Errors.Cast<OleDbError>().Select(Error => ((string?)Error.SQLState, Error.NativeError))),
                 _ => ""
             };
-            string detail = codes.Length == 0 ? $"0x{exception.HResult:X8}" : codes;
+            string Detail = Codes.Length == 0 ? $"0x{Error.HResult:X8}" : Codes;
             throw new DriverConnectionException(
-                $"Could not open the data source ({detail}). Check the connection string and confirm the matching 64-bit driver or provider is installed.");
+                $"Could not open the data source ({Detail}). Check the connection string and confirm the matching 64-bit driver or provider is installed.");
         }
     }
 
-    private static string FormatCodes(IEnumerable<(string? State, int Code)> errors) =>
-        string.Join(", ", errors.Select(error =>
+    private static string FormatCodes(IEnumerable<(string? State, int Code)> Errors) =>
+        string.Join(", ", Errors.Select(Error =>
         {
-            string code = error.Code.ToString(CultureInfo.InvariantCulture);
-            return error.State is { Length: 5 } state && state.All(char.IsAsciiLetterOrDigit) ? $"{state}/{code}" : code;
+            string Code = Error.Code.ToString(CultureInfo.InvariantCulture);
+            return Error.State is { Length: 5 } State && State.All(char.IsAsciiLetterOrDigit) ? $"{State}/{Code}" : Code;
         }).Distinct(StringComparer.Ordinal));
 }
 
-public sealed class DriverConnectionException(string message) : InvalidOperationException(message);
+public sealed class DriverConnectionException(string Message) : InvalidOperationException(Message);

@@ -7,7 +7,7 @@ namespace SqlWorkbay.App;
 
 public partial class QueryPane
 {
-    private bool _changingSearchText;
+    private bool ChangingSearchText;
 
     internal bool HasEditorSearchText => EditorFindInput.Text.Length > 0;
 
@@ -16,134 +16,134 @@ public partial class QueryPane
     private StringComparison EditorSearchComparison => EditorSearchMatchCase.IsChecked == true
         ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
 
-    internal void OpenEditorSearch(bool replace)
+    internal void OpenEditorSearch(bool Replace)
     {
-        bool opening = !EditorSearchOpen;
+        bool Opening = !EditorSearchOpen;
         EditorSearchPanel.Visibility = Visibility.Visible;
-        EditorReplaceRow.Visibility = replace ? Visibility.Visible : Visibility.Collapsed;
-        if (opening && Editor.SelectedText is { Length: > 0 } selected && !selected.AsSpan().ContainsAny('\r', '\n'))
+        EditorReplaceRow.Visibility = Replace ? Visibility.Visible : Visibility.Collapsed;
+        if (Opening && Editor.SelectedText is { Length: > 0 } Selected && !Selected.AsSpan().ContainsAny('\r', '\n'))
         {
-            EditorFindInput.Text = selected;
+            EditorFindInput.Text = Selected;
         }
-        if (opening || Editor.SearchMatch is null)
+        if (Opening || Editor.SearchMatch is null)
         {
-            FindEditorMatch(Editor.SelectionStart, previous: false);
+            FindEditorMatch(Editor.SelectionStart, Previous: false);
         }
         Editor.ResetCompletion();
         EditorFindInput.Focus();
         EditorFindInput.SelectAll();
     }
 
-    internal void NavigateEditorSearch(bool previous)
+    internal void NavigateEditorSearch(bool Previous)
     {
         if (!HasEditorSearchText)
         {
             return;
         }
-        int start = Editor.SearchMatch is { } match
-            ? previous ? match.Start : match.Start + match.Length
+        int Start = Editor.SearchMatch is { } Match
+            ? Previous ? Match.Start : Match.Start + Match.Length
             : Editor.SelectionStart;
-        if (!EditorSearchOpen && !previous && Editor.Text.AsSpan(start).StartsWith(EditorFindInput.Text, EditorSearchComparison))
+        if (!EditorSearchOpen && !Previous && Editor.Text.AsSpan(Start).StartsWith(EditorFindInput.Text, EditorSearchComparison))
         {
-            start += EditorFindInput.Text.Length;
+            Start += EditorFindInput.Text.Length;
         }
         EditorSearchPanel.Visibility = Visibility.Visible;
-        FindEditorMatch(start, previous);
-        if (Editor.IsKeyboardFocusWithin && Editor.SelectionLength == 0 && Editor.SearchMatch is { } found)
+        FindEditorMatch(Start, Previous);
+        if (Editor.IsKeyboardFocusWithin && Editor.SelectionLength == 0 && Editor.SearchMatch is { } Found)
         {
-            Editor.CaretIndex = found.Start;
+            Editor.CaretIndex = Found.Start;
         }
     }
 
-    private void OnEditorFindTextChanged(object sender, TextChangedEventArgs e) => RefreshEditorSearch();
+    private void OnEditorFindTextChanged(object Sender, TextChangedEventArgs E) => RefreshEditorSearch();
 
-    private void OnEditorSearchMatchCaseChanged(object sender, RoutedEventArgs e) => RefreshEditorSearch();
+    private void OnEditorSearchMatchCaseChanged(object Sender, RoutedEventArgs E) => RefreshEditorSearch();
 
     private void RefreshEditorSearch()
     {
         if (EditorSearchOpen)
         {
-            FindEditorMatch(Editor.SelectionStart, previous: false);
+            FindEditorMatch(Editor.SelectionStart, Previous: false);
         }
         CommandManager.InvalidateRequerySuggested();
     }
 
-    private void OnEditorSearchDocumentChanged(object sender, TextChangedEventArgs e)
+    private void OnEditorSearchDocumentChanged(object Sender, TextChangedEventArgs E)
     {
-        if (EditorSearchOpen && !_changingSearchText)
+        if (EditorSearchOpen && !ChangingSearchText)
         {
-            FindEditorMatch(Editor.SelectionStart, previous: false, reveal: false);
+            FindEditorMatch(Editor.SelectionStart, Previous: false, Reveal: false);
         }
     }
 
-    private void FindNextInEditor(object sender, RoutedEventArgs e) => NavigateEditorSearch(previous: false);
-    private void FindPreviousInEditor(object sender, RoutedEventArgs e) => NavigateEditorSearch(previous: true);
+    private void FindNextInEditor(object Sender, RoutedEventArgs E) => NavigateEditorSearch(Previous: false);
+    private void FindPreviousInEditor(object Sender, RoutedEventArgs E) => NavigateEditorSearch(Previous: true);
 
-    private void FindEditorMatch(int start, bool previous, bool reveal = true)
+    private void FindEditorMatch(int Start, bool Previous, bool Reveal = true)
     {
-        string text = Editor.Text;
-        string term = EditorFindInput.Text;
-        int index = -1;
-        bool wrapped = false;
-        if (term.Length > 0)
+        string Text = Editor.Text;
+        string Term = EditorFindInput.Text;
+        int Index = -1;
+        bool Wrapped = false;
+        if (Term.Length > 0)
         {
-            start = Math.Clamp(start, 0, text.Length);
-            var comparison = EditorSearchComparison;
-            index = previous ? text.AsSpan(0, start).LastIndexOf(term, comparison) : text.IndexOf(term, start, comparison);
-            if (index < 0)
+            Start = Math.Clamp(Start, 0, Text.Length);
+            var Comparison = EditorSearchComparison;
+            Index = Previous ? Text.AsSpan(0, Start).LastIndexOf(Term, Comparison) : Text.IndexOf(Term, Start, Comparison);
+            if (Index < 0)
             {
-                index = previous ? text.LastIndexOf(term, comparison) : text.IndexOf(term, comparison);
-                wrapped = index >= 0;
+                Index = Previous ? Text.LastIndexOf(Term, Comparison) : Text.IndexOf(Term, Comparison);
+                Wrapped = Index >= 0;
             }
         }
 
-        bool found = index >= 0;
-        if (found)
+        bool Found = Index >= 0;
+        if (Found)
         {
-            Editor.SetSearchMatch(index, term.Length, reveal);
+            Editor.SetSearchMatch(Index, Term.Length, Reveal);
         }
         else
         {
             Editor.ClearSearchMatch();
         }
-        EditorFindNextButton.IsEnabled = EditorFindPreviousButton.IsEnabled = found;
-        EditorReplaceButton.IsEnabled = EditorReplaceAllButton.IsEnabled = found;
-        EditorSearchStatus.Text = wrapped ? "Wrapped" : !found && term.Length > 0 ? "No matches" : "";
+        EditorFindNextButton.IsEnabled = EditorFindPreviousButton.IsEnabled = Found;
+        EditorReplaceButton.IsEnabled = EditorReplaceAllButton.IsEnabled = Found;
+        EditorSearchStatus.Text = Wrapped ? "Wrapped" : !Found && Term.Length > 0 ? "No matches" : "";
     }
 
-    private void OnEditorSearchKeyDown(object sender, KeyEventArgs e)
+    private void OnEditorSearchKeyDown(object Sender, KeyEventArgs E)
     {
-        if (e.Key == Key.Escape)
+        if (E.Key == Key.Escape)
         {
-            CloseEditorSearch(sender, e);
-            e.Handled = true;
+            CloseEditorSearch(Sender, E);
+            E.Handled = true;
         }
-        else if (e.Key == Key.Enter && EditorFindInput.IsKeyboardFocusWithin && Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Shift)
+        else if (E.Key == Key.Enter && EditorFindInput.IsKeyboardFocusWithin && Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Shift)
         {
-            NavigateEditorSearch(previous: Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
-            e.Handled = true;
+            NavigateEditorSearch(Previous: Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
+            E.Handled = true;
         }
-        else if (e.Key == Key.Enter && EditorReplaceInput.IsKeyboardFocusWithin && Keyboard.Modifiers == ModifierKeys.None)
+        else if (E.Key == Key.Enter && EditorReplaceInput.IsKeyboardFocusWithin && Keyboard.Modifiers == ModifierKeys.None)
         {
-            ReplaceInEditor(sender, e);
-            e.Handled = true;
-        }
-    }
-
-    private void OnEditorKeyDownDuringSearch(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Escape && EditorSearchOpen)
-        {
-            CloseEditorSearch(sender, e);
-            e.Handled = true;
+            ReplaceInEditor(Sender, E);
+            E.Handled = true;
         }
     }
 
-    private void CloseEditorSearch(object sender, RoutedEventArgs e)
+    private void OnEditorKeyDownDuringSearch(object Sender, KeyEventArgs E)
     {
-        if (!Editor.IsKeyboardFocusWithin && Editor.SelectionLength == 0 && Editor.SearchMatch is { } match)
+        if (E.Key == Key.Escape && EditorSearchOpen)
         {
-            Editor.CaretIndex = match.Start;
+            CloseEditorSearch(Sender, E);
+            E.Handled = true;
+        }
+    }
+
+    private void CloseEditorSearch(object Sender, RoutedEventArgs E)
+    {
+        if (!Editor.IsKeyboardFocusWithin && Editor.SelectionLength == 0 && Editor.SearchMatch is { } Match)
+        {
+            Editor.CaretIndex = Match.Start;
         }
         Editor.ClearSearchMatch();
         EditorReplaceRow.Visibility = Visibility.Collapsed;
@@ -151,81 +151,81 @@ public partial class QueryPane
         Editor.Focus();
     }
 
-    private void ReplaceInEditor(object sender, RoutedEventArgs e)
+    private void ReplaceInEditor(object Sender, RoutedEventArgs E)
     {
-        if (Editor.IsReadOnly || Editor.SearchMatch is not { } match)
+        if (Editor.IsReadOnly || Editor.SearchMatch is not { } Match)
         {
             return;
         }
 
-        string replacement = EditorReplaceInput.Text;
-        int selectionStart = ShiftPosition(Editor.SelectionStart, match.Start, match.Length, replacement.Length);
-        int selectionEnd = ShiftPosition(Editor.SelectionStart + Editor.SelectionLength, match.Start, match.Length, replacement.Length);
-        ApplySearchReplacement(match.Start, match.Length, replacement, selectionStart, selectionEnd);
-        FindEditorMatch(match.Start + replacement.Length, previous: false);
+        string Replacement = EditorReplaceInput.Text;
+        int SelectionStart = ShiftPosition(Editor.SelectionStart, Match.Start, Match.Length, Replacement.Length);
+        int SelectionEnd = ShiftPosition(Editor.SelectionStart + Editor.SelectionLength, Match.Start, Match.Length, Replacement.Length);
+        ApplySearchReplacement(Match.Start, Match.Length, Replacement, SelectionStart, SelectionEnd);
+        FindEditorMatch(Match.Start + Replacement.Length, Previous: false);
         EditorSearchStatus.Text = "Replaced 1 match";
     }
 
-    private void ReplaceAllInEditor(object sender, RoutedEventArgs e)
+    private void ReplaceAllInEditor(object Sender, RoutedEventArgs E)
     {
         if (Editor.IsReadOnly || Editor.SearchMatch is null)
         {
             return;
         }
 
-        string text = Editor.Text;
-        string term = EditorFindInput.Text;
-        string replacement = EditorReplaceInput.Text;
-        var comparison = EditorSearchComparison;
-        var rewritten = new StringBuilder();
-        int selectionStart = Editor.SelectionStart;
-        int selectionEnd = selectionStart + Editor.SelectionLength;
-        int count = 0;
-        int consumed = 0;
-        for (int match = text.IndexOf(term, comparison); match >= 0; match = text.IndexOf(term, consumed, comparison))
+        string Text = Editor.Text;
+        string Term = EditorFindInput.Text;
+        string Replacement = EditorReplaceInput.Text;
+        var Comparison = EditorSearchComparison;
+        var Rewritten = new StringBuilder();
+        int SelectionStart = Editor.SelectionStart;
+        int SelectionEnd = SelectionStart + Editor.SelectionLength;
+        int Count = 0;
+        int Consumed = 0;
+        for (int Match = Text.IndexOf(Term, Comparison); Match >= 0; Match = Text.IndexOf(Term, Consumed, Comparison))
         {
-            rewritten.Append(text.AsSpan(consumed, match - consumed));
-            selectionStart = ShiftPosition(selectionStart, rewritten.Length, term.Length, replacement.Length);
-            selectionEnd = ShiftPosition(selectionEnd, rewritten.Length, term.Length, replacement.Length);
-            rewritten.Append(replacement);
-            consumed = match + term.Length;
-            count++;
+            Rewritten.Append(Text.AsSpan(Consumed, Match - Consumed));
+            SelectionStart = ShiftPosition(SelectionStart, Rewritten.Length, Term.Length, Replacement.Length);
+            SelectionEnd = ShiftPosition(SelectionEnd, Rewritten.Length, Term.Length, Replacement.Length);
+            Rewritten.Append(Replacement);
+            Consumed = Match + Term.Length;
+            Count++;
         }
-        rewritten.Append(text.AsSpan(consumed));
-        ApplySearchReplacement(0, text.Length, rewritten.ToString(), selectionStart, selectionEnd);
-        FindEditorMatch(selectionStart, previous: false, reveal: false);
-        EditorSearchStatus.Text = count == 1 ? "Replaced 1 match" : $"Replaced {count:N0} matches";
+        Rewritten.Append(Text.AsSpan(Consumed));
+        ApplySearchReplacement(0, Text.Length, Rewritten.ToString(), SelectionStart, SelectionEnd);
+        FindEditorMatch(SelectionStart, Previous: false, Reveal: false);
+        EditorSearchStatus.Text = Count == 1 ? "Replaced 1 match" : $"Replaced {Count:N0} matches";
     }
 
-    private void ApplySearchReplacement(int start, int length, string replacement, int selectionStart, int selectionEnd)
+    private void ApplySearchReplacement(int Start, int Length, string Replacement, int SelectionStart, int SelectionEnd)
     {
-        if (Editor.Text.AsSpan(start, length).SequenceEqual(replacement))
+        if (Editor.Text.AsSpan(Start, Length).SequenceEqual(Replacement))
         {
             return;
         }
 
-        _changingSearchText = true;
+        ChangingSearchText = true;
         Editor.BeginChange();
         try
         {
-            Editor.Select(start, length);
-            Editor.SelectedText = replacement;
-            Editor.Select(selectionStart, selectionEnd - selectionStart);
+            Editor.Select(Start, Length);
+            Editor.SelectedText = Replacement;
+            Editor.Select(SelectionStart, SelectionEnd - SelectionStart);
         }
         finally
         {
             Editor.EndChange();
-            _changingSearchText = false;
+            ChangingSearchText = false;
         }
     }
 
-    private static int ShiftPosition(int position, int start, int originalLength, int replacementLength)
+    private static int ShiftPosition(int Position, int Start, int OriginalLength, int ReplacementLength)
     {
-        int offset = position - start;
-        if (offset <= 0)
+        int Offset = Position - Start;
+        if (Offset <= 0)
         {
-            return position;
+            return Position;
         }
-        return offset >= originalLength ? position + replacementLength - originalLength : start + Math.Min(offset, replacementLength);
+        return Offset >= OriginalLength ? Position + ReplacementLength - OriginalLength : Start + Math.Min(Offset, ReplacementLength);
     }
 }

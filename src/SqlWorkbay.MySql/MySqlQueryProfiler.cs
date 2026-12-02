@@ -13,56 +13,56 @@ public sealed record MySqlProfileRow(
 public sealed record MySqlProfileSnapshot(
     IReadOnlyList<MySqlProfileRow> Rows, string Source, string? UnavailableReason = null);
 
-public sealed class MySqlQueryProfiler(MySqlConnectionOptions options)
+public sealed class MySqlQueryProfiler(MySqlConnectionOptions Options)
 {
     private const string ProfilerComment = "/* SQL Workbay Query Profiler */ ";
     private const string PreviousProfilerComment = "/* OpenSQL Query Profiler */ ";
     private const string History = "events_statements_history";
     private const string LongHistory = "events_statements_history_long";
 
-    public async Task<MySqlProfileSnapshot> ReadAsync(MySqlProfilerMode mode, CancellationToken cancellationToken)
+    public async Task<MySqlProfileSnapshot> ReadAsync(MySqlProfilerMode Mode, CancellationToken Token)
     {
-        await using var connection = MySqlSession.CreateConnection(options, database: null);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-        using var enabledCommand = CreateCommand(connection, "SELECT IF(@@GLOBAL.performance_schema, 1, 0)");
-        object? enabled = await enabledCommand.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
-        if (!Convert.ToBoolean(enabled, CultureInfo.InvariantCulture))
+        await using var Connection = MySqlSession.CreateConnection(Options, TargetDatabase: null);
+        await Connection.OpenAsync(Token).ConfigureAwait(false);
+        await using var EnabledCommand = CreateCommand(Connection, "SELECT IF(@@GLOBAL.performance_schema, 1, 0)");
+        object? Enabled = await EnabledCommand.ExecuteScalarAsync(Token).ConfigureAwait(false);
+        if (!Convert.ToBoolean(Enabled, CultureInfo.InvariantCulture))
         {
             return Unavailable("Performance Schema is disabled on this server.");
         }
 
-        var consumers = await ReadConsumersAsync(connection, cancellationToken).ConfigureAwait(false);
-        bool instrumentationOn = consumers is null || consumers.Contains("global_instrumentation");
-        if (mode == MySqlProfilerMode.TopStatements)
+        var Consumers = await ReadConsumersAsync(Connection, Token).ConfigureAwait(false);
+        bool InstrumentationOn = Consumers?.Contains("global_instrumentation") != false;
+        if (Mode == MySqlProfilerMode.TopStatements)
         {
-            if (!instrumentationOn || consumers is not null && !consumers.Contains("statements_digest"))
+            if (!InstrumentationOn || (Consumers?.Contains("statements_digest") == false))
             {
                 return Unavailable("Statement digests are disabled in Performance Schema.");
             }
-            return await ReadTopAsync(connection, cancellationToken).ConfigureAwait(false);
+            return await ReadTopAsync(Connection, Token).ConfigureAwait(false);
         }
 
-        if (!instrumentationOn || consumers is not null && (!consumers.Contains("thread_instrumentation") ||
-            !consumers.Contains("events_statements_current") ||
-            !consumers.Contains(History) && !consumers.Contains(LongHistory)))
+        if (!InstrumentationOn || (Consumers is not null && (!Consumers.Contains("thread_instrumentation") ||
+            !Consumers.Contains("events_statements_current") ||
+            (!Consumers.Contains(History) && !Consumers.Contains(LongHistory)))))
         {
             return Unavailable("Statement history is disabled in Performance Schema.");
         }
 
-        if (consumers?.Contains(LongHistory) == true)
+        if (Consumers?.Contains(LongHistory) == true)
         {
-            var snapshot = await ReadRecentAsync(connection, LongHistory, cancellationToken).ConfigureAwait(false);
-            if (snapshot.UnavailableReason is null || !consumers.Contains(History))
+            var Snapshot = await ReadRecentAsync(Connection, LongHistory, Token).ConfigureAwait(false);
+            if (Snapshot.UnavailableReason is null || !Consumers.Contains(History))
             {
-                return snapshot;
+                return Snapshot;
             }
         }
-        return await ReadRecentAsync(connection, History, cancellationToken).ConfigureAwait(false);
+        return await ReadRecentAsync(Connection, History, Token).ConfigureAwait(false);
     }
 
-    private static async Task<HashSet<string>?> ReadConsumersAsync(MySqlConnection connection, CancellationToken token)
+    private static async Task<HashSet<string>?> ReadConsumersAsync(MySqlConnection Connection, CancellationToken Token)
     {
-        using var command = CreateCommand(connection, """
+        await using var Command = CreateCommand(Connection, """
             SELECT NAME FROM performance_schema.setup_consumers
             WHERE ENABLED = 'YES' AND NAME IN (
                 'global_instrumentation', 'thread_instrumentation', 'events_statements_current',
@@ -70,44 +70,44 @@ public sealed class MySqlQueryProfiler(MySqlConnectionOptions options)
             """);
         try
         {
-            var enabled = new HashSet<string>(StringComparer.Ordinal);
-            await using var reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
-            while (await reader.ReadAsync(token).ConfigureAwait(false))
+            var Enabled = new HashSet<string>(StringComparer.Ordinal);
+            await using var Reader = await Command.ExecuteReaderAsync(Token).ConfigureAwait(false);
+            while (await Reader.ReadAsync(Token).ConfigureAwait(false))
             {
-                enabled.Add(reader.GetString(0));
+                Enabled.Add(Reader.GetString(0));
             }
-            return enabled;
+            return Enabled;
         }
-        catch (MySqlException exception) when (IsReadAccessDenied(exception))
+        catch (MySqlException Exception) when (IsReadAccessDenied(Exception))
         {
             // Restricted accounts may be able to read statement tables without being able to inspect consumers.
             return null;
         }
     }
 
-    private static Task<MySqlProfileSnapshot> ReadRecentAsync(MySqlConnection connection, string table, CancellationToken token) =>
-        ReadRowsAsync(connection, $"""
+    private static Task<MySqlProfileSnapshot> ReadRecentAsync(MySqlConnection Connection, string Table, CancellationToken Token) =>
+        ReadRowsAsync(Connection, $"""
             SELECT THREAD_ID, EVENT_ID, CURRENT_SCHEMA, LEFT(SQL_TEXT, 4096), TIMER_WAIT,
                    ROWS_EXAMINED, ROWS_SENT, ROWS_AFFECTED, ERRORS, MESSAGE_TEXT
-            FROM performance_schema.{table}
+            FROM performance_schema.{Table}
             WHERE SQL_TEXT IS NOT NULL AND SQL_TEXT NOT LIKE '{ProfilerComment}%'
               AND SQL_TEXT NOT LIKE '{PreviousProfilerComment}%'
               AND SQL_TEXT NOT LIKE '{MySqlCatalog.DiagnosticsMarker}%'
             ORDER BY TIMER_END DESC, THREAD_ID DESC, EVENT_ID DESC
             LIMIT 200
             """,
-            table == LongHistory ? "Server statement history" : "Per-thread statement history",
-            reader =>
+            Table == LongHistory ? "Server statement history" : "Per-thread statement history",
+            Reader =>
             {
-                ulong thread = reader.GetUInt64(0);
-                ulong eventId = reader.GetUInt64(1);
-                return new MySqlProfileRow($"{thread}/{eventId}", OptionalString(reader, 2), reader.GetString(3),
-                    thread, null, ReadMilliseconds(reader, 4), null, reader.GetUInt64(5), reader.GetUInt64(6),
-                    reader.GetUInt64(7), reader.GetUInt64(8), OptionalString(reader, 9));
-            }, token);
+                ulong Thread = Reader.GetUInt64(0);
+                ulong EventId = Reader.GetUInt64(1);
+                return new MySqlProfileRow($"{Thread}/{EventId}", OptionalString(Reader, 2), Reader.GetString(3),
+                    Thread, null, ReadMilliseconds(Reader, 4), null, Reader.GetUInt64(5), Reader.GetUInt64(6),
+                    Reader.GetUInt64(7), Reader.GetUInt64(8), OptionalString(Reader, 9));
+            }, Token);
 
-    private static Task<MySqlProfileSnapshot> ReadTopAsync(MySqlConnection connection, CancellationToken token) =>
-        ReadRowsAsync(connection, $"""
+    private static Task<MySqlProfileSnapshot> ReadTopAsync(MySqlConnection Connection, CancellationToken Token) =>
+        ReadRowsAsync(Connection, $"""
             SELECT SCHEMA_NAME, DIGEST, LEFT(DIGEST_TEXT, 4096), COUNT_STAR, SUM_TIMER_WAIT, AVG_TIMER_WAIT,
                    SUM_ROWS_EXAMINED, SUM_ROWS_SENT, SUM_ROWS_AFFECTED, SUM_ERRORS
             FROM performance_schema.events_statements_summary_by_digest
@@ -117,43 +117,43 @@ public sealed class MySqlQueryProfiler(MySqlConnectionOptions options)
                 AND QUERY_SAMPLE_TEXT NOT LIKE '{MySqlCatalog.DiagnosticsMarker}%'))
             ORDER BY SUM_TIMER_WAIT DESC, SCHEMA_NAME, DIGEST
             LIMIT 200
-            """, "Statement digests by total duration", reader =>
+            """, "Statement digests by total duration", Reader =>
             {
-                string? database = OptionalString(reader, 0);
-                return new MySqlProfileRow($"{database}\0{reader.GetString(1)}", database, reader.GetString(2),
-                    null, reader.GetUInt64(3), ReadMilliseconds(reader, 4), ReadMilliseconds(reader, 5),
-                    reader.GetUInt64(6), reader.GetUInt64(7), reader.GetUInt64(8), reader.GetUInt64(9));
-            }, token);
+                string? Database = OptionalString(Reader, 0);
+                return new MySqlProfileRow($"{Database}\0{Reader.GetString(1)}", Database, Reader.GetString(2),
+                    null, Reader.GetUInt64(3), ReadMilliseconds(Reader, 4), ReadMilliseconds(Reader, 5),
+                    Reader.GetUInt64(6), Reader.GetUInt64(7), Reader.GetUInt64(8), Reader.GetUInt64(9));
+            }, Token);
 
-    private static async Task<MySqlProfileSnapshot> ReadRowsAsync(MySqlConnection connection, string sql, string source,
-        Func<MySqlDataReader, MySqlProfileRow> read, CancellationToken token)
+    private static async Task<MySqlProfileSnapshot> ReadRowsAsync(MySqlConnection Connection, string Sql, string Source,
+        Func<MySqlDataReader, MySqlProfileRow> Read, CancellationToken Token)
     {
-        using var command = CreateCommand(connection, sql);
+        await using var Command = CreateCommand(Connection, Sql);
         try
         {
-            var rows = new List<MySqlProfileRow>();
-            await using var reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
-            while (await reader.ReadAsync(token).ConfigureAwait(false))
+            var Rows = new List<MySqlProfileRow>();
+            await using var Reader = await Command.ExecuteReaderAsync(Token).ConfigureAwait(false);
+            while (await Reader.ReadAsync(Token).ConfigureAwait(false))
             {
-                rows.Add(read(reader));
+                Rows.Add(Read(Reader));
             }
-            return new MySqlProfileSnapshot(rows, source);
+            return new MySqlProfileSnapshot(Rows, Source);
         }
-        catch (MySqlException exception) when (IsReadAccessDenied(exception))
+        catch (MySqlException Exception) when (IsReadAccessDenied(Exception))
         {
             return Unavailable("Read access to the Performance Schema statement tables is required.");
         }
     }
 
-    private static MySqlCommand CreateCommand(MySqlConnection connection, string sql) =>
-        new(ProfilerComment + sql, connection) { CommandTimeout = 10 };
+    private static MySqlCommand CreateCommand(MySqlConnection Connection, string Sql) =>
+        new(ProfilerComment + Sql, Connection) { CommandTimeout = 10 };
 
-    private static bool IsReadAccessDenied(MySqlException exception) => exception.Number is 1044 or 1142 or 1143 or 1227;
+    private static bool IsReadAccessDenied(MySqlException Exception) => Exception.Number is 1044 or 1142 or 1143 or 1227;
 
-    private static MySqlProfileSnapshot Unavailable(string reason) => new([], "", reason);
+    private static MySqlProfileSnapshot Unavailable(string Reason) => new([], "", Reason);
 
-    private static string? OptionalString(MySqlDataReader reader, int index) => reader.IsDBNull(index) ? null : reader.GetString(index);
+    private static string? OptionalString(MySqlDataReader Reader, int Index) => Reader.IsDBNull(Index) ? null : Reader.GetString(Index);
 
-    private static double? ReadMilliseconds(MySqlDataReader reader, int index) =>
-        reader.IsDBNull(index) ? null : reader.GetUInt64(index) / 1_000_000_000d;
+    private static double? ReadMilliseconds(MySqlDataReader Reader, int Index) =>
+        Reader.IsDBNull(Index) ? null : Reader.GetUInt64(Index) / 1_000_000_000d;
 }

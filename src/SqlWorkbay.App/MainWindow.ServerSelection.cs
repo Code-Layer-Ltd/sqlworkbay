@@ -5,114 +5,114 @@ namespace SqlWorkbay.App;
 
 public partial class MainWindow
 {
-    private bool _updatingServerSelector;
+    private bool UpdatingServerSelector;
 
     private bool CanEditServer => CanConnectNow && ActiveQuery is not null;
 
     private void UpdateActiveServer()
     {
-        var query = ActiveQuery;
-        var activeServer = query is { SessionLost: false } ? query.Server : null;
-        var reconnect = query?.DisconnectedConnection;
-        string connectLabel = reconnect is null ? "Connect to server…" : $"Reconnect to {reconnect.TargetName}…";
-        var choices = _servers.Select(server => new ServerChoice($"{server.Name} · {server.ConnectionLabel}", server.Engine, server))
-            .Append(new ServerChoice(connectLabel, reconnect?.Engine)).ToArray();
+        var Query = ActiveQuery;
+        var ActiveServer = Query is { SessionLost: false } ? Query.Server : null;
+        var Reconnect = Query?.DisconnectedConnection;
+        string ConnectLabel = Reconnect is null ? "Connect to server…" : $"Reconnect to {Reconnect.TargetName}…";
+        var Choices = Servers.Select(Server => new ServerChoice($"{Server.Name} · {Server.ConnectionLabel}", Server.Engine, Server))
+            .Append(new ServerChoice(ConnectLabel, Reconnect?.Engine)).ToArray();
 
-        _updatingServerSelector = true;
+        UpdatingServerSelector = true;
         try
         {
             ActiveServerBox.IsEnabled = CanEditServer;
-            if (ActiveServerBox.ItemsSource is ServerChoice[] current && current.SequenceEqual(choices))
+            if (ActiveServerBox.ItemsSource is ServerChoice[] Current && Current.SequenceEqual(Choices))
             {
-                choices = current;
+                Choices = Current;
             }
             else
             {
-                ActiveServerBox.ItemsSource = choices;
+                ActiveServerBox.ItemsSource = Choices;
             }
-            ActiveServerBox.SelectedItem = activeServer is null ? null : choices.FirstOrDefault(choice => choice.Server == activeServer);
+            ActiveServerBox.SelectedItem = ActiveServer is null ? null : Choices.FirstOrDefault(Choice => Choice.Server == ActiveServer);
         }
         finally
         {
-            _updatingServerSelector = false;
+            UpdatingServerSelector = false;
         }
     }
 
-    private async void ChooseServer(object sender, SelectionChangedEventArgs e)
+    private async void ChooseServerAsync(object Sender, SelectionChangedEventArgs E)
     {
-        if (_updatingServerSelector || !CanEditServer ||
-            ActiveQuery is not { } query || ActiveServerBox.SelectedItem is not ServerChoice choice)
+        if (UpdatingServerSelector || !CanEditServer ||
+            ActiveQuery is not { } Query || ActiveServerBox.SelectedItem is not ServerChoice Choice)
         {
             return;
         }
 
         ActiveServerBox.IsDropDownOpen = false;
         UpdateActiveServer();
-        if (choice.Server is { } existing && existing == query.Server)
+        if (Choice.Server is { } Existing && Existing == Query.Server)
         {
-            if (query.SessionLost)
+            if (Query.SessionLost)
             {
-                await ReconnectQueryAsync(query, existing);
+                await ReconnectQueryAsync(Query, Existing);
             }
             return;
         }
 
-        query.CommitActiveEdit();
-        if (!ConfirmDiscardEdits([query]))
+        Query.CommitActiveEdit();
+        if (!ConfirmDiscardEdits([Query]))
         {
             return;
         }
 
-        if (choice.Server is { } server)
+        if (Choice.Server is { } Server)
         {
-            await SwitchQueryServerAsync(query, server);
+            await SwitchQueryServerAsync(Query, Server);
         }
         else
         {
-            await ConnectAsync(query, changeActiveServer: true);
+            await ConnectAsync(Query, ChangeActiveServer: true);
         }
     }
 
-    private Task SwitchQueryServerAsync(QueryPane query, WorkbayServer server) =>
-        RunOperationAsync(null, "Changing query server…", async token =>
+    private Task SwitchQueryServerAsync(QueryPane Query, WorkbayServer Server) =>
+        RunOperationAsync(null, "Changing query server…", async Token =>
         {
-            string? database = MatchesTarget(query, server) && query.DisconnectedConnection?.Database is { Length: > 0 } previous &&
-                server.DatabaseNodes.ContainsKey(previous) ? previous : null;
-            await ReplaceQuerySessionAsync(query, server, database, token);
+            string? Database = MatchesTarget(Query, Server) && Query.DisconnectedConnection?.Database is { Length: > 0 } Previous &&
+                Server.DatabaseNodes.ContainsKey(Previous) ? Previous : null;
+            await ReplaceQuerySessionAsync(Query, Server, Database, Token);
 
-            if (ActiveQuery == query)
+            if (ActiveQuery == Query)
             {
-                _selectedServer = server;
+                SelectedServer = Server;
             }
-            _workspaceActivity = "Query server changed";
+            WorkspaceActivity = "Query server changed";
         });
 
-    private static async Task ReplaceQuerySessionAsync(QueryPane query, WorkbayServer server, string? database, CancellationToken token)
+    private static async Task ReplaceQuerySessionAsync(QueryPane Query, WorkbayServer Server, string? Database, CancellationToken Token)
     {
-        var session = await server.ConnectAsync(database, token);
+        var Session = await Server.ConnectAsync(Database, Token);
         try
         {
-            token.ThrowIfCancellationRequested();
-            await SetQueryServerAsync(query, server, session);
+            Token.ThrowIfCancellationRequested();
+            await SetQueryServerAsync(Query, Server, Session);
         }
         catch
         {
-            await session.DisposeAsync();
+            await Session.DisposeAsync();
             throw;
         }
     }
 
-    private static async Task SetQueryServerAsync(QueryPane query, WorkbayServer server, IDatabaseSession session)
+    private static async Task SetQueryServerAsync(QueryPane Query, WorkbayServer Server, IDatabaseSession Session)
     {
-        if (query.Session is not null)
+        if (Query.Session is not null)
         {
-            await ReleaseSessionAsync(query);
+            await ReleaseSessionAsync(Query);
         }
-        query.ClearOutput();
-        SetQuerySession(query, session);
-        if (query.Server != server)
+        Query.ClearOutput();
+        SetQuerySession(Query, Session);
+        if (Query.Server != Server)
         {
-            query.AttachServer(server);
+            Query.AttachServer(Server);
         }
     }
 

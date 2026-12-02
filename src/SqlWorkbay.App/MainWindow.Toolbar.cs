@@ -6,115 +6,115 @@ namespace SqlWorkbay.App;
 
 public partial class MainWindow
 {
-    private readonly Dictionary<string, FrameworkElement> _toolbarItems = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, FrameworkElement> ToolbarItems = new(StringComparer.Ordinal);
 
     private void InitializeToolbar()
     {
-        foreach (var item in CommandToolbar.Items.OfType<FrameworkElement>())
+        foreach (var Item in CommandToolbar.Items.OfType<FrameworkElement>())
         {
-            _toolbarItems.Add(item.Name, item);
+            ToolbarItems.Add(Item.Name, Item);
         }
     }
 
     private void ApplyToolbarLayout()
     {
-        var layout = ToolbarLayout.Normalize(_settings.ToolbarButtons);
-        for (int index = 0; index < layout.Length; index++)
+        var Layout = ToolbarLayout.Normalize(Settings.ToolbarButtons);
+        for (int Index = 0; Index < Layout.Length; Index++)
         {
-            var item = _toolbarItems[layout[index].Id];
-            item.Visibility = layout[index].Visible ? Visibility.Visible : Visibility.Collapsed;
-            int current = CommandToolbar.Items.IndexOf(item);
-            if (current != index)
+            var Item = ToolbarItems[Layout[Index].Id];
+            Item.Visibility = Layout[Index].Visible ? Visibility.Visible : Visibility.Collapsed;
+            int Current = CommandToolbar.Items.IndexOf(Item);
+            if (Current != Index)
             {
-                CommandToolbar.Items.RemoveAt(current);
-                CommandToolbar.Items.Insert(index, item);
+                CommandToolbar.Items.RemoveAt(Current);
+                CommandToolbar.Items.Insert(Index, Item);
             }
         }
 
-        Visibility labels = _settings.ToolbarIconsOnly ? Visibility.Collapsed : Visibility.Visible;
-        NewQueryToolbarLabel.Visibility = labels;
-        ExecuteToolbarLabel.Visibility = labels;
-        ExplainToolbarLabel.Visibility = labels;
+        Visibility Labels = Settings.ToolbarIconsOnly ? Visibility.Collapsed : Visibility.Visible;
+        NewQueryToolbarLabel.Visibility = Labels;
+        ExecuteToolbarLabel.Visibility = Labels;
+        ExplainToolbarLabel.Visibility = Labels;
     }
 
-    private void ShowToolbarOptions(object sender, RoutedEventArgs e)
+    private void ShowToolbarOptions(object Sender, RoutedEventArgs E)
     {
-        if (sender is Button { ContextMenu: { } menu } button)
+        if (Sender is Button { ContextMenu: { } Menu } ButtonValue)
         {
             CommandToolbar.SetCurrentValue(ToolBar.IsOverflowOpenProperty, false);
-            menu.PlacementTarget = button;
-            menu.Placement = PlacementMode.Bottom;
-            menu.IsOpen = true;
+            Menu.PlacementTarget = ButtonValue;
+            Menu.Placement = PlacementMode.Bottom;
+            Menu.IsOpen = true;
         }
     }
 
-    private void PopulateToolbarOptions(object sender, RoutedEventArgs e)
+    private void PopulateToolbarOptions(object Sender, RoutedEventArgs E)
     {
-        var menu = (ContextMenu)sender;
-        var buttons = (MenuItem)menu.Items[0];
-        buttons.Items.Clear();
-        foreach (var button in ToolbarLayout.Normalize(_settings.ToolbarButtons))
+        var Menu = (ContextMenu)Sender;
+        var Buttons = (MenuItem)Menu.Items[0];
+        Buttons.Items.Clear();
+        foreach (var Button in ToolbarLayout.Normalize(Settings.ToolbarButtons))
         {
-            var toggle = new MenuItem
+            var Toggle = new MenuItem
             {
-                Header = ToolbarLayout.LabelFor(button.Id),
-                Tag = button.Id,
+                Header = ToolbarLayout.LabelFor(Button.Id),
+                Tag = Button.Id,
                 IsCheckable = true,
-                IsChecked = button.Visible,
+                IsChecked = Button.Visible,
                 StaysOpenOnClick = true
             };
-            toggle.Checked += ToggleToolbarButton;
-            toggle.Unchecked += ToggleToolbarButton;
-            buttons.Items.Add(toggle);
+            Toggle.Checked += ToggleToolbarButton;
+            Toggle.Unchecked += ToggleToolbarButton;
+            Buttons.Items.Add(Toggle);
         }
-        ((MenuItem)menu.Items[2]).IsEnabled = WorkspaceIdle;
+        ((MenuItem)Menu.Items[2]).IsEnabled = WorkspaceIdle;
     }
 
-    private void ToggleToolbarButton(object sender, RoutedEventArgs e)
+    private void ToggleToolbarButton(object Sender, RoutedEventArgs E)
     {
-        if (!_closing && sender is MenuItem { Tag: string id } toggle)
+        if (!IsClosing && Sender is MenuItem { Tag: string Id } Toggle)
         {
-            var buttons = ToolbarLayout.Normalize(_settings.ToolbarButtons);
-            int index = Array.FindIndex(buttons, button => button.Id == id);
-            if (index >= 0)
+            var Buttons = ToolbarLayout.Normalize(Settings.ToolbarButtons);
+            int Index = Array.FindIndex(Buttons, Button => Button.Id == Id);
+            if (Index >= 0)
             {
-                buttons[index] = buttons[index] with { Visible = toggle.IsChecked };
-                ApplySettings(_settings with { ToolbarButtons = buttons });
+                Buttons[Index] = Buttons[Index] with { Visible = Toggle.IsChecked };
+                ApplySettings(Settings with { ToolbarButtons = Buttons });
             }
         }
     }
 
-    private void CustomizeToolbar(object sender, RoutedEventArgs e) => ShowSettings()?.ShowToolbarSettings();
+    private void CustomizeToolbar(object Sender, RoutedEventArgs E) => ShowSettings()?.ShowToolbarSettings();
 
-    private void ResetToolbar(object sender, RoutedEventArgs e)
+    private void ResetToolbar(object Sender, RoutedEventArgs E)
     {
-        if (!_closing)
+        if (!IsClosing)
         {
-            ApplySettings(_settings with { ToolbarButtons = null, ToolbarIconsOnly = false });
+            ApplySettings(Settings with { ToolbarButtons = null, ToolbarIconsOnly = false });
         }
     }
 
-    private void ChangeWordWrap(object sender, RoutedEventArgs e)
+    private void ChangeWordWrap(object Sender, RoutedEventArgs E)
     {
-        bool enabled = sender switch
+        bool Enabled = Sender switch
         {
-            ToggleButton button => button.IsChecked == true,
-            MenuItem menu => menu.IsChecked,
-            _ => _settings.QueryWordWrap
+            ToggleButton Button => Button.IsChecked == true,
+            MenuItem Menu => Menu.IsChecked,
+            _ => Settings.QueryWordWrap
         };
-        if (!_closing && enabled != _settings.QueryWordWrap)
+        if (!IsClosing && Enabled != Settings.QueryWordWrap)
         {
-            ApplySettings(_settings with { QueryWordWrap = enabled });
+            ApplySettings(Settings with { QueryWordWrap = Enabled });
         }
     }
 
     private void ApplyWordWrap()
     {
-        foreach (var query in Queries)
+        foreach (var Query in Queries)
         {
-            query.Editor.SetWordWrap(_settings.QueryWordWrap);
+            Query.Editor.SetWordWrap(Settings.QueryWordWrap);
         }
-        WordWrapButton.IsChecked = _settings.QueryWordWrap;
-        WordWrapMenuItem.IsChecked = _settings.QueryWordWrap;
+        WordWrapButton.IsChecked = Settings.QueryWordWrap;
+        WordWrapMenuItem.IsChecked = Settings.QueryWordWrap;
     }
 }

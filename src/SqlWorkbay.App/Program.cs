@@ -7,20 +7,21 @@ internal static class Program
     [STAThread]
     public static int Main()
     {
-        AppDomain.CurrentDomain.UnhandledException += static (_, args) =>
-            CrashReporter.Report(args.ExceptionObject, "Unhandled thread exception");
+        AppDomain.CurrentDomain.UnhandledException += static (_, Args) =>
+            CrashReporter.Report(Args.ExceptionObject, "Unhandled thread exception");
 
         try
         {
-            var app = new App();
-            app.DispatcherUnhandledException += static (_, args) =>
-                CrashReporter.Report(args.Exception, "Unhandled UI exception");
-            app.InitializeComponent();
-            return app.Run();
+            App.ConfigureTextSelection();
+            var AppValue = new App();
+            AppValue.DispatcherUnhandledException += static (_, Args) =>
+                CrashReporter.Report(Args.Exception, "Unhandled UI exception");
+            AppValue.InitializeComponent();
+            return AppValue.Run();
         }
-        catch (Exception exception)
+        catch (Exception Error)
         {
-            CrashReporter.Report(exception, "Application initialization or main loop");
+            CrashReporter.Report(Error, "Application initialization or main loop");
             return 1;
         }
     }

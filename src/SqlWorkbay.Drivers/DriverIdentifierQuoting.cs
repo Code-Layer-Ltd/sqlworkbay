@@ -6,18 +6,18 @@ public readonly record struct DriverIdentifierQuoting(string Prefix, string Suff
 {
     public static DriverIdentifierQuoting Ansi { get; } = new("\"", "\"");
 
-    public string Quote(string identifier)
+    public string Quote(string Identifier)
     {
         if (string.IsNullOrEmpty(Suffix))
         {
             // Some ODBC drivers only allow ordinary, unquoted identifiers.
-            return identifier.Length > 0 && (char.IsLetter(identifier[0]) || identifier[0] == '_') &&
-                identifier.All(character => char.IsLetterOrDigit(character) || character == '_')
-                ? identifier : Ansi.Quote(identifier);
+            return Identifier.Length > 0 && (char.IsLetter(Identifier[0]) || Identifier[0] == '_') &&
+                Identifier.All(Character => char.IsLetterOrDigit(Character) || Character == '_')
+                ? Identifier : Ansi.Quote(Identifier);
         }
-        return Prefix + identifier.Replace(Suffix, Suffix + Suffix, StringComparison.Ordinal) + Suffix;
+        return Prefix + Identifier.Replace(Suffix, Suffix + Suffix, StringComparison.Ordinal) + Suffix;
     }
 
-    public string QualifiedName(DatabaseObject item) =>
-        item.Schema.Length == 0 ? Quote(item.Name) : Quote(item.Schema) + "." + Quote(item.Name);
+    public string QualifiedName(DatabaseObject Item) =>
+        Item.Schema.Length == 0 ? Quote(Item.Name) : Quote(Item.Schema) + "." + Quote(Item.Name);
 }

@@ -24,88 +24,88 @@ public partial class ObjectPropertiesPane
         new(TableMaintenanceAction.RebuildIndex, "Rebuild Index",
             "Rebuilds the selected index. It can block access to the table and require extra disk space.")
     ];
-    private IReadOnlyList<ObjectIndex> _maintenanceIndexes = [];
+    private IReadOnlyList<ObjectIndex> MaintenanceIndexes = [];
 
     private void InitializeMaintenance()
     {
         MaintenanceTab.Visibility = Visibility.Visible;
-        MaintenanceActionInput.ItemsSource = _server.Engine == DatabaseEngine.MySql ? MySqlActions : SqlServerActions;
-        MaintenanceActionInput.SelectedItem = StatisticsOption(_server.Engine);
+        MaintenanceActionInput.ItemsSource = Server.Engine == DatabaseEngine.MySql ? MySqlActions : SqlServerActions;
+        MaintenanceActionInput.SelectedItem = StatisticsOption(Server.Engine);
     }
 
-    private static MaintenanceOption StatisticsOption(DatabaseEngine engine) =>
-        engine == DatabaseEngine.MySql ? AnalyzeTableOption : UpdateStatisticsOption;
+    private static MaintenanceOption StatisticsOption(DatabaseEngine Engine) =>
+        Engine == DatabaseEngine.MySql ? AnalyzeTableOption : UpdateStatisticsOption;
 
-    internal static string TableStatisticsMenuHeader(DatabaseEngine engine) => $"_{StatisticsOption(engine).Name}…";
+    internal static string TableStatisticsMenuHeader(DatabaseEngine Engine) => $"_{StatisticsOption(Engine).Name}…";
 
     internal void ShowTableStatisticsPreview()
     {
-        MaintenanceActionInput.SelectedItem = StatisticsOption(_server.Engine);
+        MaintenanceActionInput.SelectedItem = StatisticsOption(Server.Engine);
         Sections.SelectedItem = MaintenanceTab;
     }
 
-    private void ChangeMaintenanceAction(object sender, SelectionChangedEventArgs e) => UpdateMaintenanceIndexes();
+    private void ChangeMaintenanceAction(object Sender, SelectionChangedEventArgs E) => UpdateMaintenanceIndexes();
 
-    private void ChangeMaintenanceIndex(object sender, SelectionChangedEventArgs e) => UpdateMaintenancePreview();
+    private void ChangeMaintenanceIndex(object Sender, SelectionChangedEventArgs E) => UpdateMaintenancePreview();
 
     private void UpdateMaintenanceIndexes()
     {
-        if (MaintenanceActionInput.SelectedItem is not MaintenanceOption option)
+        if (MaintenanceActionInput.SelectedItem is not MaintenanceOption Option)
         {
             return;
         }
 
-        MaintenanceIndexRow.Visibility = Show(option.UsesIndex);
-        string? selectedIndex = MaintenanceIndexInput.SelectedValue as string;
-        MaintenanceIndexInput.ItemsSource = option.UsesIndex
-            ? _maintenanceIndexes.Where(index => SqlServerCatalog.CanMaintainIndex(index, option.Rebuild)).ToArray()
+        MaintenanceIndexRow.Visibility = Show(Option.UsesIndex);
+        string? SelectedIndex = MaintenanceIndexInput.SelectedValue as string;
+        MaintenanceIndexInput.ItemsSource = Option.UsesIndex
+            ? MaintenanceIndexes.Where(Index => SqlServerCatalog.CanMaintainIndex(Index, Option.Rebuild)).ToArray()
             : null;
-        MaintenanceIndexInput.SelectedValue = selectedIndex;
+        MaintenanceIndexInput.SelectedValue = SelectedIndex;
         UpdateMaintenancePreview();
     }
 
     private void UpdateMaintenancePreview()
     {
-        if (MaintenanceActionInput.SelectedItem is not MaintenanceOption option || Target.Object is not { } table)
+        if (MaintenanceActionInput.SelectedItem is not MaintenanceOption Option || Target.Object is not { } Table)
         {
             return;
         }
 
-        var index = MaintenanceIndexInput.SelectedItem as ObjectIndex;
-        bool canPreview = !option.UsesIndex || index is not null && SqlServerCatalog.CanMaintainIndex(index, option.Rebuild);
-        MaintenanceActionNote.Text = option.Note;
-        MaintenanceIndexHint.Visibility = Show(option.UsesIndex && !canPreview);
+        var Index = MaintenanceIndexInput.SelectedItem as ObjectIndex;
+        bool CanPreview = !Option.UsesIndex || (Index is not null && SqlServerCatalog.CanMaintainIndex(Index, Option.Rebuild));
+        MaintenanceActionNote.Text = Option.Note;
+        MaintenanceIndexHint.Visibility = Show(Option.UsesIndex && !CanPreview);
         MaintenanceIndexHint.Text = MaintenanceIndexInput.HasItems
             ? "Choose an index to preview the SQL."
             : "No indexes on this table support this action.";
-        MaintenanceSql.Text = canPreview ? WorkbayServer.TableMaintenanceSql(table, option.Action, index) : "";
-        AutomationProperties.SetName(RunMaintenanceButton, $"Run {option.Name}");
+        MaintenanceSql.Text = CanPreview ? WorkbayServer.TableMaintenanceSql(Table, Option.Action, Index) : "";
+        AutomationProperties.SetName(RunMaintenanceButton, $"Run {Option.Name}");
         UpdateButtons();
     }
 
-    private async void RunMaintenance(object sender, RoutedEventArgs e)
+    private async void RunMaintenanceAsync(object Sender, RoutedEventArgs E)
     {
-        if (!Ready || !IsLoaded || !Target.IsTable || Target.Object is not { } table ||
-            MaintenanceActionInput.SelectedItem is not MaintenanceOption option || MaintenanceSql.Text.Length == 0)
+        if (!Ready || !IsLoaded || !Target.IsTable || Target.Object is not { } Table ||
+            MaintenanceActionInput.SelectedItem is not MaintenanceOption Option || MaintenanceSql.Text.Length == 0)
         {
             return;
         }
 
-        var index = option.UsesIndex ? MaintenanceIndexInput.SelectedItem as ObjectIndex : null;
+        var Index = Option.UsesIndex ? MaintenanceIndexInput.SelectedItem as ObjectIndex : null;
         MaintenanceOutput.Visibility = Visibility.Collapsed;
-        bool succeeded = false;
-        await ReadAsync($"Running {option.Name}…", async token =>
+        bool Succeeded = false;
+        await ReadAsync($"Running {Option.Name}…", async Token =>
         {
-            var result = await _server.RunTableMaintenanceAsync(table, option.Action, index, token);
-            token.ThrowIfCancellationRequested();
-            succeeded = result.Succeeded;
-            string outcome = succeeded ? "completed" : "failed";
-            string target = index is null ? "" : $" for {index.Name}";
-            MaintenanceOutput.Text = string.Join(Environment.NewLine, result.Messages.Prepend($"{option.Name} {outcome}{target}."));
+            var Result = await Server.RunTableMaintenanceAsync(Table, Option.Action, Index, Token);
+            Token.ThrowIfCancellationRequested();
+            Succeeded = Result.Succeeded;
+            string Outcome = Succeeded ? "completed" : "failed";
+            string TargetValue = Index is null ? "" : $" for {Index.Name}";
+            MaintenanceOutput.Text = string.Join(Environment.NewLine, Result.Messages.Prepend($"{Option.Name} {Outcome}{TargetValue}."));
             MaintenanceOutput.Visibility = Visibility.Visible;
             SetStatus(null);
         });
-        if (succeeded)
+        if (Succeeded)
         {
             await RefreshAsync();
         }
@@ -113,20 +113,20 @@ public partial class ObjectPropertiesPane
 
     private void AddTableStatisticsMenu()
     {
-        var statistics = new MenuItem { Header = TableStatisticsMenuHeader(_server.Engine) };
-        statistics.Click += OpenTableStatisticsFromRow;
-        var menu = new ContextMenu { Items = { statistics } };
-        menu.Opened += (_, _) => statistics.IsEnabled = Ready;
-        var rowStyle = new Style(typeof(DataGridRow), TablesGrid.RowStyle);
-        rowStyle.Setters.Add(new Setter(ContextMenuService.ContextMenuProperty, menu));
-        TablesGrid.RowStyle = rowStyle;
+        var Statistics = new MenuItem { Header = TableStatisticsMenuHeader(Server.Engine) };
+        Statistics.Click += OpenTableStatisticsFromRow;
+        var Menu = new ContextMenu { Items = { Statistics } };
+        Menu.Opened += (_, _) => Statistics.IsEnabled = Ready;
+        var RowStyle = new Style(typeof(DataGridRow), TablesGrid.RowStyle);
+        RowStyle.Setters.Add(new Setter(ContextMenuService.ContextMenuProperty, Menu));
+        TablesGrid.RowStyle = RowStyle;
     }
 
-    private void OpenTableStatisticsFromRow(object sender, RoutedEventArgs e)
+    private void OpenTableStatisticsFromRow(object Sender, RoutedEventArgs E)
     {
-        if (Ready && sender is MenuItem { Parent: ContextMenu { PlacementTarget: DataGridRow { Item: TableSpace table } } })
+        if (Ready && Sender is MenuItem { Parent: ContextMenu { PlacementTarget: DataGridRow { Item: TableSpace Table } } })
         {
-            TableStatisticsRequested?.Invoke(table.Object);
+            TableStatisticsRequested?.Invoke(Table.Object);
         }
     }
 

@@ -114,9 +114,9 @@
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
             <Button x:Name="TestButton" Style="{StaticResource WorkbayButton}" Content="Test Connection"
-                    Click="TestConnection" Margin="0,0,8,0" />
+                    Click="TestConnectionAsync" Margin="0,0,8,0" />
             <Button x:Name="SubmitButton" Style="{StaticResource PrimaryButton}" Content="Connect"
-                    IsDefault="True" Click="Submit" Margin="0,0,8,0" />
+                    IsDefault="True" Click="SubmitAsync" Margin="0,0,8,0" />
             <Button Style="{StaticResource WorkbayButton}" Content="Cancel" IsCancel="True" />
         </StackPanel>
     </StackPanel>

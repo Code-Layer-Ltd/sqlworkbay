@@ -25,7 +25,7 @@ public sealed record WorkloadQuery(string Key, string? Database, string Statemen
     double? PreviousAverageMs = null, DateTimeOffset? FirstSeen = null, DateTimeOffset? LastSeen = null,
     double? MaximumMs = null, ulong? RowsExamined = null)
 {
-    public double? ChangePercent => PreviousAverageMs is > 0 ? (AverageMs / PreviousAverageMs.Value - 1) * 100 : null;
+    public double? ChangePercent => PreviousAverageMs is > 0 ? ((AverageMs / PreviousAverageMs.Value) - 1) * 100 : null;
 }
 
 public sealed record QueryInterval(DateTimeOffset Start, DateTimeOffset End, ulong Executions, double AverageMs,

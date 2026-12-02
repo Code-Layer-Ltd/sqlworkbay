@@ -4,7 +4,7 @@
         xmlns:local="clr-namespace:SqlWorkbay.App"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="SQL Workbay" Width="1180" Height="760" MinWidth="800" MinHeight="520"
-        WindowStartupLocation="CenterScreen" Style="{StaticResource WorkbayWindow}" Closing="OnClosing"
+        WindowStartupLocation="CenterScreen" Style="{StaticResource WorkbayWindow}" Closing="OnClosingAsync"
         PreviewMouseMove="TrackExplorerDrag" PreviewMouseLeftButtonUp="StopTrackingExplorerDrag" MouseLeave="StopTrackingExplorerDrag"
         Icon="Assets/SqlWorkbay.ico">
     <shell:WindowChrome.WindowChrome>
@@ -111,9 +111,9 @@
             </Setter>
         </Style>
         <ContextMenu x:Key="QueryTabMenu" Opened="OnQueryTabMenuOpened">
-            <MenuItem x:Name="CloseTabAction" Header="_Close Tab" Click="CloseTabFromMenu" InputGestureText="Ctrl+F4" />
-            <MenuItem x:Name="CloseRightAction" Header="Close All Tabs to the _Right" Click="CloseTabsToRightFromMenu" />
-            <MenuItem x:Name="CloseAllAction" Header="Close _All Tabs" Click="CloseAllTabsFromMenu" />
+            <MenuItem x:Name="CloseTabAction" Header="_Close Tab" Click="CloseTabFromMenuAsync" InputGestureText="Ctrl+F4" />
+            <MenuItem x:Name="CloseRightAction" Header="Close All Tabs to the _Right" Click="CloseTabsToRightFromMenuAsync" />
+            <MenuItem x:Name="CloseAllAction" Header="Close _All Tabs" Click="CloseAllTabsFromMenuAsync" />
             <Separator />
             <MenuItem x:Name="RenameQueryAction" Header="_Rename Tab…" Click="RenameQueryFromMenu" />
             <MenuItem x:Name="PinQueryAction" Header="_Pin Tab" Click="TogglePinFromMenu" />
@@ -244,26 +244,26 @@
         <KeyBinding Key="F5" Modifiers="Shift" Command="{x:Static local:MainWindow.CancelOperationCommand}" />
     </Window.InputBindings>
     <Window.CommandBindings>
-        <CommandBinding Command="{x:Static local:MainWindow.ConnectCommand}" CanExecute="CanConnect" Executed="ConnectToServer" />
-        <CommandBinding Command="{x:Static local:MainWindow.DisconnectCommand}" CanExecute="CanDisconnect" Executed="DisconnectFromServer" />
+        <CommandBinding Command="{x:Static local:MainWindow.ConnectCommand}" CanExecute="CanConnect" Executed="ConnectToServerAsync" />
+        <CommandBinding Command="{x:Static local:MainWindow.DisconnectCommand}" CanExecute="CanDisconnect" Executed="DisconnectFromServerAsync" />
         <CommandBinding Command="{x:Static local:MainWindow.NewQueryCommand}" CanExecute="CanNewQuery" Executed="NewQuery" />
-        <CommandBinding Command="{x:Static local:MainWindow.OpenQueryFileCommand}" CanExecute="CanNewQuery" Executed="OpenQueryFile" />
-        <CommandBinding Command="{x:Static local:MainWindow.SaveQueryFileCommand}" CanExecute="CanSaveQueryFile" Executed="SaveQueryFile" />
-        <CommandBinding Command="{x:Static local:MainWindow.SaveQueryFileAsCommand}" CanExecute="CanSaveQueryFile" Executed="SaveQueryFile" />
+        <CommandBinding Command="{x:Static local:MainWindow.OpenQueryFileCommand}" CanExecute="CanNewQuery" Executed="OpenQueryFileAsync" />
+        <CommandBinding Command="{x:Static local:MainWindow.SaveQueryFileCommand}" CanExecute="CanSaveQueryFile" Executed="OnSaveQueryFileAsync" />
+        <CommandBinding Command="{x:Static local:MainWindow.SaveQueryFileAsCommand}" CanExecute="CanSaveQueryFile" Executed="OnSaveQueryFileAsync" />
         <CommandBinding Command="{x:Static local:MainWindow.FindInEditorCommand}" CanExecute="CanSearchEditor" Executed="OpenEditorSearch" />
         <CommandBinding Command="{x:Static local:MainWindow.ReplaceInEditorCommand}" CanExecute="CanSearchEditor" Executed="OpenEditorSearch" />
-        <CommandBinding Command="{x:Static local:MainWindow.FormatSqlCommand}" CanExecute="CanFormatSql" Executed="FormatSql" />
+        <CommandBinding Command="{x:Static local:MainWindow.FormatSqlCommand}" CanExecute="CanFormatSql" Executed="FormatSqlAsync" />
         <CommandBinding Command="{x:Static local:MainWindow.FindNextInEditorCommand}" CanExecute="CanNavigateEditorSearch" Executed="NavigateEditorSearch" />
         <CommandBinding Command="{x:Static local:MainWindow.FindPreviousInEditorCommand}" CanExecute="CanNavigateEditorSearch" Executed="NavigateEditorSearch" />
-        <CommandBinding Command="{x:Static local:MainWindow.CloseQueryCommand}" CanExecute="CanCloseQuery" Executed="CloseQuery" />
+        <CommandBinding Command="{x:Static local:MainWindow.CloseQueryCommand}" CanExecute="CanCloseQuery" Executed="CloseQueryAsync" />
         <CommandBinding Command="{x:Static local:MainWindow.UnpinQueryTabCommand}" CanExecute="CanUnpinQueryTab" Executed="UnpinQueryTab" />
         <CommandBinding Command="{x:Static local:MainWindow.ToggleResultsCommand}" CanExecute="CanToggleResults" Executed="ToggleResults" />
-        <CommandBinding Command="{x:Static local:MainWindow.ExecuteQueryCommand}" CanExecute="CanExecuteQuery" Executed="ExecuteQuery" />
-        <CommandBinding Command="{x:Static local:MainWindow.CommitTransactionCommand}" CanExecute="CanEndTransaction" Executed="EndTransaction" />
-        <CommandBinding Command="{x:Static local:MainWindow.RollbackTransactionCommand}" CanExecute="CanEndTransaction" Executed="EndTransaction" />
-        <CommandBinding Command="{x:Static local:MainWindow.RunCurrentStatementCommand}" CanExecute="CanRunCurrentStatement" Executed="RunCurrentStatement" />
-        <CommandBinding Command="{x:Static local:MainWindow.ExplainQueryCommand}" CanExecute="CanExplainQuery" Executed="ExplainQuery" />
-        <CommandBinding Command="{x:Static local:MainWindow.ExecuteActualPlanCommand}" CanExecute="CanExplainQuery" Executed="ExecuteActualPlan" />
+        <CommandBinding Command="{x:Static local:MainWindow.ExecuteQueryCommand}" CanExecute="CanExecuteQuery" Executed="OnExecuteQueryAsync" />
+        <CommandBinding Command="{x:Static local:MainWindow.CommitTransactionCommand}" CanExecute="CanEndTransaction" Executed="EndTransactionAsync" />
+        <CommandBinding Command="{x:Static local:MainWindow.RollbackTransactionCommand}" CanExecute="CanEndTransaction" Executed="EndTransactionAsync" />
+        <CommandBinding Command="{x:Static local:MainWindow.RunCurrentStatementCommand}" CanExecute="CanRunCurrentStatement" Executed="RunCurrentStatementAsync" />
+        <CommandBinding Command="{x:Static local:MainWindow.ExplainQueryCommand}" CanExecute="CanExplainQuery" Executed="ExplainQueryAsync" />
+        <CommandBinding Command="{x:Static local:MainWindow.ExecuteActualPlanCommand}" CanExecute="CanExplainQuery" Executed="ExecuteActualPlanAsync" />
         <CommandBinding Command="{x:Static local:MainWindow.ComparePlansCommand}" CanExecute="CanComparePlans" Executed="ComparePlans" />
         <CommandBinding Command="{x:Static local:MainWindow.CancelOperationCommand}" CanExecute="CanCancelOperation" Executed="CancelOperation" />
     </Window.CommandBindings>
@@ -409,7 +409,7 @@
                                   Width="192" MinHeight="24" Margin="0,0,6,0"
                                   ToolTip="Server for the selected query tab"
                                   AutomationProperties.Name="Active server" SelectedValuePath="Server"
-                                  TextSearch.TextPath="Label" SelectionChanged="ChooseServer">
+                                  TextSearch.TextPath="Label" SelectionChanged="ChooseServerAsync">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
                                     <DockPanel ToolTip="{Binding Label}">
@@ -430,7 +430,7 @@
                         <ComboBox x:Name="ActiveDatabaseBox" Style="{StaticResource WorkbayPicker}"
                                   Width="160" MinHeight="24" Margin="0,0,6,0"
                                   ToolTip="Active database for the selected query tab"
-                                  AutomationProperties.Name="Active database" SelectionChanged="ChooseDatabase" />
+                                  AutomationProperties.Name="Active database" SelectionChanged="ChooseDatabaseAsync" />
                     </StackPanel>
                     <Button x:Name="ExecuteButton" Style="{StaticResource ToolbarAction}" Foreground="{DynamicResource Accent}"
                             Command="{x:Static local:MainWindow.ExecuteQueryCommand}" CommandTarget="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
@@ -522,7 +522,7 @@
                                 <ToolBar Background="Transparent" BorderThickness="0" Padding="4,1"
                                          AutomationProperties.Name="Object Explorer toolbar">
                                     <Button x:Name="RefreshButton" Content="{StaticResource RefreshIcon}" Style="{StaticResource ToolbarIconAction}"
-                                            AutomationProperties.Name="Refresh Object Explorer" ToolTip="Refresh Object Explorer" Click="RefreshExplorer" />
+                                            AutomationProperties.Name="Refresh Object Explorer" ToolTip="Refresh Object Explorer" Click="RefreshExplorerAsync" />
                                     <Button x:Name="InsertSelectButton" Content="{StaticResource InsertSqlIcon}" Style="{StaticResource ToolbarIconAction}"
                                             AutomationProperties.Name="Insert SELECT" ToolTip="Insert SELECT for the selected object" Click="InsertSelect" />
                                 </ToolBar>
@@ -536,7 +536,7 @@
                             <Grid>
                                 <TextBox x:Name="ExplorerSearchInput" MinHeight="24" Padding="5,2" VerticalContentAlignment="Center"
                                          IsEnabled="{Binding IsEnabled, ElementName=ObjectTree}" TextChanged="ExplorerSearchChanged"
-                                         PreviewKeyDown="ExplorerSearchKeyDown" AutomationProperties.Name="Find database objects"
+                                         PreviewKeyDown="ExplorerSearchKeyDownAsync" AutomationProperties.Name="Find database objects"
                                          ToolTip="Find tables, views, and schemas in the selected or active database" />
                                 <TextBlock Text="Find objects…" Margin="6,0" VerticalAlignment="Center" IsHitTestVisible="False"
                                            Foreground="{DynamicResource SecondaryInk}">
@@ -559,67 +559,67 @@
                         <TreeView x:Name="ObjectTree" BorderThickness="0" Padding="3,4"
                                   Background="{DynamicResource DocumentSurface}" Foreground="{DynamicResource Ink}"
                                   AutomationProperties.Name="Object Explorer" SelectedItemChanged="OnExplorerSelectionChanged"
-                                  PreviewKeyDown="OpenSelectedExplorerItem"
+                                  PreviewKeyDown="OpenSelectedExplorerItemAsync"
                                   VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                                   ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Auto">
                             <TreeView.Resources>
                                 <ContextMenu x:Key="DatabaseMenu" Opened="OnExplorerMenuOpened">
-                                    <MenuItem Header="_Set Active Database" Tag="Activate" Click="ActivateDatabaseFromMenu" />
+                                    <MenuItem Header="_Set Active Database" Tag="Activate" Click="ActivateDatabaseFromMenuAsync" />
                                     <MenuItem Header="_New Query" Click="NewExplorerQuery" />
-                                    <MenuItem Header="_Create Table…" Tag="TableDesigner" Click="CreateTableFromMenu" />
-                                    <MenuItem Header="_Users and Permissions…" Tag="DatabaseSecurity" Click="OpenSecurityFromMenu" />
+                                    <MenuItem Header="_Create Table…" Tag="TableDesigner" Click="CreateTableFromMenuAsync" />
+                                    <MenuItem Header="_Users and Permissions…" Tag="DatabaseSecurity" Click="OpenSecurityFromMenuAsync" />
                                     <Separator />
-                                    <MenuItem Header="_Drop…" Tag="Drop" Click="DropExplorerObject" />
+                                    <MenuItem Header="_Drop…" Tag="Drop" Click="DropExplorerObjectAsync" />
                                     <MenuItem Header="_Properties…" Tag="Properties" Click="OpenObjectPropertiesFromMenu" />
                                 </ContextMenu>
                                 <ContextMenu x:Key="DatabasesFolderMenu" Opened="OnExplorerMenuOpened">
-                                    <MenuItem Header="New _Database…" Tag="CreateDatabase" Click="CreateExplorerDatabase" />
+                                    <MenuItem Header="New _Database…" Tag="CreateDatabase" Click="CreateExplorerDatabaseAsync" />
                                     <MenuItem Header="_New Query" Click="NewExplorerQuery" />
                                     <Separator />
-                                    <MenuItem Header="_Refresh" Tag="Refresh" Click="RefreshExplorerBranch" />
+                                    <MenuItem Header="_Refresh" Tag="Refresh" Click="RefreshExplorerBranchAsync" />
                                 </ContextMenu>
                                 <ContextMenu x:Key="TablesFolderMenu" Opened="OnExplorerMenuOpened">
-                                    <MenuItem Header="_Create Table…" Tag="TableDesigner" Click="CreateTableFromMenu" />
+                                    <MenuItem Header="_Create Table…" Tag="TableDesigner" Click="CreateTableFromMenuAsync" />
                                     <Separator />
-                                    <MenuItem Header="_Refresh" Tag="Refresh" Click="RefreshExplorerBranch" />
+                                    <MenuItem Header="_Refresh" Tag="Refresh" Click="RefreshExplorerBranchAsync" />
                                 </ContextMenu>
                                 <ContextMenu x:Key="DatabaseObjectMenu" Opened="OnExplorerMenuOpened">
-                                    <MenuItem Header="_Refresh" Tag="Refresh" Click="RefreshExplorerBranch" />
+                                    <MenuItem Header="_Refresh" Tag="Refresh" Click="RefreshExplorerBranchAsync" />
                                     <Separator />
-                                    <MenuItem Header="_Rename…" Tag="Rename" Click="RenameExplorerObject" />
-                                    <MenuItem Header="_Drop…" Tag="Drop" Click="DropExplorerObject" />
+                                    <MenuItem Header="_Rename…" Tag="Rename" Click="RenameExplorerObjectAsync" />
+                                    <MenuItem Header="_Drop…" Tag="Drop" Click="DropExplorerObjectAsync" />
                                     <MenuItem Header="_Properties…" Tag="Properties" Click="OpenObjectPropertiesFromMenu" />
                                 </ContextMenu>
                                 <ContextMenu x:Key="TableMenu" Opened="OnExplorerMenuOpened">
                                     <MenuItem Header="Select Top _100 Rows" Tag="TablePreview" Click="SelectTopRowsFromMenu" />
-                                    <MenuItem Header="_Design…" Tag="TableDesigner" Click="DesignTableFromMenu" />
+                                    <MenuItem Header="_Design…" Tag="TableDesigner" Click="DesignTableFromMenuAsync" />
                                     <Separator />
-                                    <MenuItem Header="_Rename…" Tag="Rename" Click="RenameExplorerObject" />
-                                    <MenuItem Header="_Drop…" Tag="Drop" Click="DropExplorerObject" />
+                                    <MenuItem Header="_Rename…" Tag="Rename" Click="RenameExplorerObjectAsync" />
+                                    <MenuItem Header="_Drop…" Tag="Drop" Click="DropExplorerObjectAsync" />
                                     <MenuItem Tag="TableStatistics" Click="OpenTableStatisticsFromMenu" Visibility="Collapsed" />
                                     <MenuItem Header="_Properties…" Tag="Properties" Click="OpenObjectPropertiesFromMenu" />
                                 </ContextMenu>
                                 <ContextMenu x:Key="TableMemberMenu" Opened="OnExplorerMenuOpened">
-                                    <MenuItem Header="_Rename…" Tag="Rename" Click="RenameExplorerObject" />
-                                    <MenuItem Header="_Drop…" Tag="Drop" Click="DropExplorerObject" />
+                                    <MenuItem Header="_Rename…" Tag="Rename" Click="RenameExplorerObjectAsync" />
+                                    <MenuItem Header="_Drop…" Tag="Drop" Click="DropExplorerObjectAsync" />
                                     <MenuItem Header="_Properties…" Tag="Properties" Click="OpenObjectPropertiesFromMenu" />
                                 </ContextMenu>
                                 <ContextMenu x:Key="CatalogFolderMenu" Opened="OnExplorerMenuOpened">
-                                    <MenuItem Header="_Refresh" Tag="Refresh" Click="RefreshExplorerBranch" />
+                                    <MenuItem Header="_Refresh" Tag="Refresh" Click="RefreshExplorerBranchAsync" />
                                 </ContextMenu>
                                 <ContextMenu x:Key="RoutineMenu" Opened="OnExplorerMenuOpened">
-                                    <MenuItem Header="_View Definition" Click="OpenRoutineDefinitionFromMenu" />
-                                    <MenuItem Header="_Script Changes" Click="ScriptRoutineChangesFromMenu" />
-                                    <MenuItem Header="View De_pendencies" Click="OpenRoutineDependenciesFromMenu" />
+                                    <MenuItem Header="_View Definition" Click="OpenRoutineDefinitionFromMenuAsync" />
+                                    <MenuItem Header="_Script Changes" Click="ScriptRoutineChangesFromMenuAsync" />
+                                    <MenuItem Header="View De_pendencies" Click="OpenRoutineDependenciesFromMenuAsync" />
                                 </ContextMenu>
                                 <ContextMenu x:Key="ServerMenu" Opened="OnExplorerMenuOpened">
                                     <MenuItem Header="Open _Process List" Tag="ProcessList" Click="OpenProcessListFromMenu" />
                                     <MenuItem Header="Open Query P_rofiler" Tag="Profiler" Click="OpenQueryProfilerFromMenu" />
                                     <MenuItem Header="_New Query" Click="NewExplorerQuery" />
-                                    <MenuItem Header="_Users and Permissions…" Tag="Security" Click="OpenSecurityFromMenu" />
+                                    <MenuItem Header="_Users and Permissions…" Tag="Security" Click="OpenSecurityFromMenuAsync" />
                                     <MenuItem Header="Server _Diagnostics…" Tag="Diagnostics" Click="OpenServerDiagnosticsFromMenu" />
                                     <Separator />
-                                    <MenuItem Header="_Disconnect" Click="DisconnectExplorerServer" />
+                                    <MenuItem Header="_Disconnect" Click="DisconnectExplorerServerAsync" />
                                 </ContextMenu>
                                 <Style x:Key="ExplorerRowMenu" TargetType="Grid">
                                     <EventSetter Event="PreviewMouseRightButtonDown" Handler="SelectExplorerRow" />
@@ -676,7 +676,7 @@
                             <TreeView.ItemTemplate>
                                 <HierarchicalDataTemplate ItemsSource="{Binding Children}">
                                     <ContentControl Background="Transparent" Padding="2,2" Focusable="False" IsTabStop="False" ToolTip="{Binding Hint}"
-                                                    MouseDoubleClick="OnExplorerHeaderDoubleClick">
+                                                    MouseDoubleClick="OnExplorerHeaderDoubleClickAsync">
                                         <StackPanel Orientation="Horizontal">
                                             <Path Tag="{Binding IconEngine}" Margin="0,0,5,0">
                                                 <Path.Style>
@@ -779,9 +779,9 @@
                                            Foreground="{DynamicResource SecondaryInk}" AutomationProperties.LiveSetting="Polite" />
                             </StackPanel>
                             <ListBox x:Name="ExplorerSearchResults" BorderThickness="0" Padding="3,0"
-                                     AutomationProperties.Name="Object search results" PreviewKeyDown="ExplorerSearchKeyDown"
+                                     AutomationProperties.Name="Object search results" PreviewKeyDown="ExplorerSearchKeyDownAsync"
                                      ToolTip="Press Enter or double-click to show an object in the tree"
-                                     MouseDoubleClick="RevealExplorerSearchResult"
+                                     MouseDoubleClick="RevealExplorerSearchResultAsync"
                                      ScrollViewer.CanContentScroll="True" VirtualizingPanel.VirtualizationMode="Recycling">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>

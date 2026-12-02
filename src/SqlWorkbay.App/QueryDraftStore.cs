@@ -11,101 +11,101 @@ internal sealed record QueryDraft(Guid Id, int Number, string Sql, SqlFileRefere
 internal sealed record QueryWorkspace(Guid? ActiveDocument, QueryDraft[] Documents, Guid[]? Superseded = null,
     ConnectionPreferences[]? ConnectedServers = null);
 
-internal sealed class QueryDraftStore(string directory) : IDisposable
+internal sealed class QueryDraftStore(string DirectoryPath) : IDisposable
 {
     internal const string SnapshotPattern = "workspace-*.json";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-    private readonly List<Lease> _retired = [];
-    private Lease? _workspace;
+    private readonly List<Lease> Retired = [];
+    private Lease? Workspace;
 
     internal string? ReadError { get; private set; }
 
     internal QueryWorkspace? Load()
     {
-        Directory.CreateDirectory(directory);
-        using var recovery = TryLock(Path.Combine(directory, "recovery.lock"));
-        if (recovery is null)
+        Directory.CreateDirectory(DirectoryPath);
+        using var Recovery = TryLock(Path.Combine(DirectoryPath, "recovery.lock"));
+        if (Recovery is null)
         {
             return null;
         }
 
-        var recovered = new List<(Lease Lease, QueryWorkspace Snapshot)>();
-        foreach (string path in Directory.EnumerateFiles(directory, SnapshotPattern)
+        var Recovered = new List<(Lease Lease, QueryWorkspace Snapshot)>();
+        foreach (string FilePath in Directory.EnumerateFiles(DirectoryPath, SnapshotPattern)
             .OrderByDescending(File.GetLastWriteTimeUtc))
         {
-            if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(path).AsSpan("workspace-".Length), "N", out var id))
+            if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(FilePath).AsSpan("workspace-".Length), "N", out var Id))
             {
                 continue;
             }
 
-            FileStream? fileLock = null;
+            FileStream? FileLock = null;
             try
             {
-                fileLock = TryLock(path + ".lock");
-                if (fileLock is not null && SnapshotFile(path).Load() is { } snapshot)
+                FileLock = TryLock(FilePath + ".lock");
+                if (FileLock is not null && SnapshotFile(FilePath).Load() is { } Snapshot)
                 {
-                    if (snapshot.Documents is null || snapshot.Documents.Any(document =>
-                        document is not { Number: > 0, Sql: not null } || document.Id == Guid.Empty || !Enum.IsDefined(document.Engine) ||
-                        (document.File is { } file && !IsValidFile(file))))
+                    if (Snapshot.Documents?.Any(Document =>
+                        Document is not { Number: > 0, Sql: not null } || Document.Id == Guid.Empty || !Enum.IsDefined(Document.Engine) ||
+                        (Document.File is { } FileValue && !IsValidFile(FileValue))) != false)
                     {
                         throw new JsonException("Invalid query draft.");
                     }
-                    recovered.Add((new Lease(id, path, fileLock), snapshot));
-                    fileLock = null;
+                    Recovered.Add((new Lease(Id, FilePath, FileLock), Snapshot));
+                    FileLock = null;
                 }
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+            catch (Exception Error) when (Error is IOException or UnauthorizedAccessException or JsonException)
             {
-                ReadError ??= $"Could not restore {Path.GetFileName(path)}. {exception.Message}";
+                ReadError ??= $"Could not restore {Path.GetFileName(FilePath)}. {Error.Message}";
             }
             finally
             {
-                fileLock?.Dispose();
+                FileLock?.Dispose();
             }
         }
 
-        var superseded = recovered.SelectMany(item => item.Snapshot.Superseded ?? []).ToHashSet();
-        var current = recovered.Where(item => !superseded.Contains(item.Lease.Id)).ToArray();
-        if (current.Length == 0)
+        var Superseded = Recovered.SelectMany(Item => Item.Snapshot.Superseded ?? []).ToHashSet();
+        var Current = Recovered.Where(Item => !Superseded.Contains(Item.Lease.Id)).ToArray();
+        if (Current.Length == 0)
         {
-            foreach (var item in recovered)
+            foreach (var Item in Recovered)
             {
-                item.Lease.Lock.Dispose();
+                Item.Lease.Lock.Dispose();
             }
             return null;
         }
 
-        _workspace = current[0].Lease;
-        _retired.AddRange(recovered.Select(item => item.Lease).Where(lease => lease != _workspace));
-        return current[0].Snapshot with
+        Workspace = Current[0].Lease;
+        Retired.AddRange(Recovered.Select(Item => Item.Lease).Where(LeaseArgument => LeaseArgument != Workspace));
+        return Current[0].Snapshot with
         {
-            Documents = current.SelectMany(item => item.Snapshot.Documents).DistinctBy(document => document.Id).ToArray()
+            Documents = Current.SelectMany(Item => Item.Snapshot.Documents).DistinctBy(Document => Document.Id).ToArray()
         };
     }
 
-    internal async Task SaveAsync(QueryWorkspace snapshot)
+    internal async Task SaveAsync(QueryWorkspace Snapshot)
     {
-        if (_workspace is null)
+        if (Workspace is null)
         {
-            Directory.CreateDirectory(directory);
-            var id = Guid.NewGuid();
-            string path = Path.Combine(directory, $"workspace-{id:N}.json");
-            _workspace = new Lease(id, path, TryLock(path + ".lock") ?? throw new IOException("The draft file is locked."));
+            Directory.CreateDirectory(DirectoryPath);
+            var Id = Guid.NewGuid();
+            string FilePath = Path.Combine(DirectoryPath, $"workspace-{Id:N}.json");
+            Workspace = new Lease(Id, FilePath, TryLock(FilePath + ".lock") ?? throw new IOException("The draft file is locked."));
         }
 
         // Record replacements in the new snapshot before removing any older copies.
-        await SnapshotFile(_workspace.Path).SaveAsync(snapshot with { Superseded = _retired.Select(lease => lease.Id).ToArray() },
+        await SnapshotFile(Workspace.Path).SaveAsync(Snapshot with { Superseded = Retired.Select(LeaseArgument => LeaseArgument.Id).ToArray() },
             CancellationToken.None).ConfigureAwait(false);
-        for (int i = _retired.Count - 1; i >= 0; i--)
+        for (int I = Retired.Count - 1; I >= 0; I--)
         {
-            var lease = _retired[i];
+            var LeaseValue = Retired[I];
             try
             {
-                File.Delete(lease.Path);
-                lease.Lock.Dispose();
-                _retired.RemoveAt(i);
+                File.Delete(LeaseValue.Path);
+                await LeaseValue.Lock.DisposeAsync().ConfigureAwait(false);
+                Retired.RemoveAt(I);
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception Error) when (Error is IOException or UnauthorizedAccessException)
             {
                 // Recovery can skip this snapshot using the replacement recorded above.
             }
@@ -114,27 +114,27 @@ internal sealed class QueryDraftStore(string directory) : IDisposable
 
     public void Dispose()
     {
-        _workspace?.Lock.Dispose();
-        foreach (var lease in _retired)
+        Workspace?.Lock.Dispose();
+        foreach (var Lease in Retired)
         {
-            lease.Lock.Dispose();
+            Lease.Lock.Dispose();
         }
     }
 
-    private static LocalJsonFile<QueryWorkspace> SnapshotFile(string path) => new(path, JsonOptions, sizeLimit: int.MaxValue);
+    private static LocalJsonFile<QueryWorkspace> SnapshotFile(string Path) => new(Path, JsonOptions, SizeLimit: int.MaxValue);
 
-    private static bool IsValidFile(SqlFileReference file) =>
-        file.Path is not null && Path.IsPathFullyQualified(file.Path) && Enum.IsDefined(file.Encoding) &&
-        file.Hash is { Length: 64 };
+    private static bool IsValidFile(SqlFileReference File) =>
+        File.Path is not null && Path.IsPathFullyQualified(File.Path) && Enum.IsDefined(File.Encoding) &&
+        File.Hash is { Length: 64 };
 
-    private static FileStream? TryLock(string path)
+    private static FileStream? TryLock(string Path)
     {
         try
         {
-            return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, bufferSize: 1,
+            return new FileStream(Path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, bufferSize: 1,
                 FileOptions.DeleteOnClose);
         }
-        catch (IOException exception) when (exception.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021))
+        catch (IOException Exception) when (Exception.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021))
         {
             return null;
         }

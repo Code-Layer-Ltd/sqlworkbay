@@ -12,208 +12,208 @@ internal static partial class SqlQueryFormatter
          "RECURSIVE RETURNING RIGHT SELECT SET THEN TOP TRUE UNION UPDATE USING VALUES WHEN WHERE WINDOW WITH").Split(' '),
         StringComparer.OrdinalIgnoreCase);
 
-    internal static (string Text, int Caret)? Format(string sql, DatabaseEngine engine, int selectionStart, int selectionLength)
+    internal static (string Text, int Caret)? Format(string Sql, DatabaseEngine Engine, int SelectionStart, int SelectionLength)
     {
-        int start = selectionLength == 0 ? 0 : selectionStart;
-        int end = selectionLength == 0 ? sql.Length : selectionStart + selectionLength;
-        var tokens = Tokenize(sql, engine);
-        if (tokens.Length == 0 || !CanFormat(sql, engine, tokens))
+        int Start = SelectionLength == 0 ? 0 : SelectionStart;
+        int End = SelectionLength == 0 ? Sql.Length : SelectionStart + SelectionLength;
+        var Tokens = Tokenize(Sql, Engine);
+        if (Tokens.Length == 0 || !CanFormat(Sql, Engine, Tokens))
         {
             return null;
         }
 
-        var words = new string?[tokens.Length];
-        var keywords = Keywords.GetAlternateLookup<ReadOnlySpan<char>>();
-        for (int i = 0; i < tokens.Length; i++)
+        var Words = new string?[Tokens.Length];
+        var KeywordsValue = Keywords.GetAlternateLookup<ReadOnlySpan<char>>();
+        for (int I = 0; I < Tokens.Length; I++)
         {
-            var token = tokens[i];
-            if ((token.Kind == SqlTokenKind.Keyword || engine == DatabaseEngine.Sqlite && token.Kind == SqlTokenKind.Identifier) &&
-                (i == 0 || !IsNamePrefix(sql, tokens[i - 1])) &&
-                (i + 1 == tokens.Length || !IsSymbol(sql, tokens[i + 1], '.')) &&
-                keywords.TryGetValue(sql.AsSpan(token.Start, token.Length), out string? keyword) &&
-                (engine != DatabaseEngine.MySql || keyword is not ("END" or "FULL" or "OFFSET")))
+            var Token = Tokens[I];
+            if ((Token.Kind == SqlTokenKind.Keyword || (Engine == DatabaseEngine.Sqlite && Token.Kind == SqlTokenKind.Identifier)) &&
+                (I == 0 || !IsNamePrefix(Sql, Tokens[I - 1])) &&
+                (I + 1 == Tokens.Length || !IsSymbol(Sql, Tokens[I + 1], '.')) &&
+                KeywordsValue.TryGetValue(Sql.AsSpan(Token.Start, Token.Length), out string? Keyword) &&
+                (Engine != DatabaseEngine.MySql || Keyword is not ("END" or "FULL" or "OFFSET")))
             {
-                words[i] = keyword;
+                Words[I] = Keyword;
             }
         }
 
-        int first = Array.FindIndex(tokens, token => token.End > start);
-        int afterLast = Array.FindIndex(tokens, token => token.Start >= end);
-        afterLast = afterLast < 0 ? tokens.Length : afterLast;
+        int First = Array.FindIndex(Tokens, Token => Token.End > Start);
+        int AfterLast = Array.FindIndex(Tokens, Token => Token.Start >= End);
+        AfterLast = AfterLast < 0 ? Tokens.Length : AfterLast;
         // Tokenize the whole tab so a selection cannot expose text inside a literal or comment as SQL.
-        if (first < 0 || first >= afterLast || tokens[first].Start < start || tokens[afterLast - 1].End > end)
+        if (First < 0 || First >= AfterLast || Tokens[First].Start < Start || Tokens[AfterLast - 1].End > End)
         {
             return null;
         }
 
-        var clauseLayout = FindClauseLayout(sql, engine, tokens, words);
-        var operatorGaps = FindOperatorGaps(sql, tokens);
-        var formatted = new StringBuilder(sql.Length);
-        var parentheses = new Stack<bool>();
-        int queryDepth = 0;
-        int clauseDepth = 0;
-        int caret = selectionStart;
-        string newline = PreferredNewline(sql);
-        for (int i = 0; i < tokens.Length; i++)
+        var ClauseLayout = FindClauseLayout(Sql, Engine, Tokens, Words);
+        var OperatorGaps = FindOperatorGaps(Sql, Tokens);
+        var Formatted = new StringBuilder(Sql.Length);
+        var Parentheses = new Stack<bool>();
+        int QueryDepth = 0;
+        int ClauseDepth = 0;
+        int Caret = SelectionStart;
+        string Newline = PreferredNewline(Sql);
+        for (int I = 0; I < Tokens.Length; I++)
         {
-            var token = tokens[i];
-            var content = sql.AsSpan(token.Start, token.Length);
-            string? word = words[i];
-            var layout = clauseLayout[i];
-            clauseDepth += layout.IndentChange;
-            bool closingQuery = IsSymbol(sql, token, ')') && parentheses.TryPop(out bool query) && query;
-            if (closingQuery)
+            var Token = Tokens[I];
+            var Content = Sql.AsSpan(Token.Start, Token.Length);
+            string? Word = Words[I];
+            var Layout = ClauseLayout[I];
+            ClauseDepth += Layout.IndentChange;
+            bool ClosingQuery = IsSymbol(Sql, Token, ')') && Parentheses.TryPop(out bool Query) && Query;
+            if (ClosingQuery)
             {
-                queryDepth--;
+                QueryDepth--;
             }
 
-            if (i > 0)
+            if (I > 0)
             {
-                var previous = tokens[i - 1];
-                var gap = sql.AsSpan(previous.End, token.Start - previous.End);
-                int gapStart = formatted.Length;
-                bool selected = i > first && i < afterLast;
-                if (!selected || token.Kind == SqlTokenKind.Comment || token.Kind == SqlTokenKind.BatchSeparator)
+                var Previous = Tokens[I - 1];
+                var Gap = Sql.AsSpan(Previous.End, Token.Start - Previous.End);
+                int GapStart = Formatted.Length;
+                bool Selected = I > First && I < AfterLast;
+                if (!Selected || Token.Kind == SqlTokenKind.Comment || Token.Kind == SqlTokenKind.BatchSeparator)
                 {
-                    formatted.Append(gap);
+                    Formatted.Append(Gap);
                 }
-                else if (layout.Gap == ClauseGap.Indented || closingQuery || (parentheses.Count == 0 || parentheses.Peek()) &&
-                    (StartsClause(sql, tokens, words, i) || IsSymbol(sql, previous, '(') || IsSymbol(sql, previous, ';')))
+                else if (Layout.Gap == ClauseGap.Indented || ClosingQuery || ((Parentheses.Count == 0 || Parentheses.Peek()) &&
+                    (StartsClause(Sql, Tokens, Words, I) || IsSymbol(Sql, Previous, '(') || IsSymbol(Sql, Previous, ';'))))
                 {
-                    int lastBreak = gap.LastIndexOfAny('\r', '\n');
-                    formatted.Append(lastBreak < 0 ? newline : gap[..(lastBreak + 1)]);
-                    formatted.Append('\t', Math.Min(queryDepth + clauseDepth, 16));
+                    int LastBreak = Gap.LastIndexOfAny('\r', '\n');
+                    Formatted.Append(LastBreak < 0 ? Newline : Gap[..(LastBreak + 1)]);
+                    Formatted.Append('\t', Math.Min(QueryDepth + ClauseDepth, 16));
                 }
-                else if (layout.Gap is ClauseGap.Inline or ClauseGap.Tight && previous.Kind != SqlTokenKind.Comment)
+                else if (Layout.Gap is ClauseGap.Inline or ClauseGap.Tight && Previous.Kind != SqlTokenKind.Comment)
                 {
-                    if (layout.Gap == ClauseGap.Inline)
+                    if (Layout.Gap == ClauseGap.Inline)
                     {
-                        formatted.Append(' ');
+                        Formatted.Append(' ');
                     }
                 }
-                else if (gap.ContainsAny('\r', '\n') || previous.Kind == SqlTokenKind.Comment)
+                else if (Gap.ContainsAny('\r', '\n') || Previous.Kind == SqlTokenKind.Comment)
                 {
-                    formatted.Append(gap);
+                    Formatted.Append(Gap);
                 }
-                else if (!IsSymbol(sql, token, ',') && !IsSymbol(sql, token, ';') && !IsSymbol(sql, token, ')') &&
-                    !IsSymbol(sql, previous, '(') && (!gap.IsEmpty || IsSymbol(sql, previous, ',') || operatorGaps[i]))
+                else if (!IsSymbol(Sql, Token, ',') && !IsSymbol(Sql, Token, ';') && !IsSymbol(Sql, Token, ')') &&
+                    !IsSymbol(Sql, Previous, '(') && (!Gap.IsEmpty || IsSymbol(Sql, Previous, ',') || OperatorGaps[I]))
                 {
-                    formatted.Append(' ');
+                    Formatted.Append(' ');
                 }
 
-                if (selectionLength == 0 && selectionStart > previous.End && selectionStart < token.Start)
+                if (SelectionLength == 0 && SelectionStart > Previous.End && SelectionStart < Token.Start)
                 {
-                    caret = gapStart + Math.Min(selectionStart - previous.End, formatted.Length - gapStart);
+                    Caret = GapStart + Math.Min(SelectionStart - Previous.End, Formatted.Length - GapStart);
                 }
             }
             else
             {
-                formatted.Append(sql.AsSpan(0, token.Start));
+                Formatted.Append(Sql.AsSpan(0, Token.Start));
             }
 
-            if (selectionLength == 0 && selectionStart >= token.Start && selectionStart <= token.End)
+            if (SelectionLength == 0 && SelectionStart >= Token.Start && SelectionStart <= Token.End)
             {
-                caret = formatted.Length + selectionStart - token.Start;
+                Caret = Formatted.Length + SelectionStart - Token.Start;
             }
-            formatted.Append(i >= first && i < afterLast && word is not null ? word : content);
+            Formatted.Append(I >= First && I < AfterLast && Word is not null ? Word : Content);
 
-            if (IsSymbol(sql, token, '('))
+            if (IsSymbol(Sql, Token, '('))
             {
-                bool subquery = StartsSubquery(tokens, words, i);
-                parentheses.Push(subquery);
-                if (subquery)
+                bool Subquery = StartsSubquery(Tokens, Words, I);
+                Parentheses.Push(Subquery);
+                if (Subquery)
                 {
-                    queryDepth++;
+                    QueryDepth++;
                 }
             }
-            else if (token.Kind == SqlTokenKind.BatchSeparator)
+            else if (Token.Kind == SqlTokenKind.BatchSeparator)
             {
-                parentheses.Clear();
-                queryDepth = 0;
+                Parentheses.Clear();
+                QueryDepth = 0;
             }
         }
 
-        int lastEnd = tokens[^1].End;
-        if (selectionLength == 0 && selectionStart > lastEnd)
+        int LastEnd = Tokens[^1].End;
+        if (SelectionLength == 0 && SelectionStart > LastEnd)
         {
-            caret = formatted.Length + selectionStart - lastEnd;
+            Caret = Formatted.Length + SelectionStart - LastEnd;
         }
-        formatted.Append(sql.AsSpan(lastEnd));
-        string result = formatted.ToString();
-        if (result == sql)
+        Formatted.Append(Sql.AsSpan(LastEnd));
+        string Result = Formatted.ToString();
+        if (Result == Sql)
         {
             return null;
         }
 
         // Reject layout changes that split or merge tokens or turn a word into a line-oriented client command.
-        var formattedTokens = Tokenize(result, engine);
-        if (!HasSameTokens(sql, tokens, result, formattedTokens, words, first, afterLast) || !CanFormat(result, engine, formattedTokens))
+        var FormattedTokens = Tokenize(Result, Engine);
+        if (!HasSameTokens(Sql, Tokens, Result, FormattedTokens, Words, First, AfterLast) || !CanFormat(Result, Engine, FormattedTokens))
         {
             return null;
         }
 
-        return (result, caret);
+        return (Result, Caret);
     }
 
-    private static SqlToken[] Tokenize(string sql, DatabaseEngine engine) => engine == DatabaseEngine.Sqlite
-        ? SqliteStatements.TokenizeForFormatting(sql, default)
-        : DatabaseProviders.Get(engine).Dialect.Tokenize(sql, default);
+    private static SqlToken[] Tokenize(string Sql, DatabaseEngine Engine) => Engine == DatabaseEngine.Sqlite
+        ? SqliteStatements.TokenizeForFormatting(Sql, default)
+        : DatabaseProviders.Get(Engine).Dialect.Tokenize(Sql, default);
 
-    private static bool CanFormat(string sql, DatabaseEngine engine, SqlToken[] tokens)
+    private static bool CanFormat(string Sql, DatabaseEngine Engine, SqlToken[] Tokens)
     {
-        int end = 0;
-        bool statementStart = true;
-        bool copyStatement = false;
-        foreach (var token in tokens)
+        int End = 0;
+        bool StatementStart = true;
+        bool CopyStatement = false;
+        foreach (var Token in Tokens)
         {
-            var content = sql.AsSpan(token.Start, token.Length);
-            if (token.Start < end)
+            var Content = Sql.AsSpan(Token.Start, Token.Length);
+            if (Token.Start < End)
             {
                 return false;
             }
-            var gap = sql.AsSpan(end, token.Start - end);
-            if (!IsWhitespace(gap) ||
-                !token.Complete && (token.Kind != SqlTokenKind.Comment || content.StartsWith("/*", StringComparison.Ordinal)))
+            var Gap = Sql.AsSpan(End, Token.Start - End);
+            if (!IsWhitespace(Gap) ||
+                (!Token.Complete && (Token.Kind != SqlTokenKind.Comment || Content.StartsWith("/*", StringComparison.Ordinal))))
             {
                 return false;
             }
-            end = token.End;
-            if (token.Kind == SqlTokenKind.Comment)
+            End = Token.End;
+            if (Token.Kind == SqlTokenKind.Comment)
             {
                 continue;
             }
 
-            if (engine == DatabaseEngine.PostgreSql && statementStart)
+            if (Engine == DatabaseEngine.PostgreSql && StatementStart)
             {
-                copyStatement = SqlStatementLocator.IsWord(sql, token, "COPY");
+                CopyStatement = SqlStatementLocator.IsWord(Sql, Token, "COPY");
             }
             // Client commands and raw COPY input have their own rules for whitespace and line endings.
-            if (engine == DatabaseEngine.MySql && ((statementStart || gap.ContainsAny('\r', '\n')) &&
-                    SqlStatementLocator.IsWord(sql, token, "DELIMITER") || IsSymbol(sql, token, '\\')) ||
-                engine == DatabaseEngine.PostgreSql && (IsSymbol(sql, token, '\\') ||
-                    copyStatement && SqlStatementLocator.IsWord(sql, token, "STDIN")) ||
-                engine == DatabaseEngine.SqlServer && (IsSymbol(sql, token, ':') || content.StartsWith("$(", StringComparison.Ordinal)))
+            if ((Engine == DatabaseEngine.MySql && (((StatementStart || Gap.ContainsAny('\r', '\n')) &&
+                    SqlStatementLocator.IsWord(Sql, Token, "DELIMITER")) || IsSymbol(Sql, Token, '\\'))) ||
+                (Engine == DatabaseEngine.PostgreSql && (IsSymbol(Sql, Token, '\\') ||
+                    (CopyStatement && SqlStatementLocator.IsWord(Sql, Token, "STDIN")))) ||
+                (Engine == DatabaseEngine.SqlServer && (IsSymbol(Sql, Token, ':') || Content.StartsWith("$(", StringComparison.Ordinal))))
             {
                 return false;
             }
 
             // A session can change whether a backslash escapes a regular string's quote.
-            if (token.Kind == SqlTokenKind.String && (engine == DatabaseEngine.MySql ||
-                engine == DatabaseEngine.PostgreSql && content[0] == '\'') && HasEscapedQuote(content))
+            if (Token.Kind == SqlTokenKind.String && (Engine == DatabaseEngine.MySql ||
+                (Engine == DatabaseEngine.PostgreSql && Content[0] == '\'')) && HasEscapedQuote(Content))
             {
                 return false;
             }
-            statementStart = IsSymbol(sql, token, ';') || token.Kind == SqlTokenKind.BatchSeparator;
+            StatementStart = IsSymbol(Sql, Token, ';') || Token.Kind == SqlTokenKind.BatchSeparator;
         }
-        return IsWhitespace(sql.AsSpan(end));
+        return IsWhitespace(Sql.AsSpan(End));
     }
 
-    private static bool HasEscapedQuote(ReadOnlySpan<char> text)
+    private static bool HasEscapedQuote(ReadOnlySpan<char> Text)
     {
         // The delimiter is the first character in an ordinary quoted string.
-        for (int i = 1; i + 1 < text.Length; i++)
+        for (int I = 1; I + 1 < Text.Length; I++)
         {
-            if (text[i] == '\\' && text[++i] == text[0])
+            if (Text[I] == '\\' && Text[++I] == Text[0])
             {
                 return true;
             }
@@ -221,90 +221,90 @@ internal static partial class SqlQueryFormatter
         return false;
     }
 
-    private static bool IsWhitespace(ReadOnlySpan<char> text) => !text.ContainsAnyExcept(" \t\r\n\f\v");
+    private static bool IsWhitespace(ReadOnlySpan<char> Text) => !Text.ContainsAnyExcept(" \t\r\n\f\v");
 
-    private static bool StartsClause(string sql, SqlToken[] tokens, string?[] words, int i) => words[i] switch
+    private static bool StartsClause(string Sql, SqlToken[] Tokens, string?[] Words, int I) => Words[I] switch
     {
-        "FROM" => words[i - 1] != "DISTINCT" || !(i >= 2 && words[i - 2] == "IS" ||
-            i >= 3 && words[i - 2] == "NOT" && words[i - 3] == "IS"),
+        "FROM" => Words[I - 1] != "DISTINCT" || !((I >= 2 && Words[I - 2] == "IS") ||
+            (I >= 3 && Words[I - 2] == "NOT" && Words[I - 3] == "IS")),
         "WHERE" or "HAVING" or "LIMIT" or "OFFSET" or "FETCH" or "RETURNING" or "VALUES" or "SET" or
             "UNION" or "INTERSECT" or "EXCEPT" => true,
-        "SELECT" or "INSERT" or "UPDATE" or "DELETE" => IsSymbol(sql, tokens[i - 1], ')'),
-        "GROUP" or "ORDER" => i + 1 < words.Length && words[i + 1] == "BY",
-        "JOIN" => words[i - 1] is not ("LEFT" or "RIGHT" or "FULL" or "INNER" or "OUTER" or "CROSS" or "NATURAL"),
-        "LEFT" or "RIGHT" or "FULL" or "INNER" or "CROSS" or "NATURAL" => words[i - 1] != "NATURAL" && IsJoin(words, i),
+        "SELECT" or "INSERT" or "UPDATE" or "DELETE" => IsSymbol(Sql, Tokens[I - 1], ')'),
+        "GROUP" or "ORDER" => I + 1 < Words.Length && Words[I + 1] == "BY",
+        "JOIN" => Words[I - 1] is not ("LEFT" or "RIGHT" or "FULL" or "INNER" or "OUTER" or "CROSS" or "NATURAL"),
+        "LEFT" or "RIGHT" or "FULL" or "INNER" or "CROSS" or "NATURAL" => Words[I - 1] != "NATURAL" && IsJoin(Words, I),
         _ => false
     };
 
-    private static bool IsJoin(string?[] words, int i)
+    private static bool IsJoin(string?[] Words, int I)
     {
-        int next = i + 1;
-        if (next < words.Length && words[i] == "NATURAL" && words[next] is "LEFT" or "RIGHT" or "FULL" or "INNER")
+        int Next = I + 1;
+        if (Next < Words.Length && Words[I] == "NATURAL" && Words[Next] is "LEFT" or "RIGHT" or "FULL" or "INNER")
         {
-            next++;
+            Next++;
         }
-        if (next < words.Length && words[next] == "OUTER")
+        if (Next < Words.Length && Words[Next] == "OUTER")
         {
-            next++;
+            Next++;
         }
-        return next < words.Length && words[next] == "JOIN";
+        return Next < Words.Length && Words[Next] == "JOIN";
     }
 
-    private static bool[] FindOperatorGaps(string sql, SqlToken[] tokens)
+    private static bool[] FindOperatorGaps(string Sql, SqlToken[] Tokens)
     {
-        var gaps = new bool[tokens.Length];
-        for (int i = 0; i < tokens.Length; i++)
+        var Gaps = new bool[Tokens.Length];
+        for (int I = 0; I < Tokens.Length; I++)
         {
-            if (!IsOperator(tokens[i]))
+            if (!IsOperator(Tokens[I]))
             {
                 continue;
             }
-            int first = i;
-            while (i + 1 < tokens.Length && tokens[i].End == tokens[i + 1].Start && IsOperator(tokens[i + 1]))
+            int First = I;
+            while (I + 1 < Tokens.Length && Tokens[I].End == Tokens[I + 1].Start && IsOperator(Tokens[I + 1]))
             {
-                i++;
+                I++;
             }
-            var text = sql.AsSpan(tokens[first].Start, tokens[i].End - tokens[first].Start);
-            if (text is "=" or ">" or "<" or ">=" or "<=" or "<>" or "!=" or "<=>" or ":=" or "==")
+            var Text = Sql.AsSpan(Tokens[First].Start, Tokens[I].End - Tokens[First].Start);
+            if (Text is "=" or ">" or "<" or ">=" or "<=" or "<>" or "!=" or "<=>" or ":=" or "==")
             {
-                gaps[first] = true;
-                if (i + 1 < tokens.Length)
+                Gaps[First] = true;
+                if (I + 1 < Tokens.Length)
                 {
-                    gaps[i + 1] = true;
+                    Gaps[I + 1] = true;
                 }
             }
         }
-        return gaps;
+        return Gaps;
 
-        bool IsOperator(SqlToken token) => token.Kind == SqlTokenKind.Symbol &&
-            !sql.AsSpan(token.Start, token.Length).ContainsAnyExcept("!<>=~:+-*/%|&^#?@");
+        bool IsOperator(SqlToken Token) => Token.Kind == SqlTokenKind.Symbol &&
+            !Sql.AsSpan(Token.Start, Token.Length).ContainsAnyExcept("!<>=~:+-*/%|&^#?@");
     }
 
-    private static bool IsSymbol(string sql, SqlToken token, char symbol) =>
-        token.Kind == SqlTokenKind.Symbol && token.Length == 1 && sql[token.Start] == symbol;
+    private static bool IsSymbol(string Sql, SqlToken Token, char Symbol) =>
+        Token.Kind == SqlTokenKind.Symbol && Token.Length == 1 && Sql[Token.Start] == Symbol;
 
-    private static bool IsNamePrefix(string sql, SqlToken token) =>
-        token.Kind == SqlTokenKind.Symbol && token.Length == 1 && sql[token.Start] is '.' or ':' or '@' or '$';
+    private static bool IsNamePrefix(string Sql, SqlToken Token) =>
+        Token.Kind == SqlTokenKind.Symbol && Token.Length == 1 && Sql[Token.Start] is '.' or ':' or '@' or '$';
 
-    private static string PreferredNewline(string sql)
+    private static string PreferredNewline(string Sql)
     {
-        int index = sql.AsSpan().IndexOfAny('\r', '\n');
-        return index >= 0 && sql[index] == '\n' ? "\n" : "\r\n";
+        int Index = Sql.AsSpan().IndexOfAny('\r', '\n');
+        return Index >= 0 && Sql[Index] == '\n' ? "\n" : "\r\n";
     }
 
-    private static bool HasSameTokens(string original, SqlToken[] before, string formatted, SqlToken[] after,
-        string?[] words, int first, int afterLast)
+    private static bool HasSameTokens(string Original, SqlToken[] Before, string Formatted, SqlToken[] After,
+        string?[] Words, int First, int AfterLast)
     {
-        if (before.Length != after.Length)
+        if (Before.Length != After.Length)
         {
             return false;
         }
-        for (int i = 0; i < before.Length; i++)
+        for (int I = 0; I < Before.Length; I++)
         {
-            ReadOnlySpan<char> expected = i >= first && i < afterLast && words[i] is { } word
-                ? word : original.AsSpan(before[i].Start, before[i].Length);
-            if (before[i].Kind != after[i].Kind || before[i].Complete != after[i].Complete ||
-                !formatted.AsSpan(after[i].Start, after[i].Length).SequenceEqual(expected))
+            ReadOnlySpan<char> Expected = I >= First && I < AfterLast && Words[I] is { } Word
+                ? Word : Original.AsSpan(Before[I].Start, Before[I].Length);
+            if (Before[I].Kind != After[I].Kind || Before[I].Complete != After[I].Complete ||
+                !Formatted.AsSpan(After[I].Start, After[I].Length).SequenceEqual(Expected))
             {
                 return false;
             }

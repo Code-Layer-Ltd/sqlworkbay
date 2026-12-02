@@ -4,140 +4,140 @@ using SqlWorkbay.Core;
 
 namespace SqlWorkbay.App;
 
-internal sealed class ResultPageStore(int columnCount) : IDisposable
+internal sealed class ResultPageStore(int ColumnCount) : IDisposable
 {
     private const int RowsPerPage = 500;
     private const int BytesPerPage = 2 * 1024 * 1024;
-    private readonly Lock _sync = new();
-    private readonly List<Page> _pages = [new Page(0, 0)];
-    private FileStream? _stream;
-    private BinaryWriter? _writer;
-    private long _totalRows;
-    private bool _disposed;
+    private readonly Lock Sync = new();
+    private readonly List<Page> Pages = [new Page(0, 0)];
+    private FileStream? Stream;
+    private BinaryWriter? Writer;
+    private long TotalRows;
+    private bool Disposed;
 
-    internal PageWrite Append(IReadOnlyList<ResultRow> rows)
+    internal PageWrite Append(IReadOnlyList<ResultRow> Rows)
     {
-        lock (_sync)
+        lock (Sync)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            int firstPageRows = 0;
-            foreach (var row in rows)
+            ObjectDisposedException.ThrowIf(Disposed, this);
+            int FirstPageRows = 0;
+            foreach (var Row in Rows)
             {
-                var page = _pages[^1];
-                if (page.Count == RowsPerPage || page.Count > 0 && page.Bytes + row.EstimatedBytes > BytesPerPage)
+                var PageValue = Pages[^1];
+                if (PageValue.Count == RowsPerPage || (PageValue.Count > 0 && PageValue.Bytes + Row.EstimatedBytes > BytesPerPage))
                 {
-                    if (_stream is null)
+                    if (Stream is null)
                     {
-                        string path = Path.Combine(Path.GetTempPath(), $"sqlworkbay-result-{Guid.NewGuid():N}.tmp");
-                        _stream = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None,
+                        string FilePath = Path.Combine(Path.GetTempPath(), $"sqlworkbay-result-{Guid.NewGuid():N}.tmp");
+                        Stream = new FileStream(FilePath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None,
                             bufferSize: 64 * 1024, FileOptions.DeleteOnClose);
-                        _writer = new BinaryWriter(_stream, Encoding.UTF8, leaveOpen: true);
+                        Writer = new BinaryWriter(Stream, Encoding.UTF8, leaveOpen: true);
                     }
 
-                    page = new Page(_totalRows, _stream.Position);
-                    _pages.Add(page);
+                    PageValue = new Page(TotalRows, Stream.Position);
+                    Pages.Add(PageValue);
                 }
 
-                if (_writer is null)
+                if (Writer is null)
                 {
-                    firstPageRows++;
+                    FirstPageRows++;
                 }
                 else
                 {
-                    for (int ordinal = 0; ordinal < columnCount; ordinal++)
+                    for (int Ordinal = 0; Ordinal < ColumnCount; Ordinal++)
                     {
-                        string? value = row[ordinal];
-                        _writer.Write(value is null ? (byte)0 : row.IsTruncated(ordinal) ? (byte)2 : (byte)1);
-                        if (value is not null)
+                        string? Value = Row[Ordinal];
+                        Writer.Write(Value is null ? (byte)0 : Row.IsTruncated(Ordinal) ? (byte)2 : (byte)1);
+                        if (Value is not null)
                         {
-                            _writer.Write(value);
+                            Writer.Write(Value);
                         }
                     }
                 }
 
-                page.Count++;
-                page.Bytes += row.EstimatedBytes;
-                _totalRows++;
+                PageValue.Count++;
+                PageValue.Bytes += Row.EstimatedBytes;
+                TotalRows++;
             }
 
-            return new PageWrite(firstPageRows, _pages.Count, _totalRows);
+            return new PageWrite(FirstPageRows, Pages.Count, TotalRows);
         }
     }
 
-    internal StoredPage ReadPage(int pageIndex)
+    internal StoredPage ReadPage(int PageIndex)
     {
-        lock (_sync)
+        lock (Sync)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            ArgumentOutOfRangeException.ThrowIfLessThan(pageIndex, 1);
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(pageIndex, _pages.Count);
-            var stream = _stream!;
-            var page = _pages[pageIndex];
-            _writer!.Flush();
-            long end = stream.Position;
+            ObjectDisposedException.ThrowIf(Disposed, this);
+            ArgumentOutOfRangeException.ThrowIfLessThan(PageIndex, 1);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(PageIndex, Pages.Count);
+            var StreamValue = Stream!;
+            var Page = Pages[PageIndex];
+            Writer!.Flush();
+            long End = StreamValue.Position;
             try
             {
-                stream.Position = page.FileOffset;
-                using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
-                var rows = new ResultRow[page.Count];
-                for (int index = 0; index < rows.Length; index++)
+                StreamValue.Position = Page.FileOffset;
+                using var Reader = new BinaryReader(StreamValue, Encoding.UTF8, leaveOpen: true);
+                var Rows = new ResultRow[Page.Count];
+                for (int Index = 0; Index < Rows.Length; Index++)
                 {
-                    var values = new string?[columnCount];
-                    bool[]? truncated = null;
-                    for (int ordinal = 0; ordinal < columnCount; ordinal++)
+                    var Values = new string?[ColumnCount];
+                    bool[]? Truncated = null;
+                    for (int Ordinal = 0; Ordinal < ColumnCount; Ordinal++)
                     {
-                        byte flags = reader.ReadByte();
-                        values[ordinal] = flags == 0 ? null : reader.ReadString();
-                        if (flags == 2)
+                        byte Flags = Reader.ReadByte();
+                        Values[Ordinal] = Flags == 0 ? null : Reader.ReadString();
+                        if (Flags == 2)
                         {
-                            (truncated ??= new bool[columnCount])[ordinal] = true;
+                            (Truncated ??= new bool[ColumnCount])[Ordinal] = true;
                         }
                     }
-                    rows[index] = new ResultRow(values, truncated);
+                    Rows[Index] = new ResultRow(Values, Truncated);
                 }
 
-                return new StoredPage(page.FirstRow, rows);
+                return new StoredPage(Page.FirstRow, Rows);
             }
             finally
             {
-                stream.Position = end;
+                StreamValue.Position = End;
             }
         }
     }
 
     internal void Flush()
     {
-        lock (_sync)
+        lock (Sync)
         {
-            _writer?.Flush();
+            Writer?.Flush();
         }
     }
 
     public void Dispose()
     {
-        lock (_sync)
+        lock (Sync)
         {
-            if (_disposed)
+            if (Disposed)
             {
                 return;
             }
 
-            _disposed = true;
+            Disposed = true;
             try
             {
-                _writer?.Dispose();
+                Writer?.Dispose();
             }
             finally
             {
-                _stream?.Dispose();
+                Stream?.Dispose();
             }
         }
     }
 
-    private sealed class Page(long firstRow, long fileOffset)
+    private sealed class Page(long FirstRowArgument, long FileOffsetArgument)
     {
-        internal long FirstRow { get; } = firstRow;
-        internal long FileOffset { get; } = fileOffset;
+        internal long FirstRow { get; } = FirstRowArgument;
+        internal long FileOffset { get; } = FileOffsetArgument;
         internal int Count { get; set; }
         internal int Bytes { get; set; }
     }

@@ -76,7 +76,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <TabControl x:Name="OutputTabs" SelectionChanged="ShowSelectedOutput" AutomationProperties.Name="Query output tabs">
+            <TabControl x:Name="OutputTabs" SelectionChanged="ShowSelectedOutputAsync" AutomationProperties.Name="Query output tabs">
                 <TabControl.Template>
                     <ControlTemplate TargetType="TabControl">
                         <WrapPanel IsItemsHost="True" KeyboardNavigation.TabNavigation="Local" />
@@ -93,13 +93,13 @@
                                 BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
                             <DockPanel>
                                 <StackPanel x:Name="PageNavigation" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
-                                    <Button x:Name="PreviousPageButton" Content="‹" MinWidth="24" Click="PreviousPage"
+                                    <Button x:Name="PreviousPageButton" Content="‹" MinWidth="24" Click="PreviousPageAsync"
                                             Style="{StaticResource ToolbarAction}" ToolTip="Previous result page" AutomationProperties.Name="Previous result page" />
                                     <TextBox x:Name="PageNumberInput" Width="48" Padding="3,0" TextAlignment="Center"
-                                             VerticalContentAlignment="Center" KeyDown="JumpToPage" MaxLength="10"
+                                             VerticalContentAlignment="Center" KeyDown="JumpToPageAsync" MaxLength="10"
                                              AutomationProperties.Name="Result page number" ToolTip="Enter a page number and press Enter" />
                                     <TextBlock x:Name="PageTotal" Margin="6,0" VerticalAlignment="Center" />
-                                    <Button x:Name="NextPageButton" Content="›" MinWidth="24" Click="NextPage"
+                                    <Button x:Name="NextPageButton" Content="›" MinWidth="24" Click="NextPageAsync"
                                             Style="{StaticResource ToolbarAction}" ToolTip="Next result page" AutomationProperties.Name="Next result page" />
                                 </StackPanel>
                                 <TextBlock x:Name="ResultCaption" Text="Run a query to see its results." VerticalAlignment="Center"
@@ -119,7 +119,7 @@
                                         <Button x:Name="DiscardEditsButton" Content="_Discard Edits" Style="{StaticResource WorkbayButton}"
                                                 MinHeight="24" Click="DiscardEdits" Margin="0,0,6,0" />
                                         <Button x:Name="PreviewEditsButton" Content="_Preview…" Style="{StaticResource PrimaryButton}"
-                                                MinHeight="24" Click="PreviewEdits" />
+                                                MinHeight="24" Click="PreviewEditsAsync" />
                                     </WrapPanel>
                                     <TextBlock x:Name="EditTarget" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                                Margin="0,0,8,0" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
@@ -131,7 +131,7 @@
                         <DataGrid x:Name="ResultsGrid" BorderThickness="0" Background="{DynamicResource DocumentSurface}"
                                   RowBackground="{DynamicResource DocumentSurface}"
                                   AlternatingRowBackground="{DynamicResource AlternateRow}" RowHeight="25" ColumnHeaderHeight="28"
-                                  AutoGenerateColumns="False" EnableRowVirtualization="True" BeginningEdit="BeginResultCellEdit"
+                                  AutoGenerateColumns="False" EnableRowVirtualization="True" BeginningEdit="BeginResultCellEditAsync"
                                   CellEditEnding="OnResultCellEditEnding"
                                   EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling"
                                   ScrollViewer.CanContentScroll="True" CanUserSortColumns="False"
@@ -144,7 +144,7 @@
                                     <MenuItem Header="_Copy" Command="Copy"
                                               CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                     <MenuItem Header="_Edit Value" InputGestureText="F2" Click="EditCellFromMenu" />
-                                    <MenuItem Header="Set to _NULL" Click="SetNullFromMenu" />
+                                    <MenuItem Header="Set to _NULL" Click="SetNullFromMenuAsync" />
                                 </ContextMenu>
                             </DataGrid.ContextMenu>
                             <DataGrid.ColumnHeaderStyle>
