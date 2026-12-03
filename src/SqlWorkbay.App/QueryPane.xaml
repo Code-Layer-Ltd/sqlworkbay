@@ -59,7 +59,7 @@
                     </DockPanel>
                 </StackPanel>
             </Border>
-            <local:SqlQueryEditor x:Name="Editor" Style="{StaticResource WorkbayTextBox}"
+            <local:SqlQueryEditor x:Name="EditorControl" Style="{StaticResource WorkbayTextBox}"
                      FontFamily="Cascadia Mono, Consolas" FontSize="15" Foreground="{DynamicResource Ink}"
                      BorderThickness="0" Padding="12,10" AcceptsReturn="True" AcceptsTab="True" AllowDrop="True"
                      HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"

@@ -45,7 +45,7 @@ public partial class MainWindow
         {
             var Engine = LastConnection?.Engine ?? DatabaseProviders.DefaultEngine;
             AddQuery(new QueryDraft(Guid.NewGuid(), ++QueryNumber, DatabaseProviders.Get(Engine).Sample,
-                Engine: Engine));
+                Engine: Engine), Activate: false);
         }
         else
         {
@@ -57,12 +57,13 @@ public partial class MainWindow
                 var Draft = TabNumbers.Add(Document.Number) ? Document : Document with { Number = ++QueryNumber };
                 AddQuery(Draft, Activate: false);
             }
-
-            var Preferred = WorkspaceTabs.FirstOrDefault(Tab => Tab.Content is QueryPane Query &&
-                Query.DocumentId == Workspace.ActiveDocument);
-            QueryTabs.SelectedItem = Preferred ?? WorkspaceTabs.FirstOrDefault();
         }
 
+        var Preferred = WorkspaceTabs.FirstOrDefault(Tab => Tab.Content is QueryPane Query &&
+            Query.DocumentId == Workspace?.ActiveDocument);
+        // Publish the full tab list, then initialize the selected editor through the normal selection path.
+        QueryTabs.ItemsSource = WorkspaceTabs;
+        QueryTabs.SelectedItem = Preferred ?? WorkspaceTabs.FirstOrDefault();
         if (Error is not null)
         {
             ReportStartupIssue("Query draft recovery failed", Error);
@@ -277,7 +278,7 @@ public partial class MainWindow
             {
                 throw new IOException("This query file is already open in another tab.");
             }
-            string Sql = Query.Editor.Text;
+            string Sql = Query.SqlText;
             var Original = !SaveAs && IsDocumentPath(Query, FullPath) ? Query.DocumentFile : null;
             var Saved = await Task.Run(() => SqlQueryFile.SaveAsync(FullPath, Sql, Original, Token), Token);
             Query.MarkFileSaved(Saved, Sql);

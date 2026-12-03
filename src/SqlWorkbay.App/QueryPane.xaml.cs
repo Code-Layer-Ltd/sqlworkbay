@@ -31,27 +31,89 @@ public partial class QueryPane : UserControl
     private long PageFirstRow;
     private int PageRowCount;
     private string? SelectedDatabase;
+    private string? PendingSql;
+    private bool WrapEditor;
+    private bool ReadOnlyEditor;
 
     internal QueryPane(QueryDraft Document, string? TargetDatabase)
     {
-        InitializeComponent();
-        Editor.Text = Document.Sql;
+        PendingSql = Document.Sql;
         DocumentId = Document.Id;
         DocumentNumber = Document.Number;
         DocumentFile = Document.File;
         DocumentTitle = Document.Title;
         IsPinned = Document.IsPinned;
-        SavedSql = Document.IsDirty ? null : Editor.Text;
+        SavedSql = Document.IsDirty ? null : Document.Sql;
         DocumentChangedSinceSave = Document.IsDirty;
-        Editor.TextChanged += (_, _) =>
+        Database = TargetDatabase;
+        Engine = Document.Engine;
+        ProfileId = Document.ProfileId;
+        Target = Document.Target;
+        RequireConnectionSelection = Document.RequireConnectionSelection;
+        ConnectionIdentity = Document.ConnectionIdentity;
+    }
+
+    internal void InitializeView()
+    {
+        if (PendingSql is not { } Sql)
+        {
+            return;
+        }
+
+        InitializeComponent();
+        PendingSql = null;
+        EditorControl.Engine = Engine;
+        if (Server is { } ConnectedServer)
+        {
+            EditorControl.QuoteIdentifier = ConnectedServer.Quote;
+        }
+        EditorControl.Text = Sql;
+        if (SavedSql == Sql)
+        {
+            SavedSql = EditorControl.Text;
+        }
+        EditorControl.SetWordWrap(WrapEditor);
+        EditorControl.IsReadOnly = ReadOnlyEditor;
+        EditorControl.CompleteMetadataAsync = (Context, Token) => Server?.Completion is { } Catalog
+            ? Catalog.FindAsync(Context, Database, Token)
+            : Task.FromResult<IReadOnlyList<SqlCompletionOption>>([]);
+        EditorControl.TextChanged += (_, _) =>
         {
             DocumentChangedSinceSave = true;
             DocumentChanged?.Invoke();
         };
-        Database = TargetDatabase;
         OutputTabs.SelectedItem = ResultsTab;
+        UpdateResultCaption();
         SetOutputVisible(false);
     }
+
+    internal SqlQueryEditor Editor
+    {
+        get
+        {
+            InitializeView();
+            return EditorControl;
+        }
+    }
+
+    internal string SqlText => PendingSql ?? EditorControl.Text;
+
+    internal void SetWordWrap(bool Enabled)
+    {
+        WrapEditor = Enabled;
+        EditorControl?.SetWordWrap(Enabled);
+    }
+
+    internal void SetEditorReadOnly(bool ReadOnly)
+    {
+        ReadOnlyEditor = ReadOnly;
+        if (EditorControl is { } EditorValue)
+        {
+            EditorValue.IsReadOnly = ReadOnly;
+        }
+    }
+
+    internal void ResetEditorCompletion() => EditorControl?.ResetCompletion();
 
     internal IDatabaseSession? Session
     {
@@ -78,7 +140,7 @@ public partial class QueryPane : UserControl
             {
                 SelectedDatabase = value;
                 ExecutionContextRevision++;
-                Editor.ResetCompletion();
+                ResetEditorCompletion();
             }
         }
     }
@@ -89,7 +151,7 @@ public partial class QueryPane : UserControl
     internal int SelectedSqlFirstLine => Editor.SelectionLength == 0 ? 1 : GetSourceLine(Editor.Text.AsSpan(0, Editor.SelectionStart));
     internal bool HasResults => ResultTabs.Count > 0;
     internal bool ResultStorageLimitReached => ResultViews.Any(Result => Result.RetentionCapped);
-    internal bool IsOutputVisible => OutputArea.Visibility == Visibility.Visible;
+    internal bool IsOutputVisible => OutputArea?.Visibility == Visibility.Visible;
     internal event Action? OutputVisibilityChanged;
     internal event Action<QueryPane, ResultView, bool>? ExportRequested;
     private ResultView? SelectedResult => (OutputTabs.SelectedItem as TabItem)?.Tag as ResultView;
@@ -157,9 +219,14 @@ public partial class QueryPane : UserControl
 
     internal void ClearOutput(string Caption = "Run a query to see its results.")
     {
+        EmptyCaption = Caption;
+        if (PendingSql is not null)
+        {
+            return;
+        }
+
         QueryEnded = false;
         ResultSearchPanel.Visibility = Visibility.Collapsed;
-        EmptyCaption = Caption;
         ResultsTab.Visibility = Visibility.Visible;
         OutputTabs.SelectedItem = ResultsTab;
         ExecutionPlanTab.Visibility = Visibility.Collapsed;
@@ -229,6 +296,7 @@ public partial class QueryPane : UserControl
 
     internal void ShowMessage(string Text, bool SelectMessages)
     {
+        InitializeView();
         Messages.Text = Text;
         if (SelectMessages)
         {
@@ -443,6 +511,11 @@ public partial class QueryPane : UserControl
 
     internal void InvalidateTransactionResults(string Notice, int FirstResultSet = 0)
     {
+        if (PendingSql is not null)
+        {
+            return;
+        }
+
         foreach (var Result in ResultViews.Skip(FirstResultSet))
         {
             Result.StaleNotice = Notice;
@@ -462,7 +535,7 @@ public partial class QueryPane : UserControl
 
     private async void ShowSelectedOutputAsync(object Sender, SelectionChangedEventArgs E)
     {
-        if (!IsInitialized || !ReferenceEquals(E.Source, OutputTabs))
+        if (PendingSql is not null || !IsInitialized || !ReferenceEquals(E.Source, OutputTabs))
         {
             return;
         }

@@ -112,7 +112,7 @@ public partial class MainWindow
     {
         foreach (var Query in Queries)
         {
-            Query.Editor.SetWordWrap(Settings.QueryWordWrap);
+            Query.SetWordWrap(Settings.QueryWordWrap);
         }
         WordWrapButton.IsChecked = Settings.QueryWordWrap;
         WordWrapMenuItem.IsChecked = Settings.QueryWordWrap;

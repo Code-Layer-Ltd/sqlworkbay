@@ -82,9 +82,28 @@ public partial class MainWindow : Window
         RequestEndTransactionConfirmation = ConfirmEndTransactionArgument ?? ConfirmEndTransaction;
         RequestReleaseTransactionConfirmation = ConfirmReleaseTransactionsArgument ?? ConfirmReleaseTransaction;
         DraftStore = new QueryDraftStore(DraftDirectory ?? Path.Combine(SettingsDirectory, "query-drafts"));
+        string? QuerySettingsError = null;
+        try
+        {
+            var SettingsValue = SettingsFile.Load();
+            if (SettingsValue is not null && (SettingsValue.DefaultSelectLimit <= 0 || !Enum.IsDefined(SettingsValue.Theme)))
+            {
+                throw new JsonException("Check the theme and default SELECT row limit in settings.json.");
+            }
+
+            Settings = SettingsValue ?? Settings;
+        }
+        catch (Exception Error) when (Error is IOException or UnauthorizedAccessException or JsonException)
+        {
+            QuerySettingsError = Error.Message;
+        }
+
+        WorkbayThemes.Apply(Settings.Theme);
         InitializeComponent();
         InitializeToolbar();
-        QueryTabs.ItemsSource = WorkspaceTabs;
+        ApplyToolbarLayout();
+        ApplyWordWrap();
+        WrapWorkspaceTabs = Settings.WrapWorkspaceTabs;
         ExecutionClock.Tick += (_, _) => UpdateExecutionElapsed();
         ObjectTree.AddHandler(TreeViewItem.ExpandedEvent, new RoutedEventHandler(ExpandExplorerNodeAsync));
         string? ConnectionSettingsError = null;
@@ -111,25 +130,11 @@ public partial class MainWindow : Window
             ReportStartupIssue("Connection settings unavailable", ConnectionSettingsError);
         }
 
-        try
+        if (QuerySettingsError is not null)
         {
-            var SettingsValue = SettingsFile.Load();
-            if (SettingsValue is not null && (SettingsValue.DefaultSelectLimit <= 0 || !Enum.IsDefined(SettingsValue.Theme)))
-            {
-                throw new JsonException("Check the theme and default SELECT row limit in settings.json.");
-            }
-
-            Settings = SettingsValue ?? Settings;
-        }
-        catch (Exception ExceptionValue) when (ExceptionValue is IOException or UnauthorizedAccessException or JsonException)
-        {
-            ReportStartupIssue("Query settings unavailable", $"Using default settings. {ExceptionValue.Message}");
+            ReportStartupIssue("Query settings unavailable", $"Using default settings. {QuerySettingsError}");
         }
 
-        WorkbayThemes.Apply(Settings.Theme);
-        ApplyToolbarLayout();
-        ApplyWordWrap();
-        WrapWorkspaceTabs = Settings.WrapWorkspaceTabs;
         UpdateWorkspace();
         if (OpenConnectionOnLoad)
         {
@@ -390,21 +395,17 @@ public partial class MainWindow : Window
     private QueryPane AddQuery(QueryDraft Draft, string? Database = null, bool Activate = true, WorkbayServer? Server = null)
     {
         var Query = new QueryPane(Draft, Database ?? Draft.Database ?? (ActiveQuery?.Server == Server ? ActiveQuery?.Database : null) ?? Server?.Database);
-        Query.RestoreContext(Draft);
         if (Server is not null)
         {
             Query.AttachServer(Server);
         }
-        Query.Editor.SetWordWrap(Settings.QueryWordWrap);
+        Query.SetWordWrap(Settings.QueryWordWrap);
         Query.ExportRequested += ExportResultAsync;
         Query.OutputVisibilityChanged += UpdateResultsToggle;
         Query.PrepareEditAsync = PrepareResultEditAsync;
         Query.ApplyEditsAsync = ApplyResultEditsAsync;
         Query.PrepareRowActionAsync = PrepareResultRowActionAsync;
         Query.ApplyRowActionAsync = ApplyResultRowActionAsync;
-        Query.Editor.CompleteMetadataAsync = (Context, Token) => Query.Server?.Completion is { } Catalog
-            ? Catalog.FindAsync(Context, Query.Database, Token)
-            : Task.FromResult<IReadOnlyList<SqlCompletionOption>>([]);
         var Tab = AddWorkspaceTab(Query.DocumentName, Query, Activate);
         UpdateQueryDocumentCaption(Tab, Query);
         Query.DocumentChanged += () =>
@@ -515,7 +516,7 @@ public partial class MainWindow : Window
         {
             foreach (var Query in Queries)
             {
-                Query.Editor.IsReadOnly = true;
+                Query.SetEditorReadOnly(true);
             }
             try
             {
@@ -535,7 +536,7 @@ public partial class MainWindow : Window
             {
                 foreach (var Query in Queries)
                 {
-                    Query.Editor.IsReadOnly = false;
+                    Query.SetEditorReadOnly(false);
                 }
             }
         }, CanCancel: false);
@@ -1895,6 +1896,7 @@ public partial class MainWindow : Window
     private void UpdateWorkspace()
     {
         var Query = ActiveQuery;
+        Query?.InitializeView();
         foreach (TabItem Item in QueryTabs.Items)
         {
             Item.Tag = Item.Content is QueryPane { Operation: not null };
@@ -1991,6 +1993,7 @@ public partial class MainWindow : Window
             }
             catch (Exception Error)
             {
+                Query.InitializeView();
                 Query.Messages.AppendText(Environment.NewLine + $"Error while releasing the connection: {Error.Message}");
             }
         }
@@ -2041,7 +2044,7 @@ public partial class MainWindow : Window
         Server.Completion = Server.Provider.SupportsSqlCompletion ? new SqlCompletionCatalog(Server, Server.DatabaseNodes.Keys.ToArray()) : null;
         foreach (var Query in Queries.Where(Query => Query.Server == Server))
         {
-            Query.Editor.ResetCompletion();
+            Query.ResetEditorCompletion();
         }
         UpdateExplorerSearch();
     }

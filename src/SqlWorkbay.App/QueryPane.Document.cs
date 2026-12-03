@@ -15,7 +15,7 @@ public partial class QueryPane
     internal string? DocumentTitle { get; private set; }
     internal bool IsPinned { get; private set; }
     internal bool DocumentChangedSinceSave { get; private set; }
-    internal bool HasUnsavedSql => Editor.Text != SavedSql;
+    internal bool HasUnsavedSql => SqlText != SavedSql;
     internal event Action? DocumentChanged;
 
     internal WorkbayServer? Server
@@ -43,23 +43,20 @@ public partial class QueryPane
         : Target;
     internal ConnectionPreferences? DisconnectedConnection { get; private set; }
 
-    internal void RestoreContext(QueryDraft Draft)
-    {
-        Engine = Draft.Engine;
-        ProfileId = Draft.ProfileId;
-        Target = Draft.Target;
-        RequireConnectionSelection = Draft.RequireConnectionSelection;
-        ConnectionIdentity = Draft.ConnectionIdentity;
-        Editor.Engine = Engine;
-    }
-
     internal void AttachServer(WorkbayServer TargetServer)
     {
         if (Target is null && DocumentFile is null && !HasUnsavedSql && Engine != TargetServer.Engine &&
-            Editor.Text == Provider.Sample)
+            SqlText == Provider.Sample)
         {
-            Editor.Text = TargetServer.Provider.Sample;
-            SavedSql = Editor.Text;
+            if (PendingSql is not null)
+            {
+                PendingSql = TargetServer.Provider.Sample;
+            }
+            else
+            {
+                EditorControl.Text = TargetServer.Provider.Sample;
+            }
+            SavedSql = SqlText;
             DocumentChangedSinceSave = false;
         }
         Server = TargetServer;
@@ -69,8 +66,11 @@ public partial class QueryPane
         Target = TargetServer.Preferences.Endpoint;
         RequireConnectionSelection = false;
         ConnectionIdentity = WindowsCredentials.TargetFingerprint(TargetServer.Preferences);
-        Editor.Engine = Engine;
-        Editor.QuoteIdentifier = TargetServer.Quote;
+        if (EditorControl is { } EditorValue)
+        {
+            EditorValue.Engine = Engine;
+            EditorValue.QuoteIdentifier = TargetServer.Quote;
+        }
         DocumentChanged?.Invoke();
     }
 
@@ -81,14 +81,17 @@ public partial class QueryPane
             DisconnectedConnection = TargetServer.Preferences with { Database = Database ?? "" };
         }
         Server = null;
-        Editor.QuoteIdentifier = null;
+        if (EditorControl is { } EditorValue)
+        {
+            EditorValue.QuoteIdentifier = null;
+        }
         Database = null;
         DocumentChanged?.Invoke();
     }
 
     internal QueryDraft CaptureDraft()
     {
-        string Sql = Editor.Text;
+        string Sql = SqlText;
         DocumentChangedSinceSave = Sql != SavedSql;
         return new QueryDraft(DocumentId, DocumentNumber, Sql, DocumentFile, DocumentChangedSinceSave, DocumentTitle, IsPinned,
             Engine, ProfileId, Target, Database, RequireConnectionSelection, ConnectionIdentity);

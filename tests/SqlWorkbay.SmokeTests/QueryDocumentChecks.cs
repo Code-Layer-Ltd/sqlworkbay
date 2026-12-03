@@ -15,7 +15,7 @@ internal static partial class WindowChecks
         string Directory = Path.Combine(TemporaryDirectory, "wrapped-tabs");
         string[] Titles = ["Orders", "Compare daily order totals by warehouse", "Yet to ship", "Audit"];
         var Drafts = Enumerable.Range(1, 24).Select(Number => new QueryDraft(Guid.NewGuid(), Number, $"SELECT {Number};",
-            Title: $"{Titles[(Number - 1) % Titles.Length]} {Number}", IsPinned: Number <= 3)).ToArray();
+            IsDirty: Number == 20, Title: $"{Titles[(Number - 1) % Titles.Length]} {Number}", IsPinned: Number <= 3)).ToArray();
         QueryDraft Active = Drafts[14];
         using (var Store = new QueryDraftStore(Path.Combine(Directory, "query-drafts")))
         {
@@ -37,9 +37,12 @@ internal static partial class WindowChecks
             var Strip = (FrameworkElement)Tabs.Template.FindName("WorkspaceTabStrip", Tabs);
             var Scroller = (ScrollViewer)Tabs.Template.FindName("WorkspaceTabScroller", Tabs);
             var Headers = Tabs.Items.OfType<WorkspaceTabItem>().ToArray();
-            Program.Check(Headers.Select(Tab => ((QueryPane)Tab.Content).DocumentId).SequenceEqual(Drafts.Select(Draft => Draft.Id)) &&
+            var Panes = Headers.Select(Tab => (QueryPane)Tab.Content).ToArray();
+            Program.Check(Panes.Select(Pane => Pane.DocumentId).SequenceEqual(Drafts.Select(Draft => Draft.Id)) &&
                 Headers.Take(3).All(Tab => Tab.IsPinned) && GetActiveQuery(Window).Editor.Text == Active.Sql,
                 "Startup must restore every query tab in order, including pinned tabs and the active draft.");
+            Program.Check(Panes.Where(Pane => Pane.DocumentId != Active.Id).All(Pane => Pane.Content is null) &&
+                Panes[19].HasUnsavedSql, "Startup must keep inactive drafts without constructing their editors.");
 
             bool IsFullyVisible(TabItem Tab)
             {
@@ -71,6 +74,7 @@ internal static partial class WindowChecks
             var Settings = OpenSettings(Window);
             Program.Check(Settings.WrapWorkspaceTabsInput.IsChecked == false, "Wrapping workspace tabs must be off by default.");
             Settings.WrapWorkspaceTabsInput.IsChecked = true;
+            Settings.WordWrapInput.IsChecked = true;
             await WaitUntilAsync(() => Scroller.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled,
                 "The settings change must immediately switch the tab strip to wrapping.");
 
@@ -87,6 +91,11 @@ internal static partial class WindowChecks
                         BottomRight.X <= Strip.ActualWidth + 1 && BottomRight.Y <= Strip.ActualHeight + 1;
                 }), "Restored tabs must wrap within the workspace strip at both narrow and wide window sizes.");
             }
+
+            Program.Check(Panes[16].Content is null, "Changing editor settings must leave unopened editors deferred.");
+            Tabs.SelectedItem = Headers[16];
+            Program.Check(Panes[16].Content is not null && Panes[16].Editor.Text == Drafts[16].Sql &&
+                Panes[16].Editor.TextWrapping == TextWrapping.Wrap, "Selecting a deferred editor must load its SQL and current settings.");
         }
         finally
         {
@@ -94,6 +103,9 @@ internal static partial class WindowChecks
         }
         var Saved = new LocalJsonFile<WorkbaySettings>(Path.Combine(Directory, "settings.json")).Load();
         Program.Check(Saved is { WrapWorkspaceTabs: true }, "The wrapping option must be saved automatically.");
+        using var Recovered = new QueryDraftStore(Path.Combine(Directory, "query-drafts"));
+        Program.Check(Recovered.Load()?.Documents.Any(Draft => Draft.Id == Drafts[19].Id && Draft.IsDirty && Draft.Sql == Drafts[19].Sql) == true,
+            "Closing the workspace must retain the unsaved SQL in an unopened tab.");
         Console.WriteLine("PASS startup, one-row scrolling, and configurable wrapping with 24 restored query tabs");
     }
 
