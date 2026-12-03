@@ -450,6 +450,9 @@ internal static partial class WindowChecks
                 Check(Query.Messages.Text.Contains("hello", StringComparison.Ordinal) &&
                     ((ResultView)GetResultTabs(Query).Single().Tag).FirstPage[0][0] == "42",
                     "The SQL Server window must display Messages and separate results.");
+                await ExecuteAsync(Window, Query, "BEGIN TRANSACTION; SELECT 99 AS pending; ROLLBACK TRANSACTION;");
+                Check(GetResultTabs(Query) is [{ Tag: ResultView { EditsRequireRefresh: true, StaleNotice: not null } }] &&
+                    Query.Transaction == TransactionState.None, "SQL Server script rollbacks must mark the batch's results stale.");
                 await CheckActualPlanWindowAsync(Window, Query);
                 if (Mysql is not null)
                 {

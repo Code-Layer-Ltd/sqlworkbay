@@ -46,7 +46,7 @@ public sealed class SqliteCatalog
                 {
                     raw.sqlite3_interrupt(Handle);
                 }
-            }, SplitStatements: SqliteStatements.SplitStatements);
+            }, SplitStatements: SqliteStatements.SplitStatements, RollsBack: SqliteStatements.RollsBack);
         }
         catch
         {

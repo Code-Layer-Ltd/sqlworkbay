@@ -82,7 +82,7 @@ public partial class MainWindow
                 yield return Preferences;
             }
         }
-        if (ActiveQuery?.Target is null && LastConnection is { } Last)
+        if (ActiveQuery is not { RequireConnectionSelection: true } && ActiveQuery?.Target is null && LastConnection is { } Last)
         {
             yield return Last;
         }
@@ -121,7 +121,7 @@ public partial class MainWindow
         var Matching = Queries.Where(Pane => Pane.Server is null && TargetsConnection(Pane, Preferences)).ToArray();
         var Active = ActiveQuery;
         var Query = Active is not null && (Matching.Contains(Active) ||
-            (LegacyWorkspace && Active is { Server: null, Target: null } && Preferences == LastConnection))
+            (LegacyWorkspace && Active is { Server: null, Target: null, RequireConnectionSelection: false } && Preferences == LastConnection))
             ? Active : Matching.FirstOrDefault();
 
         var Server = new WorkbayServer(Request);
@@ -172,6 +172,7 @@ public partial class MainWindow
         }
     }
 
-    private static bool TargetsConnection(QueryPane Query, ConnectionPreferences Preferences) => Query.Engine == Preferences.Engine &&
-        Query.Target == Preferences.Endpoint && Query.ProfileId == Preferences.ProfileId;
+    private static bool TargetsConnection(QueryPane Query, ConnectionPreferences Preferences) => !Query.RequireConnectionSelection && Query.Engine == Preferences.Engine &&
+        Query.Target == Preferences.Endpoint && Query.ProfileId == Preferences.ProfileId &&
+        (Query.ConnectionIdentity is null || Query.ConnectionIdentity == WindowsCredentials.TargetFingerprint(Preferences));
 }

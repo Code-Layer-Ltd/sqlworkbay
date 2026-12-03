@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -17,7 +18,10 @@ public partial class QueryPane : UserControl
     private const double MaxInitialResultColumnWidth = 200;
     private const double ResultColumnHorizontalPadding = 16;
     private const string NullResultLabel = "NULL";
+    private const int EagerResultTabs = 8;
     private readonly List<TabItem> ResultTabs = [];
+    private readonly ConcurrentQueue<ResultView> ResultViews = new();
+    private TabItem? AdditionalResultTab;
     private bool QueryEnded;
     private string EmptyCaption = "Run a query to see its results.";
     private GridLength EditorHeight;
@@ -54,12 +58,17 @@ public partial class QueryPane : UserControl
         get;
         set
         {
+            if (!ReferenceEquals(field, value))
+            {
+                ExecutionContextRevision++;
+            }
             field = value;
             Transaction = TransactionState.None;
         }
     }
     internal TransactionState Transaction { get; set; }
     internal bool HasExecutedOnSession { get; set; }
+    internal long ExecutionContextRevision { get; private set; }
     internal string? Database
     {
         get => SelectedDatabase;
@@ -68,6 +77,7 @@ public partial class QueryPane : UserControl
             if (SelectedDatabase != value)
             {
                 SelectedDatabase = value;
+                ExecutionContextRevision++;
                 Editor.ResetCompletion();
             }
         }
@@ -78,7 +88,7 @@ public partial class QueryPane : UserControl
     internal string SelectedSql => Editor.SelectionLength > 0 ? Editor.SelectedText : Editor.Text;
     internal int SelectedSqlFirstLine => Editor.SelectionLength == 0 ? 1 : GetSourceLine(Editor.Text.AsSpan(0, Editor.SelectionStart));
     internal bool HasResults => ResultTabs.Count > 0;
-    internal bool ResultStorageLimitReached => ResultTabs.Any(Tab => Tab.Tag is ResultView { RetentionCapped: true });
+    internal bool ResultStorageLimitReached => ResultViews.Any(Result => Result.RetentionCapped);
     internal bool IsOutputVisible => OutputArea.Visibility == Visibility.Visible;
     internal event Action? OutputVisibilityChanged;
     internal event Action<QueryPane, ResultView, bool>? ExportRequested;
@@ -155,12 +165,16 @@ public partial class QueryPane : UserControl
         ExecutionPlanTab.Visibility = Visibility.Collapsed;
         PlanHost.Content = null;
         ReleaseResultStorage();
+        MoreResultsPicker.ItemsSource = null;
+        MoreResultsPanel.Visibility = Visibility.Collapsed;
         foreach (var Tab in ResultTabs)
         {
             OutputTabs.Items.Remove(Tab);
         }
 
         ResultTabs.Clear();
+        ResultViews.Clear();
+        AdditionalResultTab = null;
         Messages.Clear();
         QueryWarnings.Text = "";
         QueryWarnings.Visibility = Visibility.Collapsed;
@@ -173,11 +187,11 @@ public partial class QueryPane : UserControl
         CancelResultSearch();
         PageRequest++;
         LoadingPage = false;
-        foreach (var Tab in ResultTabs)
+        foreach (var Result in ResultViews)
         {
             try
             {
-                ((ResultView)Tab.Tag).Pages.Dispose();
+                Result.Pages.Dispose();
             }
             catch (IOException)
             {
@@ -201,12 +215,14 @@ public partial class QueryPane : UserControl
     {
         QueryEnded = true;
         EmptyCaption = "No result sets to display.";
-        foreach (var Tab in ResultTabs)
+        foreach (var Result in ResultViews)
         {
-            if (Tab.Tag is ResultView Result)
-            {
-                UpdateResultProgress(Result, Result.Pages.Progress);
-            }
+            UpdateResultProgress(Result, Result.Pages.Progress);
+        }
+        if (ResultViews.Count > EagerResultTabs && MoreResultsPicker.ItemsSource is null)
+        {
+            MoreResultsPicker.ItemsSource = ResultViews.Skip(EagerResultTabs).ToArray();
+            MoreResultsPanel.Visibility = Visibility.Visible;
         }
         UpdateResultCaption();
     }
@@ -235,6 +251,7 @@ public partial class QueryPane : UserControl
         var ProducingSession = Session;
         var Values = ValueStore ??= new StructuredValueStore(ResultPageStore.ValueBudget);
         long LastProgress = 0;
+        bool Eager = false;
         return async Update =>
         {
             switch (Update)
@@ -251,15 +268,36 @@ public partial class QueryPane : UserControl
                         Messages.AppendText(Text + Environment.NewLine);
                     }, DispatcherPriority.Background);
                     break;
+                case ResultsRolledBack Rollback:
+                    await Dispatcher.InvokeAsync(() => InvalidateTransactionResults("The script rolled back these results.", Rollback.FirstResultSet),
+                        DispatcherPriority.Background);
+                    break;
                 case ResultStarted Started:
-                    var Result = new ResultView(Started.Columns, Values) { Origins = Started.Origins, Session = ProducingSession };
+                    Values.CaptureEnabled = true;
+                    int Number = ResultViews.Count + 1;
+                    var Result = new ResultView(Started.Columns, Values)
+                    {
+                        Title = $"Result {Number:N0}", Origins = Started.Origins, Session = ProducingSession
+                    };
+                    ResultViews.Enqueue(Result);
                     Current = Result;
                     LastProgress = 0;
-                    await Dispatcher.InvokeAsync(() => AddResult(Result), DispatcherPriority.Background);
+                    Eager = Number <= EagerResultTabs;
+                    if (Eager)
+                    {
+                        await Dispatcher.InvokeAsync(() => AddResultTab(Result), DispatcherPriority.Background);
+                    }
                     break;
                 case RowsReceived Received:
                     var Destination = Current!;
                     var Write = Destination.Pages.Append(Received.Rows);
+                    Values.CaptureEnabled = !Write.RetentionCapped;
+                    if (!Eager)
+                    {
+                        AddFirstRows(Destination, Received.Rows, Write.FirstPageRows);
+                        UpdateResultProgress(Destination, Write);
+                        break;
+                    }
                     if (Write.FirstPageRows == 0 && Stopwatch.GetElapsedTime(LastProgress).TotalMilliseconds < 50)
                     {
                         break;
@@ -267,10 +305,7 @@ public partial class QueryPane : UserControl
                     var Samples = Write.FirstPageRows == 0 ? null : SampleResultColumns(Received.Rows, Write.FirstPageRows, Destination.Columns.Count);
                     await Dispatcher.InvokeAsync(() =>
                     {
-                        for (int Index = 0; Index < Write.FirstPageRows; Index++)
-                        {
-                            Destination.FirstPage.Add(new ResultGridRow(Destination, Received.Rows[Index].PreviewOnly(), Destination.FirstPage.Count));
-                        }
+                        AddFirstRows(Destination, Received.Rows, Write.FirstPageRows);
                         if (Samples is not null)
                         {
                             GrowResultColumns(Destination, Samples);
@@ -287,10 +322,14 @@ public partial class QueryPane : UserControl
                     var Completed = Current!;
                     Completed.Pages.Flush();
                     var Progress = Completed.Pages.Progress;
+                    if (!Eager)
+                    {
+                        CompleteResult(Completed, Progress, Finished);
+                        break;
+                    }
                     await Dispatcher.InvokeAsync(() =>
                     {
-                        UpdateResultProgress(Completed, Progress);
-                        Completed.Completion = Progress.RetentionCapped ? Finished with { RowsRetained = Progress.TotalRows } : Finished;
+                        CompleteResult(Completed, Progress, Finished);
                         if (ReferenceEquals(Completed, SelectedResult))
                         {
                             UpdateResultCaption();
@@ -301,6 +340,20 @@ public partial class QueryPane : UserControl
         };
     }
 
+    private static void AddFirstRows(ResultView Result, IReadOnlyList<ResultRow> Rows, int Count)
+    {
+        for (int Index = 0; Index < Count; Index++)
+        {
+            Result.FirstPage.Add(new ResultGridRow(Result, Rows[Index].PreviewOnly(), Result.FirstPage.Count));
+        }
+    }
+
+    private static void CompleteResult(ResultView Result, PageWrite Write, ResultFinished Finished)
+    {
+        UpdateResultProgress(Result, Write);
+        Result.Completion = Write.RetentionCapped ? Finished with { RowsRetained = Write.TotalRows } : Finished;
+    }
+
     private static void UpdateResultProgress(ResultView Result, PageWrite Write)
     {
         Result.PageCount = Write.PageCount;
@@ -308,7 +361,7 @@ public partial class QueryPane : UserControl
         Result.RetentionCapped = Write.RetentionCapped;
     }
 
-    private void AddResult(ResultView Result)
+    private TabItem AddResultTab(ResultView Result)
     {
         var Measurer = CreateResultColumnMeasurer();
         for (int Ordinal = 0; Ordinal < Result.Columns.Count; Ordinal++)
@@ -316,7 +369,12 @@ public partial class QueryPane : UserControl
             Result.InitialColumnWidths[Ordinal] = MeasureResultColumnWidth(Measurer, Result.Columns[Ordinal]);
         }
 
-        var Tab = new TabItem { Header = $"Result {ResultTabs.Count + 1:N0}", Tag = Result, Padding = new Thickness(10, 3, 10, 3) };
+        if (Result.FirstPage.Count > 0)
+        {
+            var Rows = Result.FirstPage.Select(Row => Row.Original).ToArray();
+            GrowResultColumns(Result, SampleResultColumns(Rows, Rows.Length, Result.Columns.Count));
+        }
+        var Tab = new TabItem { Header = Result.Title, Tag = Result, Padding = new Thickness(10, 3, 10, 3) };
         var Export = new MenuItem { Header = "Export to _CSV…" };
         var SpreadsheetExport = new MenuItem { Header = "Export _Spreadsheet-Safe CSV…" };
         Tab.ContextMenu = new ContextMenu { Items = { Export, SpreadsheetExport } };
@@ -331,6 +389,29 @@ public partial class QueryPane : UserControl
             OutputTabs.SelectedItem = Tab;
         }
         ResultsTab.Visibility = Visibility.Collapsed;
+        return Tab;
+    }
+
+    private void ChooseAdditionalResult(object Sender, SelectionChangedEventArgs E)
+    {
+        if (MoreResultsPicker.SelectedItem is not ResultView Result)
+        {
+            return;
+        }
+        MoreResultsPicker.SelectedIndex = -1;
+        if (AdditionalResultTab is { } Previous)
+        {
+            if (ReferenceEquals(Previous.Tag, Result))
+            {
+                OutputTabs.SelectedItem = Previous;
+                return;
+            }
+            CommitActiveEdit();
+            ResultTabs.Remove(Previous);
+            OutputTabs.Items.Remove(Previous);
+        }
+        AdditionalResultTab = AddResultTab(Result);
+        OutputTabs.SelectedItem = AdditionalResultTab;
     }
 
     private void SelectContextCell(object Sender, MouseButtonEventArgs E)
@@ -360,15 +441,12 @@ public partial class QueryPane : UserControl
         UpdateResultCaption();
     }
 
-    internal void InvalidateTransactionResults(string Notice)
+    internal void InvalidateTransactionResults(string Notice, int FirstResultSet = 0)
     {
-        foreach (var Tab in ResultTabs)
+        foreach (var Result in ResultViews.Skip(FirstResultSet))
         {
-            if (Tab.Tag is ResultView Result)
-            {
-                Result.StaleNotice = Notice;
-                Result.EditsRequireRefresh = true;
-            }
+            Result.StaleNotice = Notice;
+            Result.EditsRequireRefresh = true;
         }
         UpdateResultCaption();
         UpdateEditPanel();

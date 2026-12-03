@@ -7,7 +7,8 @@ namespace SqlWorkbay.App;
 
 internal sealed record QueryHistoryEntry(DateTimeOffset SubmittedAt, string Server, string? Database, string Sql,
     DatabaseEngine Engine = DatabaseProviders.DefaultEngine, Guid? ProfileId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ConnectionLabel = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ConnectionLabel = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ConnectionIdentity = null)
 {
     public DateTime LocalTime => SubmittedAt.LocalDateTime;
     public string EngineName => DatabaseProviders.NameFor(Engine);
@@ -29,7 +30,6 @@ internal sealed class QueryHistory
     private const int MaxCharacters = 256 * 1024;
     private const int MaxStatementCharacters = 64 * 1024;
     private static long LastChangeTicks;
-    private readonly string LockPath;
     private readonly LocalJsonFile<HistorySnapshot> File;
     private readonly List<QueryHistoryEntry> HistoryEntries = [];
     private readonly List<HistoryChange> PendingChanges = [];
@@ -37,7 +37,6 @@ internal sealed class QueryHistory
 
     internal QueryHistory(string Path)
     {
-        LockPath = Path + ".lock";
         File = new LocalJsonFile<HistorySnapshot>(Path,
             new JsonSerializerOptions(JsonSerializerDefaults.Web)
             {
@@ -61,13 +60,13 @@ internal sealed class QueryHistory
     internal Task PendingWrites { get; private set; } = Task.CompletedTask;
 
     internal void Record(string Server, string? Database, string Sql, DatabaseEngine Engine = DatabaseProviders.DefaultEngine,
-        Guid? ProfileId = null, string? ConnectionLabel = null)
+        Guid? ProfileId = null, string? ConnectionLabel = null, string? ConnectionIdentity = null)
     {
         if (Sql.Length > MaxStatementCharacters)
         {
             return;
         }
-        var Entry = new QueryHistoryEntry(NextTimestamp(), Server, Database, Sql, Engine, ProfileId, ConnectionLabel);
+        var Entry = new QueryHistoryEntry(NextTimestamp(), Server, Database, Sql, Engine, ProfileId, ConnectionLabel, ConnectionIdentity);
         HistoryEntries.Insert(0, Entry);
         Trim(HistoryEntries);
         ScheduleSave(new(Entry.SubmittedAt, Entry));
@@ -185,8 +184,7 @@ internal sealed class QueryHistory
 
     private async Task<HistorySnapshot> MergeAndSaveAsync(HistoryChange[] Changes)
     {
-        using var Timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
-        using var Lease = await AcquireAsync(Timeout.Token).ConfigureAwait(false);
+        using var Lease = await File.AcquireWriteLeaseAsync(CancellationToken.None).ConfigureAwait(false);
         HistorySnapshot Snapshot;
         try
         {
@@ -200,28 +198,6 @@ internal sealed class QueryHistory
         Snapshot = ApplyChanges(Snapshot, Changes);
         await File.SaveAsync(Snapshot, CancellationToken.None).ConfigureAwait(false);
         return Snapshot;
-    }
-
-    private async Task<FileStream> AcquireAsync(CancellationToken Token)
-    {
-        while (true)
-        {
-            try
-            {
-                return new FileStream(LockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
-            }
-            catch (IOException Error) when (Error.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021))
-            {
-                try
-                {
-                    await Task.Delay(35, Token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
-                    throw new IOException("Another window is writing query history.", Error);
-                }
-            }
-        }
     }
 
     private static HistorySnapshot ApplyChanges(HistorySnapshot Snapshot, IEnumerable<HistoryChange> Changes)

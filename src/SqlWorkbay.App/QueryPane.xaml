@@ -76,7 +76,18 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <TabControl x:Name="OutputTabs" SelectionChanged="ShowSelectedOutputAsync" AutomationProperties.Name="Query output tabs">
+            <DockPanel>
+                <StackPanel x:Name="MoreResultsPanel" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
+                    <TextBlock Text="More results" VerticalAlignment="Center" Margin="8,0" />
+                    <ComboBox x:Name="MoreResultsPicker" MinWidth="100" MaxDropDownHeight="300" DisplayMemberPath="Title"
+                              SelectionChanged="ChooseAdditionalResult" AutomationProperties.Name="More results"
+                              ScrollViewer.CanContentScroll="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                        <ComboBox.ItemsPanel>
+                            <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+                        </ComboBox.ItemsPanel>
+                    </ComboBox>
+                </StackPanel>
+                <TabControl x:Name="OutputTabs" SelectionChanged="ShowSelectedOutputAsync" AutomationProperties.Name="Query output tabs">
                 <TabControl.Template>
                     <ControlTemplate TargetType="TabControl">
                         <WrapPanel IsItemsHost="True" KeyboardNavigation.TabNavigation="Local" />
@@ -85,7 +96,8 @@
                 <TabItem x:Name="ResultsTab" Header="Results" Padding="10,3" />
                 <TabItem x:Name="ExecutionPlanTab" Header="Execution Plan" Visibility="Collapsed" Padding="10,3" />
                 <TabItem x:Name="MessagesTab" Header="Messages" Padding="10,3" />
-            </TabControl>
+                </TabControl>
+            </DockPanel>
             <Border Grid.Row="1" Background="{DynamicResource DocumentSurface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
                 <Grid>
                     <DockPanel x:Name="ResultPanel">

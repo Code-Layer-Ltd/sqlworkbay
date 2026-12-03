@@ -40,6 +40,7 @@ internal static partial class WindowChecks
                 CheckSchemaExportSelection();
                 await CheckAutoRefreshControlAsync();
                 await CheckQueryDocumentsAsync(TemporaryDirectory.FullName);
+                await CheckProductionRegressionsAsync(TemporaryDirectory.FullName);
                 CheckCredentialTargetChanges();
                 await CheckWorkspaceCustomizationAsync(TemporaryDirectory.FullName);
                 await CheckMdbWindowAsync(TemporaryDirectory.FullName);
@@ -450,6 +451,7 @@ internal static partial class WindowChecks
             Equals(Results.ToolTip, HideResults), "The button must highlight and offer to hide a visible results pane.");
         await CheckResultsScrollingAsync(Window, First);
         await CheckResultBrowsingAsync(Window, First);
+        await CheckManyResultSetsAsync(First);
         Window.UpdateLayout();
         double EditorHeight = First.Editor.ActualHeight;
         MainWindow.ToggleResultsCommand.Execute(null, Window);

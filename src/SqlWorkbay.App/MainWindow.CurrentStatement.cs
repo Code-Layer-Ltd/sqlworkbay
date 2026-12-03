@@ -22,6 +22,7 @@ public partial class MainWindow
         }
 
         string Document = Query.Editor.Text;
+        long ContextRevision = Query.ExecutionContextRevision;
         int Caret = Query.Editor.CaretIndex;
         using var Request = new CancellationTokenSource();
         StatementLookup?.Cancel();
@@ -66,7 +67,8 @@ public partial class MainWindow
         await ExecuteQueryAsync(CurrentStatementArgument: new CurrentStatement(Document, Caret, Statement));
 
         bool IsCurrent() => !Request.IsCancellationRequested && CanExecuteInActiveTab &&
-            ActiveQuery == Query && Query.Server == Server && Query.Editor.Text == Document && Query.Editor.CaretIndex == Caret;
+            ActiveQuery == Query && Query.Server == Server && Query.ExecutionContextRevision == ContextRevision &&
+            Query.Editor.Text == Document && Query.Editor.CaretIndex == Caret;
     }
 
     private sealed record CurrentStatement(string Document, int Caret, SqlTextSpan Range)

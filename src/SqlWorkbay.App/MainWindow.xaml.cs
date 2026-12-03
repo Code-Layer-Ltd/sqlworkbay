@@ -224,7 +224,8 @@ public partial class MainWindow : Window
             Catalog.Version = Session.ServerVersion;
             string? TargetDatabase = NormalizeDatabase(Session.CurrentDatabase);
             Catalog.Database = TargetDatabase;
-            var Query = Active is not null && (ChangeActiveServer || (Active.Server is null && (Matches || Active.Target is null)))
+            var Query = Active is not null && (ChangeActiveServer ||
+                (Active.Server is null && (Matches || Active.Target is null || Active.RequireConnectionSelection)))
                 ? Active : AddQuery("", TargetDatabase, Server: Catalog);
             await SetQueryServerAsync(Query, Catalog, Session);
             SessionAttached = true;
@@ -297,9 +298,10 @@ public partial class MainWindow : Window
             Report(Query, "Query tab reconnected", $"Opened a new {Server.Name} session for this tab.");
         });
 
-    private static bool MatchesTarget(QueryPane Pane, WorkbayServer Server) => Pane.Engine == Server.Engine &&
+    private static bool MatchesTarget(QueryPane Pane, WorkbayServer Server) => !Pane.RequireConnectionSelection && Pane.Engine == Server.Engine &&
         (Pane.ProfileId is null || Pane.ProfileId == Server.Preferences.ProfileId) &&
-        (Pane.Target is null || Pane.Target == Server.Preferences.Endpoint);
+        (Pane.Target is null || Pane.Target == Server.Preferences.Endpoint) &&
+        (Pane.ConnectionIdentity is null || Pane.ConnectionIdentity == WindowsCredentials.TargetFingerprint(Server.Preferences));
 
     private async Task<string?> SaveConnectionAsync(ConnectionRequest Request, CancellationToken Token)
     {
@@ -309,12 +311,14 @@ public partial class MainWindow : Window
         {
             if (Preferences.ProfileId is { } Id)
             {
-                var Previous = Profiles.FirstOrDefault(Profile => Profile.ProfileId == Id);
+                using var Lease = await ProfilesFile.AcquireWriteLeaseAsync(Token);
+                var Saved = ProfilesFile.Load() ?? [];
+                var Previous = Saved.FirstOrDefault(Profile => Profile?.ProfileId == Id);
                 if (Preferences.RememberPassword)
                 {
                     WindowsCredentials.SaveScoped(Preferences, Request.Secret);
                 }
-                var ProfilesValue = Profiles.Where(Profile => Profile.ProfileId != Id).Append(Preferences)
+                var ProfilesValue = Saved.Where(Profile => Profile is not null && Profile.ProfileId != Id).Append(Preferences)
                     .OrderBy(Profile => Profile.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
                 await ProfilesFile.SaveAsync(ProfilesValue, Token);
                 Profiles = ProfilesValue;
@@ -330,7 +334,7 @@ public partial class MainWindow : Window
             await PreferencesFile.SaveAsync(Preferences, Token);
             return null;
         }
-        catch (Exception Error) when (Error is IOException or UnauthorizedAccessException or Win32Exception)
+        catch (Exception Error) when (Error is IOException or UnauthorizedAccessException or Win32Exception or JsonException)
         {
             return $"Could not save connection preferences. {Error.Message}";
         }
@@ -728,10 +732,18 @@ public partial class MainWindow : Window
     {
         if (WorkspaceIdle)
         {
-            var Server = Servers.FirstOrDefault(Server => Server.Engine == Entry.Engine && Entry.Server == Server.Preferences.Endpoint &&
-                (Entry.ProfileId is null || Entry.ProfileId == Server.Preferences.ProfileId));
-            AddQuery(new QueryDraft(Guid.NewGuid(), ++QueryNumber, Entry.Sql, Engine: Entry.Engine, ProfileId: Entry.ProfileId,
-                Target: Entry.Server, Database: Entry.Database), Server: Server).Editor.Focus();
+            var Matches = Entry.ConnectionIdentity is null ? [] : Servers.Where(Server => Server.Engine == Entry.Engine &&
+                Entry.Server == Server.Preferences.Endpoint && Entry.ProfileId == Server.Preferences.ProfileId &&
+                Entry.ConnectionIdentity == WindowsCredentials.TargetFingerprint(Server.Preferences)).Take(2).ToArray();
+            var Server = Matches is [var Match] ? Match : null;
+            var Query = AddQuery(new QueryDraft(Guid.NewGuid(), ++QueryNumber, Entry.Sql, Engine: Entry.Engine, ProfileId: Entry.ProfileId,
+                Target: Entry.Server, Database: Entry.Database, RequireConnectionSelection: Server is null,
+                ConnectionIdentity: Entry.ConnectionIdentity), Server: Server);
+            if (Server is null)
+            {
+                SetActivity(Query, "Choose a connection for this history entry");
+            }
+            Query.Editor.Focus();
         }
     }
 
@@ -740,7 +752,7 @@ public partial class MainWindow : Window
         if (Settings.RecordQueryHistory && Query.Server is { } Server)
         {
             History.Record(Server.Preferences.Endpoint, Query.Session?.CurrentDatabase ?? Query.Database, Sql,
-                Server.Engine, Server.Preferences.ProfileId, Server.Provider.UsesConnectionString ? Server.TargetName : null);
+                Server.Engine, Server.Preferences.ProfileId, Server.ConnectionLabel, WindowsCredentials.TargetFingerprint(Server.Preferences));
         }
     }
 
@@ -1467,6 +1479,9 @@ public partial class MainWindow : Window
         }
 
         var SettingsValue = Settings;
+        long ContextRevision = Query.ExecutionContextRevision;
+        var OriginalSession = Query.Session;
+        string? OriginalDatabase = Query.Database;
         int FirstLine = CurrentStatementArgument is { } Location
             ? QueryPane.GetSourceLine(Location.Document.AsSpan(0, Location.Range.Start)) : Query.SelectedSqlFirstLine;
         bool RequiresConfirmation;
@@ -1497,7 +1512,7 @@ public partial class MainWindow : Window
             Report(Query, "Script could not be submitted", Exception.Message, ShowMessages: true);
             return;
         }
-        if (!CanExecuteInActiveTab || ActiveQuery != Query || Query.Server != Options || !IsSqlCurrent())
+        if (!CanSubmit())
         {
             return;
         }
@@ -1506,7 +1521,7 @@ public partial class MainWindow : Window
             SetActivity(Query, "Execution cancelled");
             return;
         }
-        if (!ConfirmDiscardEdits([Query]))
+        if (!ConfirmDiscardEdits([Query]) || !CanSubmit())
         {
             return;
         }
@@ -1522,12 +1537,12 @@ public partial class MainWindow : Window
             WithActualPlan ? "Executing with actual plan…" : "Executing…";
         await RunOperationAsync(Query, Running, async Token =>
         {
-            if (Query.Session is null)
+            if (OriginalSession is null)
             {
-                await OpenSessionAsync(Query, Options, Query.Database, Token);
+                await OpenSessionAsync(Query, Options, OriginalDatabase, Token);
             }
 
-            var Session = Query.Session!;
+            var Session = OriginalSession ?? Query.Session!;
             var Timer = Stopwatch.StartNew();
             Token.ThrowIfCancellationRequested();
             RecordHistory(Query, HistorySql);
@@ -1537,11 +1552,13 @@ public partial class MainWindow : Window
             ExecutionPlan? Plan = null;
             string? PlanNotice = null;
             bool ChangesSchema = false;
+            bool MayRollBack = false;
             try
             {
                 Summary = await Task.Run(async () =>
                 {
                     ChangesSchema = Options.Provider.Dialect.MayChangeSchema(ExecutedSql);
+                    MayRollBack = ScriptMayRollBack(Options.Provider, ExecutedSql, Token);
                     if (WithActualPlan)
                     {
                         var Captured = await Options.Connection.CaptureActualPlanAsync(
@@ -1555,6 +1572,10 @@ public partial class MainWindow : Window
             }
             finally
             {
+                if (MayRollBack)
+                {
+                    Query.InvalidateTransactionResults("The script may have rolled back these results.");
+                }
                 if (ChangesSchema)
                 {
                     InvalidateCompletionMetadata(Options);
@@ -1617,6 +1638,20 @@ public partial class MainWindow : Window
                 Plan is not null ? "Actual execution plan ready" : WithActualPlan ? "Completed · no actual plan" : "Completed";
             Report(Query, Activity, AppendQueryMessages(Query, Message), !Query.HasResults && Plan is null);
         }, IsQuery: true);
+
+        bool CanSubmit()
+        {
+            if (!CanExecuteInActiveTab || ActiveQuery != Query || !IsSqlCurrent())
+            {
+                return false;
+            }
+            if (Query.Server == Options && Query.ExecutionContextRevision == ContextRevision)
+            {
+                return true;
+            }
+            SetActivity(Query, "Connection changed. Run the query again.");
+            return false;
+        }
 
         bool IsSqlCurrent() => CurrentStatementArgument is { } Captured ? Captured.IsCurrent(Query.Editor) :
             Query.SelectedSql == Sql && Query.SelectedSqlFirstLine == FirstLine;

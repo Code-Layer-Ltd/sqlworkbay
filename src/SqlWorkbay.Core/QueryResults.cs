@@ -6,6 +6,7 @@ public sealed record ResultColumnOrigin(string Schema, string Table, string Colu
 
 public sealed record QueryMessage(string Text) : QueryUpdate;
 public sealed record QueryWarning(string Text) : QueryUpdate;
+public sealed record ResultsRolledBack(int FirstResultSet) : QueryUpdate;
 
 public sealed record ResultStarted(
     IReadOnlyList<string> Columns, IReadOnlyList<ResultColumnOrigin?>? Origins = null) : QueryUpdate;
@@ -21,6 +22,7 @@ public sealed class ResultRow(string?[] Values, bool[]? Truncated = null, string
     public bool IsTruncated(int Index) => Truncated?[Index] == true;
     public string? GetFullValue(int Index) => FullValues?[Index] ?? StoredValues?[Index]?.Read();
     public StoredStructuredValue? GetStoredValue(int Index) => StoredValues?[Index];
+    internal bool HasStoredValues => StoredValues is not null;
     public bool HasFullValues => FullValues is not null || StoredValues is not null;
     public ResultRow PreviewOnly() => HasFullValues ? new ResultRow(Values, Truncated) : this;
     public ResultRow WithFullValues(int ColumnCount, Func<int, string?> Read)

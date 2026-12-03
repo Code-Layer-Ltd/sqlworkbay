@@ -7,6 +7,31 @@ internal sealed class LocalJsonFile<T>(string Path, JsonSerializerOptions? Optio
 {
     private static readonly JsonSerializerOptions DefaultOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
+    internal async Task<FileStream> AcquireWriteLeaseAsync(CancellationToken Token)
+    {
+        using var Timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        Timeout.CancelAfter(TimeSpan.FromSeconds(4));
+        while (true)
+        {
+            Token.ThrowIfCancellationRequested();
+            try
+            {
+                return new FileStream(Path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+            }
+            catch (IOException Error) when (Error.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021))
+            {
+                try
+                {
+                    await Task.Delay(35, Timeout.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!Token.IsCancellationRequested)
+                {
+                    throw new IOException("Another window is writing this file.", Error);
+                }
+            }
+        }
+    }
+
     internal T? Load()
     {
         try

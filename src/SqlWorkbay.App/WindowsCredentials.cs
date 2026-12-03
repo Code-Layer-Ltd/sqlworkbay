@@ -41,8 +41,11 @@ internal static class WindowsCredentials
         Preferences.DriverConnectionId, Preferences.TlsMode, Preferences.DisableTls, Preferences.CaCertificateFile ?? "",
         Preferences.CertificateHostName);
 
+    internal static string TargetFingerprint(ConnectionPreferences Preferences) =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(Identity(Preferences))));
+
     private static string ScopedTarget(Guid Id, ConnectionPreferences Preferences) =>
-        $"{Target(Id)}/{Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(Identity(Preferences))))}";
+        $"{Target(Id)}/{TargetFingerprint(Preferences)}";
 
     private sealed record CredentialIdentity(SqlWorkbay.Core.DatabaseEngine Engine, string Host, ushort Port, string User,
         bool Integrated, Guid? DriverId, ConnectionTlsMode Tls, bool DisableTls, string Ca, string? CertificateHost);

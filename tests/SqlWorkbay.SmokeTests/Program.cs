@@ -306,6 +306,21 @@ internal static partial class Program
         }
         using var Reused = new ResultPageStore(1, PreviewBudget: Budget);
         Check(Reused.Append([new(["new"])]) is { TotalRows: 1, RetentionCapped: false }, "Closing results must release the preview budget.");
+        var ValueBudget = new StructuredValueBudget(80);
+        using var QueryStore = new StructuredValueStore(ValueBudget);
+        using var OtherStore = new StructuredValueStore(ValueBudget);
+        const string RetainedValue = "<x>kept</x>";
+        const string BufferedValue = "{\"id\":1}";
+        string DiscardedValue = new('x', 28);
+        var FirstValue = QueryStore.Store(RetainedValue);
+        var DroppedValue = QueryStore.Store(DiscardedValue);
+        var Kept = new ResultRow(["<x>…", "{…"], [true, true], [null, BufferedValue], [FirstValue, null]);
+        int PreviewBytes = Kept.EstimatedBytes + (Kept.EstimatedBytes / 2);
+        using var LimitedWithValues = new ResultPageStore(2, QueryStore, new StructuredValueBudget(PreviewBytes));
+        Check(DroppedValue is not null && LimitedWithValues.Append([Kept, new(["<x>…", null], [true, false], StoredValues: [DroppedValue, null])])
+            is { TotalRows: 1, RetentionCapped: true } &&
+            LimitedWithValues.ReadFullValue(0, 0) == RetainedValue && LimitedWithValues.ReadFullValue(0, 1) == BufferedValue &&
+            OtherStore.Store("<x>other</x>") is not null, "Discarded rows must release spooled values without corrupting preceding values.");
         Console.WriteLine("PASS bounded result storage and page retrieval");
     }
 

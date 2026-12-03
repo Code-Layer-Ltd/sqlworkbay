@@ -34,15 +34,14 @@ internal sealed class ResultPageStore(int ColumnCount, StructuredValueStore? Val
         {
             ObjectDisposedException.ThrowIf(Disposed, this);
             int FirstPageRows = 0;
-            foreach (var Row in Rows)
+            int RetainedRows = ReserveRows(Rows);
+            if (RetainedRows < Rows.Count)
             {
-                int Bytes = Row.EstimatedBytes + (Row.EstimatedBytes / 2);
-                if (RetentionCapped || !RowBudget.TryReserve(Bytes))
-                {
-                    RetentionCapped = true;
-                    break;
-                }
-                ReservedBytes += Bytes;
+                ValueStore?.DiscardUnretainedRows(Rows, RetainedRows, ColumnCount);
+            }
+            for (int Index = 0; Index < RetainedRows; Index++)
+            {
+                var Row = Rows[Index];
                 if (Row.HasFullValues)
                 {
                     for (int Ordinal = 0; Ordinal < ColumnCount; Ordinal++)
@@ -97,6 +96,26 @@ internal sealed class ResultPageStore(int ColumnCount, StructuredValueStore? Val
 
             return new PageWrite(FirstPageRows, Pages.Count, TotalRows, RetentionCapped);
         }
+    }
+
+    private int ReserveRows(IReadOnlyList<ResultRow> Rows)
+    {
+        if (RetentionCapped)
+        {
+            return 0;
+        }
+        for (int Index = 0; Index < Rows.Count; Index++)
+        {
+            int Size = Rows[Index].EstimatedBytes;
+            int Bytes = Size + Size / 2;
+            if (!RowBudget.TryReserve(Bytes))
+            {
+                RetentionCapped = true;
+                return Index;
+            }
+            ReservedBytes += Bytes;
+        }
+        return Rows.Count;
     }
 
     internal string? ReadFullValue(long Row, int Column, int MaxCharacters = StructuredResultValue.MaxCharacters)

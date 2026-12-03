@@ -239,6 +239,13 @@ internal static partial class WindowChecks
                 "Rolling back must label existing results as stale while preserving the query.");
             await ExecuteAsync(Window, Preview, "SELECT COUNT(*) FROM tx_test;");
             Program.Check(((ResultGridRow)Preview.ResultsGrid.Items[0])[0] == "0", "Rollback must remove the pending row.");
+            await ExecuteAsync(Window, Preview, "SELECT COUNT(*) FROM tx_test; BEGIN; INSERT INTO tx_test VALUES (9); SELECT id FROM tx_test; ROLLBACK; SELECT COUNT(*) FROM tx_test;");
+            var ScriptResults = GetResultTabs(Preview).Select(Tab => (ResultView)Tab.Tag).ToArray();
+            Program.Check(ScriptResults is [var Before, var RolledBack, var Afterwards] && !Before.EditsRequireRefresh &&
+                RolledBack.FirstPage.Single()[0] == "9" &&
+                RolledBack.EditsRequireRefresh && RolledBack.StaleNotice is not null &&
+                Afterwards.FirstPage.Single()[0] == "0" && !Afterwards.EditsRequireRefresh,
+                "Only result sets preceding a SQLite script rollback should require a refresh.");
             await ExecuteAsync(Window, Preview, "BEGIN; INSERT INTO tx_test VALUES (2);");
             Preview.Editor.Text = "SELECT id FROM missing_transaction_table;";
             MainWindow.ExecuteQueryCommand.Execute(null, Window);

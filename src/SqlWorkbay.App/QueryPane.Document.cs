@@ -18,12 +18,25 @@ public partial class QueryPane
     internal bool HasUnsavedSql => Editor.Text != SavedSql;
     internal event Action? DocumentChanged;
 
-    internal WorkbayServer? Server { get; private set; }
+    internal WorkbayServer? Server
+    {
+        get;
+        private set
+        {
+            if (!ReferenceEquals(field, value))
+            {
+                ExecutionContextRevision++;
+            }
+            field = value;
+        }
+    }
     internal DatabaseEngine Engine { get; private set; }
     internal DatabaseProvider Provider => DatabaseProviders.Get(Engine);
     internal string EngineName => Provider.Name;
     internal Guid? ProfileId { get; private set; }
     internal string? Target { get; private set; }
+    internal bool RequireConnectionSelection { get; private set; }
+    internal string? ConnectionIdentity { get; private set; }
     internal string? TargetLabel => Provider.UsesConnectionString
         ? Server?.TargetName ?? DisconnectedConnection?.TargetName ??
             (Target is null ? null : Provider.ConnectionStringTargetName)
@@ -35,6 +48,8 @@ public partial class QueryPane
         Engine = Draft.Engine;
         ProfileId = Draft.ProfileId;
         Target = Draft.Target;
+        RequireConnectionSelection = Draft.RequireConnectionSelection;
+        ConnectionIdentity = Draft.ConnectionIdentity;
         Editor.Engine = Engine;
     }
 
@@ -52,6 +67,8 @@ public partial class QueryPane
         Engine = TargetServer.Engine;
         ProfileId = TargetServer.Preferences.ProfileId;
         Target = TargetServer.Preferences.Endpoint;
+        RequireConnectionSelection = false;
+        ConnectionIdentity = WindowsCredentials.TargetFingerprint(TargetServer.Preferences);
         Editor.Engine = Engine;
         Editor.QuoteIdentifier = TargetServer.Quote;
         DocumentChanged?.Invoke();
@@ -74,7 +91,7 @@ public partial class QueryPane
         string Sql = Editor.Text;
         DocumentChangedSinceSave = Sql != SavedSql;
         return new QueryDraft(DocumentId, DocumentNumber, Sql, DocumentFile, DocumentChangedSinceSave, DocumentTitle, IsPinned,
-            Engine, ProfileId, Target, Database);
+            Engine, ProfileId, Target, Database, RequireConnectionSelection, ConnectionIdentity);
     }
 
     internal void RenameDocument(string? Title)

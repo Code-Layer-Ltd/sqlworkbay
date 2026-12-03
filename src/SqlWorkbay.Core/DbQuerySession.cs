@@ -9,7 +9,8 @@ public sealed class DbQuerySession(
     DbConnection Connection, string TargetDatabase, Func<CancellationToken, Task<TransactionState>> ReadTransactionState,
     string? ServerVersionArgument = null, bool UseAsync = false, DbConnection? TransactionObserver = null,
     Action<DbCommand>? CancelCommand = null,
-    Func<string, CancellationToken, IEnumerable<string>>? SplitStatements = null) : ITransactionSession
+    Func<string, CancellationToken, IEnumerable<string>>? SplitStatements = null,
+    Func<string, bool>? RollsBack = null) : ITransactionSession
 {
     private const int ColumnLimit = 256;
     private const int TextLimit = 2_048;
@@ -117,6 +118,9 @@ public sealed class DbQuerySession(
         long? Affected = null;
         int Sets = 0;
         bool Shortened = false;
+        int FirstTransactionResult = 0;
+        bool TransactionOpen = RollsBack is not null &&
+            await ReadTransactionState(Token).ConfigureAwait(false) == TransactionState.Open;
         var Buffer = new CellBuffer(ValueStore);
         foreach (string Statement in SplitStatements?.Invoke(Sql, Token) ?? [Sql])
         {
@@ -130,6 +134,19 @@ public sealed class DbQuerySession(
             }
             Sets += Result.ResultSetCount;
             Shortened |= Result.PreviewLimited;
+            if (RollsBack is not null)
+            {
+                if (Sets > FirstTransactionResult && RollsBack(Statement))
+                {
+                    await Publish(new ResultsRolledBack(FirstTransactionResult)).ConfigureAwait(false);
+                }
+                bool StillOpen = await ReadTransactionState(Token).ConfigureAwait(false) == TransactionState.Open;
+                if (!TransactionOpen || !StillOpen)
+                {
+                    FirstTransactionResult = Sets;
+                }
+                TransactionOpen = StillOpen;
+            }
         }
         return new QuerySummary(Rows, Sets, Affected, Shortened, Retained < Rows ? Retained : null);
     }

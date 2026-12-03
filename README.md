@@ -96,6 +96,7 @@ The app works without internet access when your database is local or reachable o
 - Open independent query tabs with their own active database, session, transaction state, and results.
 - See whether a transaction is open above the SQL editor, then use **Commit** or **Rollback** to act on that tab’s session. The controls support MySQL, SQL Server, PostgreSQL, and SQLite. MySQL status requires Performance Schema access and transaction instrumentation. PostgreSQL status uses `track_activities`.
 - Closing or replacing a session asks before it can discard an open transaction. **Rollback** marks that tab’s results as stale. Rerun the query before exporting or editing those rows.
+- A rollback in SQL submitted from the editor also marks affected results as stale. When the driver executes a script as one batch, SQL Workbay conservatively marks the batch's results as stale.
 - Open one or more SQL files with **Ctrl+O**. Save the active script with **Ctrl+S** or save a copy with **Ctrl+Shift+S**. Closing a tab with unsaved edits offers to save them.
 - Resume open query tabs after restarting the app, including untitled scripts and edits to SQL files. Drafts are stored in `%LOCALAPPDATA%\SqlWorkbay\QueryDrafts` five seconds after the last change. Closing the app saves any edits still waiting on the timer.
 - Write SQL in an editor that colors keywords, functions, strings, numbers, comments, variables, and quoted identifiers. Use **Ctrl+Space** or type a prefix to get suggestions for keywords, functions, databases, tables, views, and columns. Completion can resolve table aliases and projected names in common CTEs and subqueries. Use the arrow keys to browse, **Tab** or **Enter** to insert, and **Esc** to dismiss.
@@ -124,6 +125,7 @@ The app works without internet access when your database is local or reachable o
 - The JSON and XML viewer retains full values up to 2 Mi characters each within a 256 MiB temporary-storage budget across open workspaces. Larger values and values beyond the budget show their available preview. Formatting runs when you select **Format**.
 - Retained grid rows share a 512 MiB local storage budget. If the budget is reached, the grid and CSV show the retained rows and the query reports the limit.
 - Browse large results in a virtualized grid with page navigation. The app reads rows in batches and stores later pages in temporary files. The grid and CSV preview up to 256 columns and can shorten large cells.
+- When a query returns more than eight result sets, open the later sets through **More results** after the query finishes.
 
 ### Object Explorer and server tools
 
@@ -159,5 +161,6 @@ The app works without internet access when your database is local or reachable o
 - Choose **Query → Run Preview** on SQL Server, PostgreSQL, or SQLite to limit an eligible standalone SELECT at the database. Use **Execute** for batches, writes, or SELECT statements with their own limit.
 - Enable **SAFE UPDATES** to ask for confirmation before running an `UPDATE` or `DELETE` without a `WHERE` clause, or any `TRUNCATE` or `DROP` statement.
 - Search submitted SQL in the **Query History** tab. Double-click a row or choose **Open in Query** to reopen the statement as a new draft. History is kept in `query-history.json` under `%LOCALAPPDATA%\SqlWorkbay` and can be cleared or turned off.
+- A history draft attaches automatically when exactly one open connection matches the saved connection identity. Choose a connection explicitly for older entries or ambiguous matches.
 
 [Build and test](CONTRIBUTING.md) · [SQL Server setup](docs/sql-server.md) · [Project plan](PLAN.md) · [MySQL Workbench comparison](docs/mysql-workbench-alternative.html) · [MIT License](LICENSE)

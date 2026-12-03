@@ -16,7 +16,7 @@ public partial class QueryPane
 
     internal Func<QueryPane, ResultView, ResultRow, int, Task<IResultEdit?>>? PrepareEditAsync { get; set; }
     internal Func<QueryPane, ResultView, IReadOnlyList<IResultUpdate>, Task<IReadOnlyDictionary<IResultUpdate, ResultRow?>>>? ApplyEditsAsync { get; set; }
-    internal bool HasPendingEdits => ResultTabs.Any(Tab => ((ResultView)Tab.Tag).PendingEdits.Count > 0);
+    internal bool HasPendingEdits => ResultViews.Any(Result => Result.PendingEdits.Count > 0);
 
     private void OnCellMenuOpened(object Sender, RoutedEventArgs E)
     {

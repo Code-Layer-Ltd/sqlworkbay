@@ -6,7 +6,8 @@ namespace SqlWorkbay.App;
 
 internal sealed record QueryDraft(Guid Id, int Number, string Sql, SqlFileReference? File = null, bool IsDirty = false,
     string? Title = null, bool IsPinned = false, DatabaseEngine Engine = DatabaseProviders.DefaultEngine,
-    Guid? ProfileId = null, string? Target = null, string? Database = null);
+    Guid? ProfileId = null, string? Target = null, string? Database = null, bool RequireConnectionSelection = false,
+    string? ConnectionIdentity = null);
 
 internal sealed record QueryWorkspace(Guid? ActiveDocument, QueryDraft[] Documents, Guid[]? Superseded = null,
     ConnectionPreferences[]? ConnectedServers = null);

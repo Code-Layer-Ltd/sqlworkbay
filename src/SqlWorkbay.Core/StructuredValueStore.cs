@@ -33,6 +33,7 @@ public sealed class StructuredValueStore(StructuredValueBudget Budget) : IDispos
     private FileStream? Stream;
     private long BytesWritten;
     private bool Disposed;
+    public bool CaptureEnabled { get; set; } = true;
 
     internal long Position
     {
@@ -102,12 +103,37 @@ public sealed class StructuredValueStore(StructuredValueBudget Budget) : IDispos
 
     public StoredStructuredValue? Store(string Value)
     {
-        if (Value.Length > StructuredResultValue.MaxCharacters)
+        if (!CaptureEnabled || Value.Length > StructuredResultValue.MaxCharacters)
         {
             return null;
         }
         long Offset = Position;
         return TryAppend(Value) ? new(this, Offset, Value.Length) : null;
+    }
+
+    // The producer appends values in row order before publishing each batch.
+    // The discarded rows form a suffix of that batch, so their file space can be returned immediately.
+    public void DiscardUnretainedRows(IReadOnlyList<ResultRow> Rows, int RetainedRows, int Columns)
+    {
+        long Offset = long.MaxValue;
+        for (int Row = RetainedRows; Row < Rows.Count; Row++)
+        {
+            if (!Rows[Row].HasStoredValues)
+            {
+                continue;
+            }
+            for (int Column = 0; Column < Columns; Column++)
+            {
+                if (Rows[Row].GetStoredValue(Column) is { } Value && ReferenceEquals(Value.Store, this))
+                {
+                    Offset = Math.Min(Offset, Value.Offset);
+                }
+            }
+        }
+        if (Offset != long.MaxValue)
+        {
+            Discard(Offset);
+        }
     }
 
     public void Dispose()
@@ -142,7 +168,7 @@ public sealed class StructuredValueWriter(int PreviewCharacters, StructuredValue
     private readonly long Offset = Store?.Position ?? 0;
     private StringBuilder? Buffered;
     private int Characters;
-    private bool Limited;
+    private bool Limited = Store is { CaptureEnabled: false };
     private bool Completed;
 
     public override Encoding Encoding => Encoding.Unicode;
@@ -213,6 +239,10 @@ public sealed class StructuredValueWriter(int PreviewCharacters, StructuredValue
     public static async ValueTask<(string? Full, StoredStructuredValue? Stored)> ReadAsync(TextReader Reader,
         ReadOnlyMemory<char> Prefix, StructuredValueStore? Store, CancellationToken Token)
     {
+        if (Store is { CaptureEnabled: false })
+        {
+            return default;
+        }
         using var Writer = new StructuredValueWriter(Prefix.Length - 1, Store, Token);
         Writer.Write(Prefix.Span);
         var Buffer = ArrayPool<char>.Shared.Rent(16 * 1024);

@@ -38,6 +38,13 @@ public static class SqliteStatements
         SqlSelectPreview.FindLimitPosition(Sql, Tokenize(Sql)) is { } Position
             ? Sql.Insert(Position, FormattableString.Invariant($" LIMIT {Limit}")) : null;
 
+    internal static bool RollsBack(string Sql)
+    {
+        var First = Tokenize(Sql).FirstOrDefault(Token => Token.Kind != SqlTokenKind.Comment);
+        return First.Kind == SqlTokenKind.Keyword &&
+            Sql.AsSpan(First.Start, First.Length).Equals("ROLLBACK", StringComparison.OrdinalIgnoreCase);
+    }
+
     public static SqlToken[] TokenizeForFormatting(string Sql, CancellationToken Token) => TokenizeSql(Sql, Token);
 
     internal static SqlToken[] TokenizeSql(string Sql, CancellationToken Token) => Tokenize(Sql, Token).ToArray();
