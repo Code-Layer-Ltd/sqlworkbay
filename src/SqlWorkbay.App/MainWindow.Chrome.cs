@@ -33,11 +33,15 @@ public partial class MainWindow
     [DllImport("dwmapi.dll", ExactSpelling = true)]
     private static extern int DwmSetWindowAttribute(IntPtr Handle, int Attribute, in uint Value, int ValueSize);
 
-    private void OpenNewIssue(object Sender, RoutedEventArgs E) => OpenHelpPage(ProjectUrl + "/issues/new");
+    private void OpenNewIssue(object Sender, RoutedEventArgs E) => OpenHelpPage(this, ProjectUrl + "/issues/new");
 
-    private void OpenProjectHome(object Sender, RoutedEventArgs E) => OpenHelpPage(ProjectUrl);
+    private void ShowAbout(object Sender, RoutedEventArgs E)
+    {
+        var Dialog = new AboutDialog(ProjectUrl) { Owner = this };
+        Dialog.ShowDialog();
+    }
 
-    private void OpenHelpPage(string Url)
+    internal static void OpenHelpPage(Window Owner, string Url)
     {
         try
         {
@@ -45,7 +49,7 @@ public partial class MainWindow
         }
         catch (Exception Error) when (Error is Win32Exception or InvalidOperationException)
         {
-            MessageBox.Show(this, $"The help page could not open. {Error.Message}", "SQL Workbay Help",
+            MessageBox.Show(Owner, $"The help page could not open. {Error.Message}", "SQL Workbay Help",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }

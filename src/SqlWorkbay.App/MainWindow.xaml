@@ -342,7 +342,7 @@
                 <MenuItem Header="_Help" Style="{StaticResource WorkbayMenuBarItem}">
                     <MenuItem Header="_Report an Issue" Icon="{StaticResource ReportIssueIcon}" Click="OpenNewIssue" />
                     <MenuItem Header="_Feature Request" Icon="{StaticResource FeatureRequestIcon}" Click="OpenNewIssue" />
-                    <MenuItem Header="_About" Icon="{StaticResource AboutIcon}" Click="OpenProjectHome" />
+                    <MenuItem Header="_About" Icon="{StaticResource AboutIcon}" Click="ShowAbout" />
                 </MenuItem>
             </Menu>
             <TextBlock x:Name="WindowTitle" Grid.Column="2" Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"

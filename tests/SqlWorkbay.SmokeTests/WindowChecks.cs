@@ -90,7 +90,8 @@ internal static partial class WindowChecks
             var Help = Menus.Single(MenuArgument => Equals(MenuArgument.Header, "_Help"));
             Program.Check(Help.Items.OfType<MenuItem>().Select(Item => Item.Header).SequenceEqual(
                 ["_Report an Issue", "_Feature Request", "_About"]),
-                "Help must offer issue reporting, feature requests, and the project home in the menu bar.");
+                "Help must offer issue reporting, feature requests, and About in the menu bar.");
+            await CheckAboutDialogAsync(Window, Help.Items.OfType<MenuItem>().Single(Item => Equals(Item.Header, "_About")));
             var SizeButton = Find<Button>(Window, "WindowSizeButton");
             var TitleBar = Find<Grid>(Window, "TitleBar");
             Program.Check(ReferenceEquals(MenuBar.Parent, TitleBar) && ReferenceEquals(Title.Parent, TitleBar) &&
@@ -231,6 +232,29 @@ internal static partial class WindowChecks
 
     [DllImport("dwmapi.dll", ExactSpelling = true)]
     private static extern int DwmGetWindowAttribute(nint Handle, int Attribute, out uint Value, int ValueSize);
+
+    private static async Task CheckAboutDialogAsync(MainWindow Window, MenuItem AboutItem)
+    {
+        var Inspection = Window.Dispatcher.InvokeAsync(() =>
+        {
+            var Dialog = Window.OwnedWindows.OfType<AboutDialog>().SingleOrDefault()
+                ?? throw new InvalidOperationException("Help > About must open an owned dialog.");
+            try
+            {
+                string? ProductVersion = FileVersionInfo.GetVersionInfo(typeof(MainWindow).Assembly.Location).ProductVersion;
+                Program.Check(Dialog.IsVisible && Dialog.VersionText.Text == $"Version {ProductVersion?.Split('+', 2)[0]}",
+                    "About must show the built app's version.");
+                Program.Check(Dialog.RepositoryLink.NavigateUri.AbsoluteUri == "https://github.com/Code-Layer-Ltd/sqlworkbay",
+                    "About must link to the SQL Workbay GitHub repository.");
+            }
+            finally
+            {
+                Dialog.Close();
+            }
+        }, DispatcherPriority.Background);
+        AboutItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        await Inspection;
+    }
 
     private static async Task CheckWindowMenuAsync(MainWindow Window)
     {
