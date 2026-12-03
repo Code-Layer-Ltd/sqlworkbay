@@ -1,3 +1,4 @@
+using MySqlConnector;
 using SqlWorkbay.Core;
 using SqlWorkbay.Providers;
 
@@ -45,4 +46,54 @@ internal partial class MySqlDatabaseConnection(ConnectionRequest Request) : Data
 
     internal override Task<bool> RequiresConfirmationAsync(string Sql, string Version, int FirstLine) =>
         Task.FromResult(MySqlUpdateGuard.RequiresConfirmation(Sql, Version));
+
+    internal override async Task<QuerySummary> ExecuteAsync(IDatabaseSession Session, string Sql, Func<QueryUpdate, ValueTask> Publish,
+        CancellationToken Token, int DefaultSelectLimit, int FirstLine, StructuredValueStore? ValueStore = null)
+    {
+        try
+        {
+            return await base.ExecuteAsync(Session, Sql, Publish, Token, DefaultSelectLimit, FirstLine, ValueStore).ConfigureAwait(false);
+        }
+        catch (MySqlException Error) when (Error.Number == 1064 && !Token.IsCancellationRequested)
+        {
+            if (LocateSyntaxError(Sql, Error.Message) is { } Range)
+            {
+                await Publish(new QuerySyntaxError(Range, Error.Message)).ConfigureAwait(false);
+            }
+            throw;
+        }
+    }
+
+    private static SqlTextSpan? LocateSyntaxError(string Sql, string Message)
+    {
+        const string Near = " near '";
+        int Start = Message.IndexOf(Near, StringComparison.Ordinal);
+        int End = Message.LastIndexOf("' at line ", StringComparison.Ordinal);
+        if (Start < 0 || End < Start + Near.Length)
+        {
+            return null;
+        }
+
+        var Snippet = Message.AsSpan(Start + Near.Length, End - Start - Near.Length);
+        var Tokens = MySqlEditorLanguage.Tokenize(Sql);
+        if (Snippet.IsEmpty)
+        {
+            return SqlErrorLocation.AtOffset(Sql, MySqlEditorLanguage.ToSharedTokens(Tokens), Sql.Length);
+        }
+
+        // The reported line can be relative to a later statement in a script.
+        SqlTextSpan? Match = null;
+        foreach (var Token in Tokens)
+        {
+            if (Token.Kind != MySqlTokenKind.Comment && Sql.AsSpan(Token.Start).StartsWith(Snippet, StringComparison.Ordinal))
+            {
+                if (Match is not null)
+                {
+                    return null;
+                }
+                Match = new SqlTextSpan(Token.Start, Token.Length);
+            }
+        }
+        return Match;
+    }
 }

@@ -77,6 +77,8 @@ public partial class QueryPane : UserControl
         EditorControl.CompleteMetadataAsync = (Context, Token) => Server?.Completion is { } Catalog
             ? Catalog.FindAsync(Context, Database, Token)
             : Task.FromResult<IReadOnlyList<SqlCompletionOption>>([]);
+        EditorControl.FindMissingTableAsync = (Table, Token) => !SessionLost && Server?.Completion is { } Catalog
+            ? Catalog.FindMissingTableAsync(Table, Database, Token) : Task.FromResult<string?>(null);
         EditorControl.TextChanged += (_, _) =>
         {
             DocumentChangedSinceSave = true;
@@ -113,7 +115,11 @@ public partial class QueryPane : UserControl
         }
     }
 
-    internal void ResetEditorCompletion() => EditorControl?.ResetCompletion();
+    internal void ResetEditorCompletion()
+    {
+        EditorControl?.ResetCompletion();
+        EditorControl?.RefreshTableDiagnostics();
+    }
 
     internal IDatabaseSession? Session
     {
@@ -122,9 +128,10 @@ public partial class QueryPane : UserControl
         {
             if (!ReferenceEquals(field, value))
             {
+                field = value;
                 ExecutionContextRevision++;
+                EditorControl?.RefreshTableDiagnostics();
             }
-            field = value;
             Transaction = TransactionState.None;
         }
     }
@@ -148,7 +155,6 @@ public partial class QueryPane : UserControl
     internal RunningOperation? Operation { get; set; }
     internal string Activity { get; set; } = "Ready";
     internal string SelectedSql => Editor.SelectionLength > 0 ? Editor.SelectedText : Editor.Text;
-    internal int SelectedSqlFirstLine => Editor.SelectionLength == 0 ? 1 : GetSourceLine(Editor.Text.AsSpan(0, Editor.SelectionStart));
     internal bool HasResults => ResultTabs.Count > 0;
     internal bool ResultStorageLimitReached => ResultViews.Any(Result => Result.RetentionCapped);
     internal bool IsOutputVisible => OutputArea?.Visibility == Visibility.Visible;
@@ -226,6 +232,7 @@ public partial class QueryPane : UserControl
         }
 
         QueryEnded = false;
+        EditorControl.ClearSyntaxError();
         ResultSearchPanel.Visibility = Visibility.Collapsed;
         ResultsTab.Visibility = Visibility.Visible;
         OutputTabs.SelectedItem = ResultsTab;
@@ -313,7 +320,7 @@ public partial class QueryPane : UserControl
         ResultsTab.Visibility = Visibility.Collapsed;
     }
 
-    internal Func<QueryUpdate, ValueTask> CreateResultPublisher()
+    internal Func<QueryUpdate, ValueTask> CreateResultPublisher(SqlTextSpan Source = default, long TextRevision = 0)
     {
         ResultView? Current = null;
         var ProducingSession = Session;
@@ -326,6 +333,17 @@ public partial class QueryPane : UserControl
             {
                 case QueryMessage Message:
                     await Dispatcher.InvokeAsync(() => Messages.AppendText(Message.Text + Environment.NewLine), DispatcherPriority.Background);
+                    break;
+                case QuerySyntaxError Error when Error.Range.Start >= 0 && Error.Range.Length > 0 &&
+                    Error.Range.Start <= Source.Length - Error.Range.Length:
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        if (EditorControl.TextRevision == TextRevision)
+                        {
+                            EditorControl.ShowSyntaxError(new SqlDiagnostic(
+                                new SqlTextSpan(Source.Start + Error.Range.Start, Error.Range.Length), Error.Message));
+                        }
+                    }, DispatcherPriority.Background);
                     break;
                 case QueryWarning Warning:
                     await Dispatcher.InvokeAsync(() =>

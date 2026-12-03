@@ -135,6 +135,18 @@ internal static partial class Program
             Updates.OfType<ResultFinished>().Select(Result => Result.RowsRetained).SequenceEqual([1, null]) &&
             Updates.OfType<QueryMessage>().Any(Message => Message.Text == "batch message"),
             "The preview cap must retain explicit TOP results, count rows, and pass informational messages through.");
+
+        const string InvalidBatch = "SELECT 1;\r\nGO\r\n-- next batch\r\nSELECT 42 + FROM #tab_state;";
+        var SyntaxUpdates = new List<QueryUpdate>();
+        await ExpectAsync<SqlServerQueryException>(() => Session.ExecuteScriptAsync(InvalidBatch, Update =>
+        {
+            SyntaxUpdates.Add(Update);
+            return ValueTask.CompletedTask;
+        }, Token, DefaultSelectLimit: null, FirstLine: 7));
+        Check(SyntaxUpdates.OfType<QuerySyntaxError>().Single().Range == new SqlTextSpan(InvalidBatch.IndexOf("FROM", StringComparison.Ordinal), 4) &&
+            SyntaxUpdates.OfType<ResultFinished>().Count() == 1,
+            "SQL Server syntax errors must point to the token in the submitted script across GO batches and retain prior results.");
+
         var (_, Typed) = await ExecuteAsync(Session, """
             SELECT CAST(999999999999999999999999999999999999.99 AS decimal(38,2)),
                    CAST(N'' AS nvarchar(max)), CAST(NULL AS nvarchar(10)), CAST(0x01A2 AS varbinary(8)),

@@ -113,6 +113,20 @@ internal sealed class SqlCompletionCatalog(WorkbayServer Server, IReadOnlyList<s
     internal Task<IReadOnlyList<DatabaseObject>> ReadObjectsAsync(string Database, CancellationToken Token) =>
         ReadCachedAsync(Objects, Database, Key => Server.ListObjectsAsync(Key, Token), Token);
 
+    internal async Task<string?> FindMissingTableAsync(SqlTableReference Table, string? ActiveDatabase, CancellationToken Token)
+    {
+        string? Database = Table.Database is { } Qualified ? FindName(Databases, Qualified) : ActiveDatabase;
+        if (Database is null)
+        {
+            return null;
+        }
+
+        var Items = await ReadObjectsAsync(Database, Token).ConfigureAwait(false);
+        // A case-insensitive match is sufficient to suppress a diagnostic on any server.
+        return Items.Any(Item => Item.Name.Equals(Table.Name, StringComparison.OrdinalIgnoreCase))
+            ? null : $"Table “{Table.Name}” is missing from the catalog for “{Database}”.";
+    }
+
     private Task<IReadOnlyList<CatalogColumn>> ReadColumnsAsync(SqlCompletionSource Source, string? Database, CancellationToken Token)
     {
         if (Source.ProjectedColumns is not null)

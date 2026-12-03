@@ -2,6 +2,8 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Npgsql;
 using SqlWorkbay.App;
@@ -180,6 +182,33 @@ internal static partial class WindowChecks
                 "The SQLite preview command must execute a bounded SELECT.");
             Program.Check(((ResultGridRow)Preview.ResultsGrid.Items[0])[0] == "12" && Preview.Editor.Text == "SELECT 12 AS bounded;",
                 "Run Preview must leave the user's editor text in place.");
+
+            const string InvalidSelection = "SELECT 'before'; SELECT '😀';\r\nSELECT 42 + FROM fixture;";
+            Preview.Editor.Text = InvalidSelection;
+            int SelectionStart = InvalidSelection.IndexOf("SELECT '😀'", StringComparison.Ordinal);
+            Preview.Editor.Select(SelectionStart, InvalidSelection.Length - SelectionStart);
+            MainWindow.ExecuteQueryCommand.Execute(null, Window);
+            await WaitUntilAsync(() => Preview.Operation is null && Preview.Messages.Text.Contains("syntax error", StringComparison.Ordinal),
+                "The selected SQLite script did not report its syntax error.");
+            Program.Check(Preview.Editor.SyntaxErrorRange == new SqlTextSpan(InvalidSelection.IndexOf("FROM", StringComparison.Ordinal), 4) &&
+                Preview.Editor.SelectionStart == SelectionStart && Preview.HasResults,
+                "A later SQLite statement must underline the offending token in the original selection and retain earlier results.");
+            var ExecutionDiagnostic = Preview.Editor.SyntaxDiagnostic!.Value;
+            Program.Check(ExecutionDiagnostic.Message.Contains("syntax error", StringComparison.Ordinal) &&
+                Preview.Messages.Text.Contains(ExecutionDiagnostic.Message, StringComparison.Ordinal),
+                "An executed query should expose the database error text on the underline.");
+            await CheckSyntaxHoverAsync(Preview.Editor, ExecutionDiagnostic.Message);
+            await WaitUntilAsync(() => AdornerLayer.GetAdornerLayer(Preview.Editor)?.GetAdorners(Preview.Editor)?.Any(Adorner =>
+                VisualTreeHelper.GetChildrenCount(Adorner) == 1 && VisualTreeHelper.GetChild(Adorner, 0) is DrawingVisual Visual &&
+                Visual.Drawing.Children.OfType<DrawingGroup>().SelectMany(Group => Group.Children).OfType<GeometryDrawing>().Any(Drawing =>
+                    Drawing.Pen?.Brush is SolidColorBrush ErrorBrush && ErrorBrush.Color == ((SolidColorBrush)Preview.FindResource("Danger")).Color)) == true,
+                "The syntax adorner did not draw an error underline.");
+            Preview.Editor.Text = "SELECT missing_column;";
+            Program.Check(Preview.Editor.SyntaxErrorRange is null, "Editing SQL must clear its error underline.");
+            MainWindow.ExecuteQueryCommand.Execute(null, Window);
+            await WaitUntilAsync(() => Preview.Operation is null && Preview.Messages.Text.Contains("no such column", StringComparison.Ordinal),
+                "SQLite did not report the missing column.");
+            Program.Check(Preview.Editor.SyntaxErrorRange is null, "A missing column should not be highlighted as a syntax error.");
 
             await ExecuteAsync(Window, Preview, "CREATE TEMP TABLE guarded (id int); INSERT INTO guarded VALUES (1), (2);");
             await ExecuteAsync(Window, Preview, "DELETE FROM `guarded` WHERE id = 1 RETURNING id;");

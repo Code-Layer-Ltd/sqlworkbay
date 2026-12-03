@@ -167,6 +167,18 @@ internal static partial class WindowChecks
                         "Startup must attempt the saved MySQL connection.");
                     Program.Check(Dialog is null && Query.Server?.Preferences.ProfileId == ProfileIdValue,
                         "Startup must reuse the saved MySQL password and connect without opening the modal.");
+                    if (Launch == 0)
+                    {
+                        const string Missing = "`sqlworkbay_missing_delete_target`";
+                        Query.Editor.Text = $"DELETE FROM `information_schema`.{Missing}";
+                        await WaitUntilAsync(() => Query.Editor.SyntaxErrorRange == new SqlTextSpan(Query.Editor.Text.IndexOf(Missing, StringComparison.Ordinal), Missing.Length) &&
+                            Query.Editor.SyntaxDiagnostic?.Message.Contains("information_schema", StringComparison.Ordinal) == true,
+                            "A missing MySQL table should be underlined using the live catalog before execution.");
+                        Program.Check(Query.Operation is null && !Query.IsOutputVisible &&
+                            await Query.Server!.Completion!.FindMissingTableAsync(new("information_schema", "COLUMNS", default), null, default) is null,
+                            "The catalog should recognize visible objects without executing the editor's DELETE.");
+                        Console.WriteLine("PASS MySQL catalog diagnostics underline missing DELETE targets without executing the query");
+                    }
                     await ExecuteAsync(Window, Query, "SELECT 42 AS restored;");
                     Program.Check(((ResultGridRow)Query.ResultsGrid.Items[0])[0] == "42",
                         "The remembered MySQL connection must be ready to run queries.");

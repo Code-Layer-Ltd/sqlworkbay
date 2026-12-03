@@ -25,9 +25,10 @@ public partial class QueryPane
         {
             if (!ReferenceEquals(field, value))
             {
+                field = value;
                 ExecutionContextRevision++;
+                EditorControl?.RefreshTableDiagnostics();
             }
-            field = value;
         }
     }
     internal DatabaseEngine Engine { get; private set; }

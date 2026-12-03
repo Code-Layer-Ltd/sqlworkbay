@@ -31,8 +31,11 @@ public static class SqliteStatements
 
     public static string QualifiedName(DatabaseObject Item) => $"{QuoteIdentifier(Item.Schema)}.{QuoteIdentifier(Item.Name)}";
 
-    public static bool RequiresConfirmation(string Sql) => SplitStatements(Sql, CancellationToken.None).Any(Statement =>
-        SqlStatementGuard.RequiresConfirmation(Statement, Tokenize(Statement), SingleStatement: true));
+    public static bool RequiresConfirmation(string Sql) => SplitStatements(Sql, CancellationToken.None).Any(Range =>
+    {
+        string Statement = Sql[Range.Start..Range.End];
+        return SqlStatementGuard.RequiresConfirmation(Statement, Tokenize(Statement), SingleStatement: true);
+    });
 
     internal static string? BoundedPreviewSql(string Sql, int Limit) =>
         SqlSelectPreview.FindLimitPosition(Sql, Tokenize(Sql)) is { } Position
@@ -253,8 +256,8 @@ public static class SqliteStatements
         return Match;
     }
 
-    internal static IEnumerable<string> SplitStatements(string Sql, CancellationToken Token) =>
-        SplitStatementSpans(Sql, Token).Select(Item => Sql[Item.Span.Start..Item.Span.End]);
+    internal static IEnumerable<SqlTextSpan> SplitStatements(string Sql, CancellationToken Token) =>
+        SplitStatementSpans(Sql, Token).Select(Item => Item.Span);
 
     private static IEnumerable<(SqlTextSpan Span, bool Terminated)> SplitStatementSpans(string Sql, CancellationToken Token)
     {

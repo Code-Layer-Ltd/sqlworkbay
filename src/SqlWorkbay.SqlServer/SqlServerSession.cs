@@ -217,6 +217,12 @@ public sealed partial class SqlServerSession
                     }
                     catch (SqlException Exception)
                     {
+                        var Syntax = Exception.Errors.Cast<SqlError>().FirstOrDefault(Error => Error.Number is 102 or 105 or 156 &&
+                            Error.LineNumber > 0 && string.IsNullOrEmpty(Error.Procedure));
+                        if (Syntax is not null && SqlServerLanguage.LocateSyntaxError(Batch, Syntax.LineNumber) is { } Range)
+                        {
+                            await Destination(new QuerySyntaxError(Range, Syntax.Message)).ConfigureAwait(false);
+                        }
                         throw new SqlServerQueryException(Exception, Batch.FirstLine);
                     }
                     catch

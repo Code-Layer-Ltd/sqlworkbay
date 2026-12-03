@@ -9,7 +9,8 @@ internal static class PostgreSqlProvider
         new(PostgreSqlEditorLanguage.Tokenize, PostgreSqlEditorLanguage.Keywords, PostgreSqlEditorLanguage.Functions,
             PostgreSqlEditorLanguage.QuoteIdentifier, PostgreSqlEditorLanguage.QualifiedName,
             PostgreSqlEditorLanguage.Preview, PostgreSqlEditorLanguage.MayChangeSchema, PostgreSqlEditorLanguage.FindCurrentStatement,
-            SqlQueryFormatter.Create(PostgreSqlEditorLanguage.Tokenize, new(SquareBracketExpressions: true, ReadDistinctSuffix: ReadDistinctSuffix, CanFormat: CanFormat))),
+            SqlQueryFormatter.Create(PostgreSqlEditorLanguage.Tokenize, new(SquareBracketExpressions: true, ReadDistinctSuffix: ReadDistinctSuffix, CanFormat: CanFormat)),
+            FindSyntaxError: PostgreSqlEditorLanguage.FindSyntaxError),
         "SELECT version() AS version, current_database() AS current_database;",
         DatabaseFeatures.Schemas | DatabaseFeatures.Views | DatabaseFeatures.Indexes, Request => new PostgreSqlDatabaseConnection(Request),
         AllowsDisabledTls: true, ReconnectToChangeDatabase: true, PreviewRequiresActiveDatabase: true, Icon: DatabaseIcon.Cylinder);

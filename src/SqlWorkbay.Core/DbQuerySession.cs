@@ -9,8 +9,9 @@ public sealed class DbQuerySession(
     DbConnection Connection, string TargetDatabase, Func<CancellationToken, Task<TransactionState>> ReadTransactionState,
     string? ServerVersionArgument = null, bool UseAsync = false, DbConnection? TransactionObserver = null,
     Action<DbCommand>? CancelCommand = null,
-    Func<string, CancellationToken, IEnumerable<string>>? SplitStatements = null,
-    Func<string, bool>? RollsBack = null) : ITransactionSession
+    Func<string, CancellationToken, IEnumerable<SqlTextSpan>>? SplitStatements = null,
+    Func<string, bool>? RollsBack = null,
+    Func<DbException, string, SqlTextSpan?>? LocateSyntaxError = null) : ITransactionSession
 {
     private const int ColumnLimit = 256;
     private const int TextLimit = 2_048;
@@ -122,10 +123,11 @@ public sealed class DbQuerySession(
         bool TransactionOpen = RollsBack is not null &&
             await ReadTransactionState(Token).ConfigureAwait(false) == TransactionState.Open;
         var Buffer = new CellBuffer(ValueStore);
-        foreach (string Statement in SplitStatements?.Invoke(Sql, Token) ?? [Sql])
+        foreach (var Range in SplitStatements?.Invoke(Sql, Token) ?? [new SqlTextSpan(0, Sql.Length)])
         {
             Token.ThrowIfCancellationRequested();
-            var Result = await ExecuteCommandAsync(Statement, Publish, Token, DefaultSelectLimit, Buffer).ConfigureAwait(false);
+            string Statement = Sql[Range.Start..Range.End];
+            var Result = await ExecuteCommandAsync(Statement, Range.Start, Publish, Token, DefaultSelectLimit, Buffer).ConfigureAwait(false);
             Rows += Result.RowsRead;
             Retained += Result.RowsRetained ?? Result.RowsRead;
             if (Result.RowsAffected is long Changed)
@@ -151,8 +153,8 @@ public sealed class DbQuerySession(
         return new QuerySummary(Rows, Sets, Affected, Shortened, Retained < Rows ? Retained : null);
     }
 
-    private async Task<QuerySummary> ExecuteCommandAsync(string Sql, Func<QueryUpdate, ValueTask> Publish, CancellationToken Token,
-        int? DefaultSelectLimit, CellBuffer Buffer)
+    private async Task<QuerySummary> ExecuteCommandAsync(string Sql, int SourceStart, Func<QueryUpdate, ValueTask> Publish,
+        CancellationToken Token, int? DefaultSelectLimit, CellBuffer Buffer)
     {
         await using var Command = Connection.CreateCommand();
         Command.CommandText = Sql;
@@ -203,6 +205,14 @@ public sealed class DbQuerySession(
         catch (DbException Exception) when (Token.IsCancellationRequested)
         {
             throw new OperationCanceledException("Query cancelled.", Exception, Token);
+        }
+        catch (DbException Exception) when (LocateSyntaxError is not null)
+        {
+            if (LocateSyntaxError(Exception, Sql) is { } Range)
+            {
+                await Publish(new QuerySyntaxError(new SqlTextSpan(SourceStart + Range.Start, Range.Length), Exception.Message)).ConfigureAwait(false);
+            }
+            throw;
         }
 
         async ValueTask PublishAsync(QueryUpdate Update)

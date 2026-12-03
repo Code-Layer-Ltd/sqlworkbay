@@ -45,6 +45,9 @@ internal sealed record QueryFileType(string Label, string Extension)
     internal string Filter => $"{Label} ({Pattern})|{Pattern}";
 }
 
+internal readonly record struct SqlTableReference(string? Database, string Name, SqlTextSpan Range);
+internal readonly record struct SqlAnalysis(SqlDiagnostic? SyntaxError, SqlTableReference? Table = null);
+
 internal sealed record SqlDialect(
     Func<string, CancellationToken, SqlToken[]> Tokenize,
     IReadOnlyList<string> Keywords,
@@ -54,8 +57,14 @@ internal sealed record SqlDialect(
     Func<DatabaseObject, string>? Preview,
     Func<string, bool> MayChangeSchema,
     Func<string, int, CancellationToken, SqlTextSpan?>? FindCurrentStatement = null,
-    Func<string, int, int, (string Text, int Caret)?>? Format = null, string? AdditionalJoinKeyword = null)
+    Func<string, int, int, (string Text, int Caret)?>? Format = null, string? AdditionalJoinKeyword = null,
+    Func<string, CancellationToken, SqlDiagnostic?>? FindSyntaxError = null,
+    Func<string, CancellationToken, SqlAnalysis>? AnalyzeSql = null)
 {
+    internal bool SupportsSyntaxChecks => FindSyntaxError is not null || AnalyzeSql is not null;
+    internal SqlAnalysis Analyze(string Sql, CancellationToken Token) =>
+        AnalyzeSql?.Invoke(Sql, Token) ?? new(FindSyntaxError?.Invoke(Sql, Token));
+
     internal static IReadOnlyList<string> CommonKeywords { get; } =
         ("ALTER AND AS BETWEEN BY CASE CREATE CROSS DELETE DESC DISTINCT DROP ELSE END EXISTS FROM GROUP HAVING " +
             "IN INNER INSERT INTO IS JOIN LEFT LIKE NOT NULL ON OR ORDER OUTER RIGHT SELECT SET THEN UNION UPDATE VALUES WHEN WHERE WITH")

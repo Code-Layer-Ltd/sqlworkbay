@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using SqlWorkbay.App;
+using SqlWorkbay.Core;
 
 namespace SqlWorkbay.SmokeTests;
 
@@ -28,7 +29,45 @@ internal static partial class WindowChecks
         {
             Window.Show();
             var Tabs = Find<TabControl>(Window, "QueryTabs");
-            var Editor = GetActiveQuery(Window).Editor;
+            var StarterQuery = GetActiveQuery(Window);
+            var Editor = StarterQuery.Editor;
+            const string InvalidSql = "dete from `schedule`";
+            Editor.Text = InvalidSql;
+            Editor.Select(10, 3);
+            await WaitUntilAsync(() => Editor.SyntaxErrorRange == new SqlTextSpan(0, 4),
+                "The misspelled MySQL command should receive an underline before execution.");
+            await CheckSyntaxHoverAsync(Editor, "Expected a SQL command before FROM.");
+            Program.Check(Editor.SelectionStart == 10 && Editor.SelectionLength == 3 && StarterQuery.Operation is null && !StarterQuery.IsOutputVisible,
+                "Live syntax checking must preserve the selection and leave the query and output idle.");
+            Editor.Text = "DELETE FROM `schedule` WHERE id = 1;";
+            Program.Check(Editor.SyntaxErrorRange is null, "Correcting text should clear the live underline immediately.");
+            Editor.Text = "SELECT 1 FROM missing_table WHERE";
+            await WaitUntilAsync(() => Editor.SyntaxErrorRange is { } Range && Editor.Text[Range.Start..Range.End] == "WHERE",
+                "A new syntax error should replace the previous diagnostic while editing.");
+
+            int Lookups = 0;
+            Editor.FindMissingTableAsync = (Table, _) =>
+            {
+                Lookups++;
+                return Task.FromResult(Table.Name == "scheduleddd" ? "Table scheduleddd is missing from the catalog." : null);
+            };
+            const string Missing = "delete from `scheduleddd`";
+            Editor.Text = Missing;
+            await WaitUntilAsync(() => Editor.SyntaxErrorRange == new SqlTextSpan(12, "`scheduleddd`".Length) &&
+                Editor.SyntaxDiagnostic?.Message.Contains("scheduleddd", StringComparison.Ordinal) == true,
+                "A missing MySQL DELETE target should underline the table and explain the catalog error before execution.");
+            await CheckSyntaxHoverAsync(Editor, "Table scheduleddd is missing from the catalog.");
+            Editor.Text = Missing + "sss\r\nddd;";
+            await WaitUntilAsync(() => Editor.SyntaxErrorRange == new SqlTextSpan(Editor.Text.LastIndexOf("ddd", StringComparison.Ordinal), 3),
+                "Unexpected text after the DELETE alias should be highlighted locally.");
+            await CheckSyntaxHoverAsync(Editor,
+                "Unexpected text after the DELETE target. Expected a clause such as WHERE, ORDER BY, or LIMIT, or the end of the statement.");
+            Program.Check(Lookups == 1 && StarterQuery.Operation is null && !StarterQuery.IsOutputVisible,
+                "A local syntax error should take precedence over a table lookup, and neither check should execute the editor command.");
+            Editor.Text = "delete from `schedule`";
+            await WaitUntilAsync(() => Lookups == 2, "Correcting the target should check the new table name.");
+            Program.Check(Editor.SyntaxDiagnostic is null, "A known table should clear the live error.");
+
             string LongSql = string.Concat(Enumerable.Repeat("SELECT 'query text that wraps' AS label ", 90));
             Editor.Text = LongSql;
             Editor.Select(0, 6);
@@ -160,6 +199,22 @@ internal static partial class WindowChecks
         }
 
         throw new InvalidOperationException("Syntax colors must render on soft-wrapped lines.");
+    }
+
+    private static async Task CheckSyntaxHoverAsync(SqlQueryEditor Editor, string Expected)
+    {
+        Point Marker = default;
+        await WaitUntilAsync(() =>
+        {
+            if (Editor.SyntaxErrorRange is not { } Range || Editor.GetRectFromCharacterIndex(Range.Start) is not { IsEmpty: false } Character)
+            {
+                return false;
+            }
+            Marker = new Point(Character.X + 2, Character.Bottom - 2);
+            return Editor.SyntaxMessageAt(Marker) == Expected;
+        }, "Hovering over the underline should show the specific SQL diagnostic.");
+        Program.Check(Editor.SyntaxMessageAt(new Point(0, Marker.Y)) is null,
+            "The SQL diagnostic should only be available over the marked text.");
     }
 
     private static async Task RenameWorkspaceTabAsync(MainWindow Window, TabItem Tab, string Title)

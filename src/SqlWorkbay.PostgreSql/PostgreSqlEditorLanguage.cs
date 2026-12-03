@@ -57,6 +57,15 @@ public static class PostgreSqlEditorLanguage
                 Statement => Ambiguous(Sql, Statement));
     }
 
+    internal static SqlDiagnostic? FindSyntaxError(string Sql, CancellationToken Token)
+    {
+        var Range = Check(OrdinaryBackslashEscapes: false);
+        return Range is null || !Sql.Contains('\\') || Range == Check(OrdinaryBackslashEscapes: true) ? Range : null;
+
+        SqlDiagnostic? Check(bool OrdinaryBackslashEscapes) => SqlSyntaxChecks.FindError(Sql,
+            Tokenize(Sql, OrdinaryBackslashEscapes, Token), Token, AllowEmptySelectList: true);
+    }
+
     private static bool Ambiguous(string Sql, ReadOnlySpan<SqlToken> Statement)
     {
         bool FirstCode = true;

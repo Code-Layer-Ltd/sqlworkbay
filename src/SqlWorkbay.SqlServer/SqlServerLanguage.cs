@@ -5,7 +5,10 @@ using SqlWorkbay.Core;
 
 namespace SqlWorkbay.SqlServer;
 
-public sealed record SqlServerBatch(string Text, int FirstLine, int Repeat);
+public sealed record SqlServerBatch(string Text, int FirstLine, int Repeat)
+{
+    internal int SourceStart { get; init; }
+}
 
 public static partial class SqlServerLanguage
 {
@@ -21,7 +24,77 @@ public static partial class SqlServerLanguage
 
     public static IReadOnlyList<SqlServerBatch> SplitBatches(string Sql, int FirstLine = 1) =>
         FindBatches(Sql, FirstLine).Select(Batch =>
-            new SqlServerBatch(Sql[Batch.Span.Start..Batch.Span.End], Batch.FirstLine, Batch.Repeat)).ToArray();
+            new SqlServerBatch(Sql[Batch.Span.Start..Batch.Span.End], Batch.FirstLine, Batch.Repeat) { SourceStart = Batch.Span.Start }).ToArray();
+
+    internal static SqlDiagnostic? FindSyntaxError(string Sql, CancellationToken Token)
+    {
+        var Parser = new TSql170Parser(initialQuotedIdentifiers: true);
+        try
+        {
+            foreach (var (Batch, _, _) in FindBatches(Sql, FirstLine: 1, Token))
+            {
+                string Text = Sql[Batch.Start..Batch.End];
+                Parser.Parse(new StringReader(Text), out var Errors);
+                Token.ThrowIfCancellationRequested();
+                if (Errors.Count == 0)
+                {
+                    continue;
+                }
+
+                var Error = Errors.MinBy(Item => Item.Offset)!;
+                int Offset = Error.Offset;
+                if (Text.Contains('"'))
+                {
+                    new TSql170Parser(initialQuotedIdentifiers: false).Parse(new StringReader(Text), out var AlternateErrors);
+                    Token.ThrowIfCancellationRequested();
+                    if (!AlternateErrors.Any(Error => Error.Offset == Offset))
+                    {
+                        continue;
+                    }
+                }
+                if (SqlErrorLocation.AtOffset(Text, SqlServerEditorLanguage.Tokenize(Text, Token), Offset) is { } Range)
+                {
+                    return new SqlDiagnostic(new SqlTextSpan(Batch.Start + Range.Start, Range.Length), Error.Message);
+                }
+            }
+        }
+        catch (BatchSyntaxException Error)
+        {
+            return new SqlDiagnostic(Error.Range, Error.Message);
+        }
+        return null;
+    }
+
+    internal static SqlTextSpan? LocateSyntaxError(SqlServerBatch Batch, int Line)
+    {
+        string Sql = Batch.Text;
+        var Parser = new TSql170Parser(initialQuotedIdentifiers: true);
+        Parser.Parse(new StringReader(Sql), out var Errors);
+        if (Errors.FirstOrDefault(Error => Error.Line == Line) is { } Error &&
+            SqlErrorLocation.AtOffset(Sql, SqlServerEditorLanguage.Tokenize(Sql), Error.Offset) is { } Token)
+        {
+            return new SqlTextSpan(Batch.SourceStart + Token.Start, Token.Length);
+        }
+
+        // When the parser has no matching token, use the batch line supplied by SQL Server.
+        int Start = 0;
+        var Rest = Sql.AsSpan();
+        while (Line-- > 1)
+        {
+            int Break = Rest.IndexOfAny('\r', '\n');
+            if (Break < 0)
+            {
+                return null;
+            }
+            int Next = Break + (Rest[Break..].StartsWith("\r\n", StringComparison.Ordinal) ? 2 : 1);
+            Start += Next;
+            Rest = Rest[Next..];
+        }
+        int End = Rest.IndexOfAny('\r', '\n');
+        var SourceLine = End < 0 ? Rest : Rest[..End];
+        var Code = SourceLine.Trim();
+        return Code.IsEmpty ? null : new SqlTextSpan(Batch.SourceStart + Start + SourceLine.Length - SourceLine.TrimStart().Length, Code.Length);
+    }
 
     public static SqlTextSpan? FindCurrentStatement(string Sql, int Caret, CancellationToken Token)
     {
@@ -83,7 +156,8 @@ public static partial class SqlServerLanguage
                 var Trimmed = Raw.TrimStart();
                 if (Trimmed.StartsWith(":", StringComparison.Ordinal) || Trimmed.StartsWith("!!", StringComparison.Ordinal))
                 {
-                    throw new InvalidOperationException($"SQLCMD directives are unavailable (line {Line}).");
+                    throw new BatchSyntaxException($"SQLCMD directives are unavailable (line {Line}).",
+                        new SqlTextSpan(End - Trimmed.Length, Trimmed.TrimEnd().Length));
                 }
 
                 if (Trimmed.StartsWith("GO", StringComparison.OrdinalIgnoreCase) &&
@@ -95,7 +169,8 @@ public static partial class SqlServerLanguage
                         (!int.TryParse(Match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out Repeat) ||
                          Repeat is < 1 or > 1000)))
                     {
-                        throw new InvalidOperationException($"Enter GO or GO with a repeat count between 1 and 1000 (line {Line}).");
+                        throw new BatchSyntaxException($"Enter GO or GO with a repeat count between 1 and 1000 (line {Line}).",
+                            new SqlTextSpan(End - Trimmed.Length, Trimmed.TrimEnd().Length));
                     }
 
                     AddBatch(Start, Repeat);
@@ -121,6 +196,11 @@ public static partial class SqlServerLanguage
                 Batches.Add((new SqlTextSpan(BatchStart, End - BatchStart), BatchLine, Repeat));
             }
         }
+    }
+
+    private sealed class BatchSyntaxException(string Message, SqlTextSpan SourceRange) : InvalidOperationException(Message)
+    {
+        internal SqlTextSpan Range { get; } = SourceRange;
     }
 
     public static bool RequiresConfirmation(string Sql, int FirstLine = 1)

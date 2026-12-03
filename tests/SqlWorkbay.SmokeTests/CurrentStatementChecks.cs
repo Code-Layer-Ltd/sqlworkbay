@@ -5,6 +5,43 @@ namespace SqlWorkbay.SmokeTests;
 
 internal static partial class Program
 {
+    private static void CheckLiveSyntax()
+    {
+        foreach (var Engine in new[] { DatabaseEngine.MySql, DatabaseEngine.MariaDb, DatabaseEngine.PostgreSql,
+            DatabaseEngine.Sqlite, DatabaseEngine.Mdb, DatabaseEngine.SqlServer })
+        {
+            Expect(Engine, "SELECT 1;\r\nSELECT 2 + FROM missing_table;", "FROM");
+            Expect(Engine, "SELECT '(' AS value; -- )\nSELECT (2 + 3) FROM missing_table;", null);
+            Expect(Engine, "SELECT 1 FROM missing_table WHERE", "WHERE");
+        }
+        Expect(DatabaseEngine.SqlServer, "SELECT 1;\r\nGO 2\r\nSELECT 2 + FROM missing_table;", "FROM");
+        Expect(DatabaseEngine.SqlServer, "SELECT 1;\r\nGO 2\r\nSELECT 2;", null);
+        Expect(DatabaseEngine.SqlServer, "SELECT 1;\r\n  GO 0  ", "GO 0");
+        Expect(DatabaseEngine.PostgreSql, "SELECT FROM missing_table; SELECT $$a ( ' $$; SELECT 1 AS FROM;", null);
+        Expect(DatabaseEngine.Sqlite, "SELECT 1 /* trailing comment", null);
+        Expect(DatabaseEngine.MySql, "SELECT /*!80000 ( */ 1 /*!80000 ) */;", null);
+        Expect(DatabaseEngine.MySql, @"SELECT 'a\'; SELECT 2;", null);
+        Expect(DatabaseEngine.MySql, "dete from `schedule`", "dete");
+        Expect(DatabaseEngine.MySql, "SELECT 1; -- next statement\r\nDETE /* comment */ FROM `schedule`;", "DETE");
+        Expect(DatabaseEngine.MySql, "SELECT dete FROM `schedule`; DELETE FROM `schedule` WHERE id = 1;", null);
+        Expect(DatabaseEngine.MySql, "delete from `scheduleddd`sss\\\r\nddd;", "\\");
+        Expect(DatabaseEngine.MySql, "delete from `scheduleddd`sss\r\nddd;", "ddd");
+        var MySql = DatabaseProviders.Get(DatabaseEngine.MySql).Dialect;
+        const string QualifiedDelete = "DELETE QUICK FROM `daily`.`sched``ule` AS s WHERE s.id = 1;";
+        Check(MySql.Analyze(QualifiedDelete, default) == new SqlAnalysis(null, new SqlTableReference("daily", "sched`ule",
+                new SqlTextSpan(QualifiedDelete.IndexOf("`sched", StringComparison.Ordinal), "`sched``ule`".Length))) &&
+            MySql.Analyze("DELETE FROM s USING schedule AS s WHERE s.id = 1;", default) == default,
+            "A single-table DELETE should expose its qualified target. A multi-table DELETE may begin with an alias.");
+        Console.WriteLine("PASS local SQL syntax checks across six dialects, including batches, comments, and dialect-specific valid SQL");
+
+        static void Expect(DatabaseEngine Engine, string Sql, string? Expected)
+        {
+            var Range = DatabaseProviders.Get(Engine).Dialect.Analyze(Sql, CancellationToken.None).SyntaxError?.Range;
+            var Actual = Range is { } Span ? Sql[Span.Start..Span.End] : null;
+            Check(Actual == Expected, $"{Engine} marked '{Actual ?? "<none>"}' instead of '{Expected ?? "<none>"}' in {Sql}");
+        }
+    }
+
     private static void CheckCurrentStatements()
     {
         const string Mysql = "SELECT ';';\r\n-- next ;\r\nSELECT REPLACE(" + "\u0060a;b\u0060" + ", ';', '');";

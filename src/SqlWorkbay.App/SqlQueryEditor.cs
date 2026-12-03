@@ -37,6 +37,11 @@ public sealed partial class SqlQueryEditor : TextBox
             CompletionTimer.Stop();
             await RequestCompletionAsync(ExplicitRequest: false);
         };
+        SyntaxCheckTimer.Tick += CheckSyntaxAsync;
+        SyntaxToolTipTimer.Tick += OpenSyntaxToolTip;
+        MouseMove += (_, _) => UpdateSyntaxToolTip();
+        MouseLeave += (_, _) => CloseSyntaxToolTip();
+        PreviewMouseDown += (_, _) => CloseSyntaxToolTip();
         Loaded += (_, _) => AttachSyntax();
         SizeChanged += (_, _) => InvalidateSyntax();
         Unloaded += (_, _) =>
@@ -49,6 +54,7 @@ public sealed partial class SqlQueryEditor : TextBox
             InvalidateSyntax();
             if (E.HorizontalChange != 0 || E.VerticalChange != 0)
             {
+                CloseSyntaxToolTip();
                 CancelCurrentCompletion();
             }
         }));
@@ -63,8 +69,10 @@ public sealed partial class SqlQueryEditor : TextBox
             {
                 EditorEngine = value;
                 Highlight = null;
+                ClearSyntaxError();
                 ResetCompletion();
                 ScheduleHighlight();
+                ScheduleSyntaxCheck();
             }
         }
     }
@@ -72,6 +80,7 @@ public sealed partial class SqlQueryEditor : TextBox
     internal Func<SqlCompletionContext, CancellationToken, Task<IReadOnlyList<SqlCompletionOption>>>? CompleteMetadataAsync { get; set; }
     internal Func<string, string>? QuoteIdentifier { get; set; }
     internal IReadOnlyList<SqlCompletionOption> Suggestions => CompletionList.ItemsSource as IReadOnlyList<SqlCompletionOption> ?? [];
+    internal long TextRevision { get; private set; }
 
     internal void SetWordWrap(bool Enabled)
     {
@@ -93,9 +102,12 @@ public sealed partial class SqlQueryEditor : TextBox
 
     protected override void OnTextChanged(TextChangedEventArgs E)
     {
+        TextRevision++;
+        ClearSyntaxError();
         base.OnTextChanged(E);
         ResetCompletion();
         ScheduleHighlight(E.Changes);
+        ScheduleSyntaxCheck();
         if (TypedInput && IsLoaded)
         {
             CompletionTimer.Start();

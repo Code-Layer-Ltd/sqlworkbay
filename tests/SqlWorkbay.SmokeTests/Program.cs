@@ -47,6 +47,7 @@ internal static partial class Program
                 await CheckMdbAsync();
                 await CheckSqliteAsync();
                 CheckCurrentStatements();
+                CheckLiveSyntax();
                 await CheckDriverSessionsAsync();
                 CheckDesignerColumnParts();
                 await CheckExplainParsingAsync();

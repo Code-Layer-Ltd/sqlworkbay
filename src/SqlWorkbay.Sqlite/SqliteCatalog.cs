@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Microsoft.Data.Sqlite;
 using SQLitePCL;
 using SqlWorkbay.Core;
@@ -46,7 +47,8 @@ public sealed class SqliteCatalog
                 {
                     raw.sqlite3_interrupt(Handle);
                 }
-            }, SplitStatements: SqliteStatements.SplitStatements, RollsBack: SqliteStatements.RollsBack);
+            }, SplitStatements: SqliteStatements.SplitStatements, RollsBack: SqliteStatements.RollsBack,
+                LocateSyntaxError: LocateSyntaxError);
         }
         catch
         {
@@ -54,6 +56,35 @@ public sealed class SqliteCatalog
             throw;
         }
     }, Token);
+
+    private static SqlTextSpan? LocateSyntaxError(DbException Error, string Sql)
+    {
+        if (Error is not SqliteException { SqliteErrorCode: raw.SQLITE_ERROR })
+        {
+            return null;
+        }
+
+        string Message = Error.Message;
+        if (Message.EndsWith("'incomplete input'.", StringComparison.Ordinal))
+        {
+            return SqlErrorLocation.AtOffset(Sql, SqliteStatements.TokenizeSql(Sql, default), Sql.Length);
+        }
+        const string Near = "near \"";
+        const string Unrecognized = "unrecognized token: \"";
+        int Start = Message.IndexOf(Near, StringComparison.Ordinal);
+        int End = Message.LastIndexOf("\": syntax error", StringComparison.Ordinal);
+        if (Start >= 0)
+        {
+            Start += Near.Length;
+        }
+        else if ((Start = Message.IndexOf(Unrecognized, StringComparison.Ordinal)) >= 0)
+        {
+            Start += Unrecognized.Length;
+            End = Message.LastIndexOf('"');
+        }
+        return Start >= 0 && End > Start
+            ? SqlErrorLocation.FindUniqueToken(Sql, SqliteStatements.TokenizeSql(Sql, default), Message.AsSpan(Start, End - Start)) : null;
+    }
 
     private static TransactionState ReadTransactionState(SqliteConnection Connection)
     {

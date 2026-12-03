@@ -38,11 +38,14 @@ public sealed partial class SqlQueryEditor
         HighlightTimer.Tick += HighlightAsync;
         WorkbayThemes.Changed += InvalidateSyntax;
         ScheduleHighlight();
+        ScheduleSyntaxCheck();
     }
 
     private void DetachSyntax()
     {
         ClearExecutedStatement();
+        CancelSyntaxCheck();
+        CloseSyntaxToolTip();
         HighlightTimer.Stop();
         HighlightTimer.Tick -= HighlightAsync;
         HighlightRequest?.Cancel();
@@ -179,6 +182,8 @@ public sealed partial class SqlQueryEditor
     {
         private readonly SqlQueryEditor Editor;
         private readonly DrawingVisual Drawing = new();
+        private readonly List<Rect> ErrorHitAreas = [];
+        private SqlTextSpan? DrawnErrorRange;
         private bool RedrawQueued;
 
         static SyntaxAdorner()
@@ -197,7 +202,15 @@ public sealed partial class SqlQueryEditor
         protected override Visual GetVisualChild(int Index) => Index == 0 ? Drawing :
             throw new ArgumentOutOfRangeException(nameof(Index));
 
-        internal void ClearDrawing() => Drawing.RenderOpen().Close();
+        internal bool IsOverError(Point Position) => DrawnErrorRange is not null && DrawnErrorRange == Editor.SyntaxErrorRange &&
+            ErrorHitAreas.Any(Area => Area.Contains(Position));
+
+        internal void ClearDrawing()
+        {
+            DrawnErrorRange = null;
+            ErrorHitAreas.Clear();
+            Drawing.RenderOpen().Close();
+        }
 
         internal void RequestRedraw()
         {
@@ -230,7 +243,8 @@ public sealed partial class SqlQueryEditor
             bool Overlay = EditorValue.OverlayActive;
             var SearchMatch = EditorValue.SearchMatch;
             var Statement = EditorValue.ExecutedStatement is { } Executed && Executed.Document == Text ? Executed.Range : (SqlTextSpan?)null;
-            if (Text.Length == 0 || (!Overlay && SearchMatch is null && Statement is null))
+            var SyntaxError = EditorValue.SyntaxErrorRange;
+            if (Text.Length == 0 || (!Overlay && SearchMatch is null && Statement is null && SyntaxError is null))
             {
                 ClearDrawing();
                 return;
@@ -246,6 +260,7 @@ public sealed partial class SqlQueryEditor
             var Highlight = EditorValue.Highlight;
             var Ink = BrushFor("Ink");
             var RangeOutline = new Pen(BrushFor("Accent"), 1);
+            var ErrorUnderline = SyntaxError is null ? null : new Pen(BrushFor("Danger"), 2);
             var SearchFill = Overlay && SearchMatch is not null ? BrushFor("SelectionSurface") : null;
             var Palette = new Brush?[]
             {
@@ -255,6 +270,8 @@ public sealed partial class SqlQueryEditor
             double Dpi = VisualTreeHelper.GetDpi(EditorValue).PixelsPerDip;
             var TypefaceValue = new Typeface(EditorValue.FontFamily, EditorValue.FontStyle, EditorValue.FontWeight, EditorValue.FontStretch);
             var Mode = TextOptions.GetTextFormattingMode(EditorValue);
+            DrawnErrorRange = SyntaxError;
+            ErrorHitAreas.Clear();
             using var DrawingValue = Drawing.RenderOpen();
             DrawingValue.PushClip(new RectangleGeometry(Viewport));
             for (int Line = First; Line <= Last; Line++)
@@ -263,7 +280,8 @@ public sealed partial class SqlQueryEditor
                 int End = Math.Min(Text.Length, Start + EditorValue.GetLineLength(Line));
                 if (Start < 0 || End <= Start || (!Overlay &&
                     (SearchMatch is not { } Search || Search.Start >= End || Search.Start + Search.Length <= Start) &&
-                    (Statement is not { } ExecutedRange || ExecutedRange.Start >= End || ExecutedRange.End <= Start)))
+                    (Statement is not { } ExecutedRange || ExecutedRange.Start >= End || ExecutedRange.End <= Start) &&
+                    (SyntaxError is not { } ErrorRange || ErrorRange.Start >= End || ErrorRange.End <= Start)))
                 {
                     continue;
                 }
@@ -323,6 +341,18 @@ public sealed partial class SqlQueryEditor
                 {
                     DrawingValue.DrawText(Formatted, new Point(Position.X, Position.Y));
                 }
+                if (SyntaxError is { } Error && RangeGeometry(Error.Start, Error.End) is { Bounds.IsEmpty: false } ErrorGeometry)
+                {
+                    var Bounds = ErrorGeometry.Bounds;
+                    double Underline = Bounds.Bottom - 1;
+                    DrawingValue.DrawLine(ErrorUnderline, new Point(Bounds.Left, Underline), new Point(Bounds.Right, Underline));
+                    Bounds.Inflate(0, 3);
+                    Bounds.Intersect(Viewport);
+                    if (!Bounds.IsEmpty)
+                    {
+                        ErrorHitAreas.Add(Bounds);
+                    }
+                }
 
                 void ApplyTokens(SqlToken[] Tokens, int UnchangedStart, int UnchangedEnd, int Offset)
                 {
@@ -354,13 +384,17 @@ public sealed partial class SqlQueryEditor
 
                 void DrawRange(int RangeStart, int RangeEnd, Brush? Fill)
                 {
-                    int From = Math.Max(Start, RangeStart);
-                    int To = Math.Min(End, RangeEnd);
-                    if (To > From && Formatted.BuildHighlightGeometry(new Point(Position.X, Position.Y), From - Start, To - From)
-                        is { } Geometry)
+                    if (RangeGeometry(RangeStart, RangeEnd) is { } Geometry)
                     {
                         DrawingValue.DrawGeometry(Fill, RangeOutline, Geometry);
                     }
+                }
+
+                Geometry? RangeGeometry(int RangeStart, int RangeEnd)
+                {
+                    int From = Math.Max(Start, RangeStart);
+                    int To = Math.Min(End, RangeEnd);
+                    return To > From ? Formatted.BuildHighlightGeometry(new Point(Position.X, Position.Y), From - Start, To - From) : null;
                 }
             }
             DrawingValue.Pop();
@@ -368,6 +402,7 @@ public sealed partial class SqlQueryEditor
             {
                 EditorValue.UseOverlayInk();
             }
+            EditorValue.UpdateSyntaxToolTip();
         }
 
         private Brush BrushFor(string Key) => Editor.TryFindResource(Key) as Brush ?? SystemColors.WindowTextBrush;

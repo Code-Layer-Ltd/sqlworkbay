@@ -6,6 +6,8 @@ public sealed record ResultColumnOrigin(string Schema, string Table, string Colu
 
 public sealed record QueryMessage(string Text) : QueryUpdate;
 public sealed record QueryWarning(string Text) : QueryUpdate;
+// The range is relative to the SQL submitted to the session.
+public sealed record QuerySyntaxError(SqlTextSpan Range, string Message) : QueryUpdate;
 public sealed record ResultsRolledBack(int FirstResultSet) : QueryUpdate;
 
 public sealed record ResultStarted(

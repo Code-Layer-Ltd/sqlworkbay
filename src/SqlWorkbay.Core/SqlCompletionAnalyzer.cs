@@ -345,7 +345,7 @@ public static class SqlCompletionAnalyzer
     private static bool IsName(SqlToken Token) =>
         Token.Kind is SqlTokenKind.Identifier or SqlTokenKind.Keyword or SqlTokenKind.Function or SqlTokenKind.QuotedIdentifier;
 
-    private static string ReadIdentifier(string Sql, SqlToken Token, int? Before = null)
+    public static string ReadIdentifier(string Sql, SqlToken Token, int? Before = null)
     {
         int End = Before ?? Token.End;
         if (Token.Kind != SqlTokenKind.QuotedIdentifier)

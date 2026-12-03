@@ -1470,8 +1470,12 @@ public partial class MainWindow : Window
             return;
         }
 
-        string Sql = CurrentStatementArgument is { } Statement
-            ? Statement.Document[Statement.Range.Start..Statement.Range.End] : Query.SelectedSql;
+        var Editor = Query.Editor;
+        string Document = Editor.Text;
+        long TextRevision = Editor.TextRevision;
+        var Source = CurrentStatementArgument?.Range ?? (Editor.SelectionLength > 0
+            ? new SqlTextSpan(Editor.SelectionStart, Editor.SelectionLength) : new SqlTextSpan(0, Document.Length));
+        string Sql = Document[Source.Start..Source.End];
         if (string.IsNullOrWhiteSpace(Sql))
         {
             Report(Query, "Editor is empty", "Enter a query or select the text you want to execute.", ShowMessages: true);
@@ -1483,8 +1487,7 @@ public partial class MainWindow : Window
         long ContextRevision = Query.ExecutionContextRevision;
         var OriginalSession = Query.Session;
         string? OriginalDatabase = Query.Database;
-        int FirstLine = CurrentStatementArgument is { } Location
-            ? QueryPane.GetSourceLine(Location.Document.AsSpan(0, Location.Range.Start)) : Query.SelectedSqlFirstLine;
+        int FirstLine = QueryPane.GetSourceLine(Document.AsSpan(0, Source.Start));
         bool RequiresConfirmation;
         string HistorySql = Sql;
         string ExecutedSql = Sql;
@@ -1548,7 +1551,7 @@ public partial class MainWindow : Window
             Token.ThrowIfCancellationRequested();
             RecordHistory(Query, HistorySql);
             // Buffered reads and value conversion can complete synchronously in the connector.
-            var Publish = Query.CreateResultPublisher();
+            var Publish = Query.CreateResultPublisher(ExecutedSql == Sql ? Source : default, TextRevision);
             QuerySummary? Summary;
             ExecutionPlan? Plan = null;
             string? PlanNotice = null;
@@ -1654,8 +1657,10 @@ public partial class MainWindow : Window
             return false;
         }
 
-        bool IsSqlCurrent() => CurrentStatementArgument is { } Captured ? Captured.IsCurrent(Query.Editor) :
-            Query.SelectedSql == Sql && Query.SelectedSqlFirstLine == FirstLine;
+        bool IsSqlCurrent() => Editor.TextRevision == TextRevision &&
+            (CurrentStatementArgument is { } Captured ? Captured.IsCurrent(Editor) :
+                Editor.SelectionLength == 0 ? Source.Length == Document.Length :
+                Editor.SelectionStart == Source.Start && Editor.SelectionLength == Source.Length);
     }
 
     private async void ExplainQueryAsync(object Sender, ExecutedRoutedEventArgs E)

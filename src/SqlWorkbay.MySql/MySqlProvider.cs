@@ -40,7 +40,8 @@ internal static class MySqlProvider
         new(Tokenize, MySqlEditorLanguage.CompletionKeywords, MySqlEditorLanguage.CompletionFunctions,
             MySqlStatements.QuoteIdentifier, Item => MySqlStatements.QualifiedName(Item.Schema, Item.Name),
             Item => MySqlStatements.Preview(Item), MySqlEditorLanguage.MayChangeSchema, MySqlEditorLanguage.FindCurrentStatement,
-            SqlQueryFormatter.Create(Tokenize, FormattingRules), AdditionalJoinKeyword: MySqlEditorLanguage.AdditionalJoinKeyword),
+            SqlQueryFormatter.Create(Tokenize, FormattingRules), AdditionalJoinKeyword: MySqlEditorLanguage.AdditionalJoinKeyword,
+            AnalyzeSql: AnalyzeSql),
         "SELECT VERSION() AS mysql_version, DATABASE() AS current_database;",
         DatabaseFeatures.Views | DatabaseFeatures.Routines | DatabaseFeatures.TableDetails |
         DatabaseFeatures.ObjectChanges | DatabaseFeatures.TableDesigner | DatabaseFeatures.Properties |
@@ -59,6 +60,31 @@ internal static class MySqlProvider
 
     private static SqlToken[] Tokenize(string Sql, CancellationToken Token) =>
         MySqlEditorLanguage.ToSharedTokens(MySqlEditorLanguage.Tokenize(Sql, Token));
+
+    private static SqlAnalysis AnalyzeSql(string Sql, CancellationToken Token)
+    {
+        var Analysis = Check(AnsiQuotes: false, NoBackslashEscapes: false);
+        // SQL modes can change which quotes and punctuation are part of a string.
+        if (Analysis != default && ((Sql.Contains('\\') && Analysis != Check(AnsiQuotes: false, NoBackslashEscapes: true)) ||
+            ((Sql.Contains('"') || Sql.Contains('\\')) && Analysis != Check(AnsiQuotes: true, NoBackslashEscapes: false))))
+        {
+            return default;
+        }
+        return Analysis;
+
+        SqlAnalysis Check(bool AnsiQuotes, bool NoBackslashEscapes)
+        {
+            var Tokens = MySqlEditorLanguage.ToSharedTokens(MySqlEditorLanguage.Tokenize(Sql, AnsiQuotes, NoBackslashEscapes, Token));
+            if (Tokens.Any(Lexeme => Lexeme.Kind == SqlTokenKind.Comment &&
+                (Sql.AsSpan(Lexeme.Start).StartsWith("/*!", StringComparison.Ordinal) ||
+                    Sql.AsSpan(Lexeme.Start).StartsWith("/*M!", StringComparison.OrdinalIgnoreCase))))
+            {
+                return default;
+            }
+            var Error = SqlSyntaxChecks.FindError(Sql, Tokens, Token, CheckIdentifierBeforeFrom: true);
+            return Error.HasValue ? new(Error) : MySqlDeleteSyntax.Analyze(Sql, Tokens);
+        }
+    }
 
     private static bool CanFormat(string Sql, SqlToken[] Tokens)
     {

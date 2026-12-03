@@ -37,7 +37,8 @@ internal static class SqlServerProvider
         new(SqlServerEditorLanguage.Tokenize, SqlServerEditorLanguage.Keywords, SqlServerEditorLanguage.Functions,
             SqlServerLanguage.QuoteIdentifier, SqlServerLanguage.QualifiedName, Item => SqlServerLanguage.Preview(Item),
             SqlServerLanguage.MayChangeSchema, SqlServerLanguage.FindCurrentStatement,
-            SqlQueryFormatter.Create(SqlServerEditorLanguage.Tokenize, new(Top: true, CanFormat: CanFormat))),
+            SqlQueryFormatter.Create(SqlServerEditorLanguage.Tokenize, new(Top: true, CanFormat: CanFormat)),
+            FindSyntaxError: SqlServerLanguage.FindSyntaxError),
         "SELECT @@VERSION AS sql_server_version, DB_NAME() AS current_database;",
         DatabaseFeatures.Views | DatabaseFeatures.Routines | DatabaseFeatures.TableDetails | DatabaseFeatures.SchemaScripting |
         DatabaseFeatures.ObjectChanges | DatabaseFeatures.TableDesigner | DatabaseFeatures.Properties |
