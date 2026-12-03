@@ -43,6 +43,15 @@ internal static partial class Program
         {
             Check(!PostgreSqlEditorLanguage.RequiresConfirmation(Sql), $"An unrelated or filtered PostgreSQL statement triggered confirmation: {Sql}");
         }
+        var Connection = DatabaseProviders.Get(DatabaseEngine.PostgreSql).CreateConnection(new(
+            new("localhost", 5432, "fixture", "fixture", ConnectionTlsMode.VerifyIdentity, "", DatabaseEngine.PostgreSql), ""));
+        Check(Connection.BoundedPreviewSql("SELECT ';' AS value -- comment\n;", 3, 1) ==
+            "SELECT ';' AS value LIMIT 3 -- comment\n;" &&
+            Connection.BoundedPreviewSql("SELECT id FROM t FOR UPDATE;", 3, 1) is null &&
+            Connection.BoundedPreviewSql("SELECT id INTO copy FROM t;", 3, 1) is null &&
+            Connection.BoundedPreviewSql("SELECT 1; SELECT 2;", 3, 1) is null &&
+            Connection.BoundedPreviewSql("SELECT 1 LIMIT 10;", 3, 1) is null,
+            "PostgreSQL Run Preview must preserve comments and accept only a standalone eligible SELECT.");
         Console.WriteLine("PASS PostgreSQL SAFE UPDATES SQL analysis");
     }
 
@@ -94,11 +103,17 @@ internal static partial class WindowChecks
         int Confirmations = 0;
         bool ApproveSql = false;
         bool ApproveTransaction = false;
+        bool AllowRelease = false;
+        int ReleaseWarnings = 0;
         var Window = CreateWindow(SettingsPath, () =>
         {
             Confirmations++;
             return ApproveSql;
-        }, ConfirmEndTransaction: _ => ApproveTransaction);
+        }, ConfirmEndTransaction: _ => ApproveTransaction, ConfirmReleaseTransactions: _ =>
+        {
+            ReleaseWarnings++;
+            return AllowRelease;
+        });
         try
         {
             Window.Show();
@@ -159,6 +174,12 @@ internal static partial class WindowChecks
             var StatementResult = (ResultView)GetResultTabs(Preview).Single().Tag;
             Program.Check(StatementResult.FirstPage[0][0] == "42",
                 "Run Current Statement should execute only the statement at the caret.");
+            Preview.Editor.Text = "SELECT 12 AS bounded;";
+            MainWindow.RunPreviewCommand.Execute(null, Window);
+            await WaitUntilAsync(() => Preview.Operation is null && Preview.Messages.Text.Contains("Run Preview applied", StringComparison.Ordinal),
+                "The SQLite preview command must execute a bounded SELECT.");
+            Program.Check(((ResultGridRow)Preview.ResultsGrid.Items[0])[0] == "12" && Preview.Editor.Text == "SELECT 12 AS bounded;",
+                "Run Preview must leave the user's editor text in place.");
 
             await ExecuteAsync(Window, Preview, "CREATE TEMP TABLE guarded (id int); INSERT INTO guarded VALUES (1), (2);");
             await ExecuteAsync(Window, Preview, "DELETE FROM `guarded` WHERE id = 1 RETURNING id;");
@@ -197,6 +218,9 @@ internal static partial class WindowChecks
                 "A SQLite savepoint must open a transaction and enable both actions.");
             string Sql = Preview.Editor.Text;
             var BeforeRollback = GetResultTabs(Preview).Single().Tag;
+            MainWindow.CloseQueryCommand.Execute(null, Window);
+            Program.Check(ReleaseWarnings == 1 && Preview.Transaction == TransactionState.Open,
+                "Closing must offer to keep the tab and its open transaction.");
             MainWindow.RollbackTransactionCommand.Execute(null, Window);
             Program.Check(Preview.Transaction == TransactionState.Open, "Declining rollback must leave the transaction open.");
 
@@ -210,7 +234,9 @@ internal static partial class WindowChecks
             MainWindow.RollbackTransactionCommand.Execute(null, Window);
             await WaitUntilAsync(() => Preview.Operation is null && Preview.Activity == "Rollback completed", "SQLite UI rollback did not finish.");
             Program.Check(Preview.TransactionStatus.Text == "No open transaction" && Preview.Editor.Text == Sql &&
-                ReferenceEquals(GetResultTabs(Preview).Single().Tag, BeforeRollback), "Rolling back must preserve the editor and results.");
+                ReferenceEquals(GetResultTabs(Preview).Single().Tag, BeforeRollback) &&
+                ((ResultView)BeforeRollback).StaleNotice == "Transaction rolled back.",
+                "Rolling back must label existing results as stale while preserving the query.");
             await ExecuteAsync(Window, Preview, "SELECT COUNT(*) FROM tx_test;");
             Program.Check(((ResultGridRow)Preview.ResultsGrid.Items[0])[0] == "0", "Rollback must remove the pending row.");
             await ExecuteAsync(Window, Preview, "BEGIN; INSERT INTO tx_test VALUES (2);");
@@ -227,6 +253,7 @@ internal static partial class WindowChecks
         }
         finally
         {
+            AllowRelease = true;
             await CloseAsync(Window);
         }
         Console.WriteLine("PASS SQLite file picker, Object Explorer, preview, completion, current statements, SAFE UPDATES, and transaction controls");

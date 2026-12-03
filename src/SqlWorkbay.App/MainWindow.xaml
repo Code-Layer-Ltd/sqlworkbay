@@ -259,6 +259,7 @@
         <CommandBinding Command="{x:Static local:MainWindow.UnpinQueryTabCommand}" CanExecute="CanUnpinQueryTab" Executed="UnpinQueryTab" />
         <CommandBinding Command="{x:Static local:MainWindow.ToggleResultsCommand}" CanExecute="CanToggleResults" Executed="ToggleResults" />
         <CommandBinding Command="{x:Static local:MainWindow.ExecuteQueryCommand}" CanExecute="CanExecuteQuery" Executed="OnExecuteQueryAsync" />
+        <CommandBinding Command="{x:Static local:MainWindow.RunPreviewCommand}" CanExecute="CanRunPreview" Executed="OnRunPreviewAsync" />
         <CommandBinding Command="{x:Static local:MainWindow.CommitTransactionCommand}" CanExecute="CanEndTransaction" Executed="EndTransactionAsync" />
         <CommandBinding Command="{x:Static local:MainWindow.RollbackTransactionCommand}" CanExecute="CanEndTransaction" Executed="EndTransactionAsync" />
         <CommandBinding Command="{x:Static local:MainWindow.RunCurrentStatementCommand}" CanExecute="CanRunCurrentStatement" Executed="RunCurrentStatementAsync" />
@@ -318,6 +319,7 @@
                 </MenuItem>
                 <MenuItem Header="_Query" Style="{StaticResource WorkbayMenuBarItem}">
                     <MenuItem Header="_Execute" Icon="{StaticResource ExecuteIcon}" Command="{x:Static local:MainWindow.ExecuteQueryCommand}" InputGestureText="F5" />
+                    <MenuItem Header="Run _Preview" Icon="{StaticResource ExecuteIcon}" Command="{x:Static local:MainWindow.RunPreviewCommand}" />
                     <MenuItem Header="Run Current _Statement" Icon="{StaticResource ExecuteIcon}" Command="{x:Static local:MainWindow.RunCurrentStatementCommand}" InputGestureText="Ctrl+Enter" />
                     <MenuItem Header="_Cancel" Icon="{StaticResource StopIcon}" Command="{x:Static local:MainWindow.CancelOperationCommand}" InputGestureText="Shift+F5" />
                     <MenuItem Header="Commit _Transaction…" Icon="{StaticResource CommitTransactionIcon}" Command="{x:Static local:MainWindow.CommitTransactionCommand}" />

@@ -14,6 +14,24 @@ public partial class MainWindow
         new("Rollback Transaction", nameof(RollbackTransactionCommand), typeof(MainWindow));
 
     private readonly Func<bool, bool> RequestEndTransactionConfirmation;
+    private readonly Func<int, bool> RequestReleaseTransactionConfirmation;
+
+    private bool ConfirmReleaseTransactions(IEnumerable<QueryPane> Queries)
+    {
+        int Count = Queries.Count(Query => Query.Session is ITransactionSession { IsConnected: true } &&
+            MayHaveOpenTransaction(Query));
+        return Count == 0 || RequestReleaseTransactionConfirmation(Count);
+    }
+
+    private static bool MayHaveOpenTransaction(QueryPane Query) =>
+        Query.Transaction is TransactionState.Open or TransactionState.RollbackOnly ||
+            Query.Transaction == TransactionState.Unknown && Query.HasExecutedOnSession;
+
+    private bool ConfirmReleaseTransaction(int Count) => MessageBox.Show(this,
+        Count == 1
+            ? "A query tab has or may have an open transaction. Closing its session will roll back any uncommitted changes. Continue?"
+            : $"{Count:N0} query tabs have or may have open transactions. Closing their sessions will roll back any uncommitted changes. Continue?",
+        "Open Transactions", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
 
     private bool CanEndTransaction(QueryPane Query, bool Commit) =>
         WorkspaceIdle && Query.Operation is null && Query.Session is ITransactionSession { IsConnected: true } &&
@@ -44,10 +62,11 @@ public partial class MainWindow
             }
             finally
             {
-                if (!IsClosing)
-                {
-                    await RefreshTransactionAsync(Query);
-                }
+                await RefreshTransactionAsync(Query);
+            }
+            if (!Commit)
+            {
+                Query.InvalidateTransactionResults("Transaction rolled back.");
             }
             string Message = Commit ? "Commit completed" : "Rollback completed";
             SetActivity(Query, Message);

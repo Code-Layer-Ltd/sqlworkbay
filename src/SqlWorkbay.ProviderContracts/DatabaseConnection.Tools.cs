@@ -12,6 +12,7 @@ internal abstract partial class DatabaseConnection
     internal virtual Task<string> ExportSchemaAsync(IReadOnlyList<DatabaseObject> Objects, CancellationToken Token) => throw new NotSupportedException();
 
     internal virtual Task<IReadOnlyList<DatabaseObject>> ListRoutinesAsync(string Database, string Schema, DatabaseObjectKind Kind, CancellationToken Token) => throw new NotSupportedException();
+    internal virtual Task<IReadOnlyList<DatabaseObject>> ListDatabaseRoutinesAsync(string Database, CancellationToken Token) => throw new NotSupportedException();
     internal virtual Task<RoutineDefinition> ReadRoutineDefinitionAsync(DatabaseObject Item, bool ScriptChanges, CancellationToken Token) => throw new NotSupportedException();
     internal virtual Task<RoutineDependencies> ReadRoutineDependenciesAsync(DatabaseObject Item, CancellationToken Token) => throw new NotSupportedException();
     internal virtual Task<ServerHealth> ReadServerHealthAsync(CancellationToken Token) => throw new NotSupportedException();
@@ -38,9 +39,12 @@ internal abstract partial class DatabaseConnection
     internal virtual Task ExecuteDdlAsync(string? Database, string Sql, CancellationToken Token) => throw new NotSupportedException();
     internal virtual Task<TableMaintenanceResult> RunTableMaintenanceAsync(DatabaseObject Table, TableMaintenanceAction Action, ObjectIndex? Index, CancellationToken Token) => throw new NotSupportedException();
     internal virtual Task<IResultEdit> PrepareResultEditAsync(IDatabaseSession Session, IReadOnlyList<ResultColumnOrigin?> Origins, ResultRow Row, int Ordinal, CancellationToken Token) => throw new NotSupportedException();
+    internal virtual Task<ResultRowDraft> PrepareRowActionAsync(IDatabaseSession Session, IReadOnlyList<ResultColumnOrigin?> Origins,
+        ResultRow? Row, ResultRowAction Action, CancellationToken Token) => throw new NotSupportedException();
     internal virtual Task<bool> ApplyResultUpdatesAsync(IDatabaseSession Session, IReadOnlyList<IResultUpdate> Updates, Action<IResultUpdate> Applied, Action<IResultUpdate, ResultRow> ReadBack, CancellationToken Token) => throw new NotSupportedException();
     internal virtual Task<ExecutionPlan> ExplainAsync(IDatabaseSession Session, string Sql, int RowLimit, CancellationToken Token) => throw new NotSupportedException();
-    internal virtual Task<ActualPlanResult> CaptureActualPlanAsync(IDatabaseSession Session, string Sql, Func<QueryUpdate, ValueTask> Publish, int RowLimit, int FirstLine, CancellationToken Token) => throw new NotSupportedException();
+    internal virtual Task<ActualPlanResult> CaptureActualPlanAsync(IDatabaseSession Session, string Sql, Func<QueryUpdate, ValueTask> Publish, int RowLimit, int FirstLine, CancellationToken Token,
+        StructuredValueStore? ValueStore = null) => throw new NotSupportedException();
 
     internal virtual Func<ProfileMode, string?, CancellationToken, Task<ProfileSnapshot>> CreateProfiler() =>
         throw new NotSupportedException();

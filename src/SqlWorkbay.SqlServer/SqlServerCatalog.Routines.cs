@@ -20,6 +20,15 @@ public sealed partial class SqlServerCatalog
             """, Command => Command.Parameters.Add("@schema", SqlDbType.NVarChar, 128).Value = Schema,
             Row => new DatabaseObject(Row.GetString(0), Row.GetString(1), Kind, Database), Token);
 
+    internal Task<IReadOnlyList<DatabaseObject>> ListDatabaseRoutinesAsync(string Database, CancellationToken Token) =>
+        ReadAsync(Database, $"""
+            SELECT s.name, o.name, CAST(CASE WHEN o.type IN ({ProcedureTypes}) THEN 1 ELSE 0 END AS bit)
+            FROM sys.objects AS o JOIN sys.schemas AS s ON o.schema_id = s.schema_id
+            WHERE o.type IN ({ProcedureTypes}, {FunctionTypes}) AND o.is_ms_shipped = 0
+            ORDER BY s.name, o.name;
+            """, null, Row => new DatabaseObject(Row.GetString(0), Row.GetString(1),
+                Row.GetBoolean(2) ? DatabaseObjectKind.Procedure : DatabaseObjectKind.Function, Database), Token);
+
     public async Task<RoutineDefinition> ReadRoutineDefinitionAsync(DatabaseObject Routine, bool ScriptChanges,
         CancellationToken Token)
     {

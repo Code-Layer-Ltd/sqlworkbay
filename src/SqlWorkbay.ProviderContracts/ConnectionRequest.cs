@@ -15,7 +15,8 @@ internal sealed record ConnectionPreferences(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RememberPassword = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FilePath = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? DriverConnectionId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool DisableTls = false)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool DisableTls = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ScopedCredential = false)
 {
     internal string Endpoint => DriverConnectionId?.ToString("N") ?? FilePath ?? (Port == 0 ? Host : $"{Host}:{Port}");
 }

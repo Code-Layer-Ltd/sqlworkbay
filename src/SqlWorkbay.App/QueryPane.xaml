@@ -102,11 +102,26 @@
                                     <Button x:Name="NextPageButton" Content="›" MinWidth="24" Click="NextPageAsync"
                                             Style="{StaticResource ToolbarAction}" ToolTip="Next result page" AutomationProperties.Name="Next result page" />
                                 </StackPanel>
+                                <Button x:Name="FindResultsButton" DockPanel.Dock="Right" Content="_Find…" Click="ShowResultSearch"
+                                        Style="{StaticResource ToolbarAction}" Margin="5,0" ToolTip="Find values in this result set" />
                                 <TextBlock x:Name="ResultCaption" Text="Run a query to see its results." VerticalAlignment="Center"
                                            Foreground="{DynamicResource SecondaryInk}" TextTrimming="CharacterEllipsis"
                                            ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                             </DockPanel>
                         </Border>
+                        <DockPanel x:Name="ResultSearchPanel" DockPanel.Dock="Top" Visibility="Collapsed" Margin="8,4,8,2">
+                            <Button DockPanel.Dock="Right" Content="×" Click="HideResultSearch" Style="{StaticResource ToolbarAction}"
+                                    AutomationProperties.Name="Close result search" />
+                            <Button DockPanel.Dock="Right" Content="↓" Click="FindNextResultAsync" Style="{StaticResource ToolbarAction}"
+                                    AutomationProperties.Name="Find next result" />
+                            <Button DockPanel.Dock="Right" Content="↑" Click="FindPreviousResultAsync" Style="{StaticResource ToolbarAction}"
+                                    AutomationProperties.Name="Find previous result" />
+                            <TextBlock x:Name="ResultSearchStatus" DockPanel.Dock="Right" Width="140" Margin="8,0"
+                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                                       VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                            <TextBox x:Name="ResultSearchInput" Padding="4,2" TextChanged="OnResultSearchTextChanged"
+                                     PreviewKeyDown="OnResultSearchKeyDownAsync" AutomationProperties.Name="Find in results" />
+                        </DockPanel>
                         <TextBlock x:Name="QueryWarnings" DockPanel.Dock="Top" Visibility="Collapsed" Margin="8,4,8,4"
                                    TextWrapping="Wrap" Foreground="{DynamicResource Danger}"
                                    AutomationProperties.LiveSetting="Polite" />
@@ -145,6 +160,14 @@
                                               CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                     <MenuItem Header="_Edit Value" InputGestureText="F2" Click="EditCellFromMenu" />
                                     <MenuItem Header="Set to _NULL" Click="SetNullFromMenuAsync" />
+                                    <Separator />
+                                    <MenuItem x:Name="CopyResultsWithHeadersMenu" Header="Copy with _Headers" Click="CopyResultsWithHeaders" />
+                                    <MenuItem x:Name="ViewResultValueMenu" Header="View _JSON or XML…" Click="ViewResultValueAsync" />
+                                    <MenuItem Header="_Find in Results…" Click="ShowResultSearch" />
+                                    <Separator />
+                                    <MenuItem x:Name="InsertResultRowMenu" Header="_Insert Row…" Click="InsertResultRowAsync" />
+                                    <MenuItem x:Name="DuplicateResultRowMenu" Header="D_uplicate Row…" Click="DuplicateResultRowAsync" />
+                                    <MenuItem x:Name="DeleteResultRowMenu" Header="_Delete Row…" Click="DeleteResultRowAsync" />
                                 </ContextMenu>
                             </DataGrid.ContextMenu>
                             <DataGrid.ColumnHeaderStyle>

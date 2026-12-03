@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text.Json;
 
 namespace SqlWorkbay.App;
 
@@ -11,6 +13,39 @@ internal static class WindowsCredentials
     private const int NotFound = 1168;
 
     internal static string? Read(Guid Id) => Read(Target(Id)) ?? Read(PreviousTarget(Id));
+
+    internal static string? Read(ConnectionPreferences Preferences, bool AllowLegacy = true) =>
+        Preferences is { RememberPassword: true, ProfileId: { } Id }
+            ? Read(ScopedTarget(Id, Preferences)) ?? (!Preferences.ScopedCredential && AllowLegacy ? Read(Id) : null)
+            : null;
+
+    internal static bool SameTarget(ConnectionPreferences First, ConnectionPreferences Second) =>
+        Identity(First) == Identity(Second);
+
+    internal static void SaveScoped(ConnectionPreferences Preferences, string Secret)
+    {
+        Guid Id = Preferences.ProfileId ?? throw new InvalidOperationException("The saved connection needs a profile.");
+        Save(ScopedTarget(Id, Preferences), Preferences.User, Secret);
+    }
+
+    internal static void RemoveScoped(ConnectionPreferences Preferences)
+    {
+        if (Preferences.ProfileId is { } Id)
+        {
+            Delete(ScopedTarget(Id, Preferences));
+        }
+    }
+
+    private static CredentialIdentity Identity(ConnectionPreferences Preferences) => new(Preferences.Engine,
+        (Preferences.Host ?? "").Trim().ToUpperInvariant(), Preferences.Port, Preferences.User ?? "", Preferences.IntegratedSecurity,
+        Preferences.DriverConnectionId, Preferences.TlsMode, Preferences.DisableTls, Preferences.CaCertificateFile ?? "",
+        Preferences.CertificateHostName);
+
+    private static string ScopedTarget(Guid Id, ConnectionPreferences Preferences) =>
+        $"{Target(Id)}/{Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(Identity(Preferences))))}";
+
+    private sealed record CredentialIdentity(SqlWorkbay.Core.DatabaseEngine Engine, string Host, ushort Port, string User,
+        bool Integrated, Guid? DriverId, ConnectionTlsMode Tls, bool DisableTls, string Ca, string? CertificateHost);
 
     private static string? Read(string Target)
     {
@@ -37,13 +72,18 @@ internal static class WindowsCredentials
             Delete(Target(Id));
             return;
         }
+        Save(Target(Id), User, Password);
+    }
+
+    private static void Save(string CredentialTarget, string User, string Password)
+    {
         nint Buffer = Marshal.StringToHGlobalUni(Password);
         try
         {
             var CredentialValue = new Credential
             {
                 Type = Generic,
-                Target = Target(Id),
+                Target = CredentialTarget,
                 UserName = User,
                 Blob = Buffer,
                 Size = checked(Password.Length * sizeof(char)),

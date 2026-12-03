@@ -52,6 +52,7 @@ internal static partial class Program
                 await CheckExplainParsingAsync();
                 CheckPlanComparison();
                 CheckResultStorage();
+                await CheckStructuredStorageAsync();
                 await CheckCsvAndHistoryAsync();
                 await WindowChecks.RunAsync();
 
@@ -296,7 +297,36 @@ internal static partial class Program
             "A stored page must preserve the offset, nulls, Unicode, and truncation markers.");
         Check(LastPage.FirstRow == 1000 && LastPage.Rows.Count == 101 && LastPage.Rows[^1][0] == "1100" &&
             LastPage.Rows[^1][2] is { Length: 0 }, "The last page must include every remaining row and preserve empty strings.");
+        var Budget = new StructuredValueBudget(130);
+        using (var Limited = new ResultPageStore(1, PreviewBudget: Budget))
+        {
+            Check(Limited.Append([new(["a"]), new(["b"]), new(["c"])]) is { TotalRows: 1, RetentionCapped: true } &&
+                Limited.Append([new(["d"])]) is { TotalRows: 1, RetentionCapped: true },
+                "The local storage limit must keep a contiguous prefix of the result.");
+        }
+        using var Reused = new ResultPageStore(1, PreviewBudget: Budget);
+        Check(Reused.Append([new(["new"])]) is { TotalRows: 1, RetentionCapped: false }, "Closing results must release the preview budget.");
         Console.WriteLine("PASS bounded result storage and page retrieval");
+    }
+
+    private static async Task CheckStructuredStorageAsync()
+    {
+        var Budget = new StructuredValueBudget(40);
+        using var First = new StructuredValueStore(Budget);
+        using var Second = new StructuredValueStore(Budget);
+        const string Original = "<a>😀1234567890</a>";
+        using var Source = new StringReader(Original[5..]);
+        var (Full, Stored) = await StructuredValueWriter.ReadAsync(Source, Original.AsMemory(0, 5), First, CancellationToken.None);
+        Check(Full is null && Stored?.Read() == Original && Second.Store("too long for the remaining budget") is null,
+            "The streamed store must preserve Unicode and enforce the budget across result sets.");
+        using var ExcessSource = new StringReader(new string('x', 64));
+        using var Limited = new StructuredValueStore(new StructuredValueBudget(36));
+        var Rejected = await StructuredValueWriter.ReadAsync(ExcessSource, "<a>😀".AsMemory(), Limited, CancellationToken.None);
+        Check(Rejected is { Full: null, Stored: null } && Limited.Store("after abort")?.Read() == "after abort",
+            "An oversized streamed value must release its reserved bytes.");
+        First.Dispose();
+        Check(Second.Store("after close")?.Read() == "after close", "Closing a result must release its temporary storage budget.");
+        Console.WriteLine("PASS streamed full-value storage and shared byte budget");
     }
 
     private static async Task CheckCsvAndHistoryAsync()
@@ -321,6 +351,14 @@ internal static partial class Program
             await ExpectAsync<OperationCanceledException>(() => ResultCsv.ExportAsync(Csv, Result, First, Cancelled.Token));
             Check(await File.ReadAllTextAsync(Csv) == Exported, "A cancelled export must preserve the previous file.");
 
+            var Formulas = new ResultView(["=1+1", "ordinary"]);
+            using (Formulas.Pages)
+            {
+                await ResultCsv.ExportAsync(Csv, Formulas, [new ResultRow(["  @plain", "\ttext"])], CancellationToken.None, SpreadsheetSafe: true);
+                Check(await File.ReadAllTextAsync(Csv) == "'=1+1,ordinary\r\n'  @plain,'\ttext\r\n",
+                    "Spreadsheet-safe CSV must force both headers and fields with formula prefixes to text.");
+            }
+
             var History = new QueryHistory(HistoryPath);
             History.Record("localhost:3306", "app", "SELECT 12;\r\nSELECT 34;");
             History.Record("localhost:3307", "app2", "SELECT 56;");
@@ -331,6 +369,12 @@ internal static partial class Program
             Reopened.Clear();
             await Reopened.PendingWrites;
             Check(new QueryHistory(HistoryPath).Entries.Count == 0, "Clearing history must persist.");
+            History.Record("localhost:3306", "app", "SELECT 789;");
+            await History.PendingWrites;
+            Reopened.Record("localhost:3307", "app2", "SELECT 987;");
+            await Reopened.PendingWrites;
+            Check(new QueryHistory(HistoryPath).Entries.Select(Entry => Entry.Sql).SequenceEqual(["SELECT 987;", "SELECT 789;"]),
+                "Another window must preserve new entries without restoring previously cleared history.");
         }
         finally
         {

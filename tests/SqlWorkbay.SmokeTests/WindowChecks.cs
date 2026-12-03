@@ -40,6 +40,7 @@ internal static partial class WindowChecks
                 CheckSchemaExportSelection();
                 await CheckAutoRefreshControlAsync();
                 await CheckQueryDocumentsAsync(TemporaryDirectory.FullName);
+                CheckCredentialTargetChanges();
                 await CheckWorkspaceCustomizationAsync(TemporaryDirectory.FullName);
                 await CheckMdbWindowAsync(TemporaryDirectory.FullName);
                 await CheckSqliteWindowAsync(TemporaryDirectory.FullName);
@@ -360,6 +361,10 @@ internal static partial class WindowChecks
             if (Options.Database.Length > 0 && Options.Database != "information_schema")
             {
                 await CheckResultEditAsync(Window, First);
+                if (Environment.GetEnvironmentVariable("SQLWORKBAY_TEST_DESIGN") == "1")
+                {
+                    await CheckRowActionMenusAsync(Window, First);
+                }
                 await ExecuteAsync(Window, First,
                     "CREATE TEMPORARY TABLE sqlworkbay_safe_updates (id INT, value INT); INSERT INTO sqlworkbay_safe_updates VALUES (1, 0), (2, 0);");
                 await ExecuteAsync(Window, First, "SELECT value FROM sqlworkbay_safe_updates ORDER BY id;");
@@ -444,6 +449,7 @@ internal static partial class WindowChecks
         Program.Check(Results.IsChecked == true && MenuResults.IsChecked && Equals(Results.Background, Window.FindResource("SelectionSurface")) &&
             Equals(Results.ToolTip, HideResults), "The button must highlight and offer to hide a visible results pane.");
         await CheckResultsScrollingAsync(Window, First);
+        await CheckResultBrowsingAsync(Window, First);
         Window.UpdateLayout();
         double EditorHeight = First.Editor.ActualHeight;
         MainWindow.ToggleResultsCommand.Execute(null, Window);
@@ -1092,8 +1098,8 @@ internal static partial class WindowChecks
         var ResultTabs = GetResultTabs(Query);
         Program.Check(ResultTabs.Length == 2 && Equals(ResultTabs[0].Header, "Result 1") && Equals(ResultTabs[1].Header, "Result 2"),
             "Each result set should have its own tab beside Messages.");
-        Program.Check(ResultTabs.All(Tab => Tab.ContextMenu is { Items.Count: 1 } &&
-            ((MenuItem)Tab.ContextMenu.Items[0]).Header.ToString() == "Export to _CSV…") && Query.MessagesTab.ContextMenu is null,
+        Program.Check(ResultTabs.All(Tab => Tab.ContextMenu?.Items.OfType<MenuItem>().Select(Item => Item.Header).SequenceEqual(
+            ["Export to _CSV…", "Export _Spreadsheet-Safe CSV…"]) == true) && Query.MessagesTab.ContextMenu is null,
             "Only result sets should offer CSV export, and Messages should have no tab menu.");
         CheckQueryMenuScope(Window, (TabItem)Find<TabControl>(Window, "QueryTabs").SelectedItem, Query);
         Query.OutputTabs.SelectedItem = ResultTabs[1];
@@ -1463,9 +1469,11 @@ internal static partial class WindowChecks
     }
 
     private static MainWindow CreateWindow(string SettingsPath, Func<bool>? Confirm = null, bool OpenConnectionOnLoad = false,
-        Func<string, MessageBoxResult>? ConfirmCloseQuery = null, Func<bool, bool>? ConfirmEndTransaction = null) =>
+        Func<string, MessageBoxResult>? ConfirmCloseQuery = null, Func<bool, bool>? ConfirmEndTransaction = null,
+        Func<int, bool>? ConfirmReleaseTransactions = null) =>
         new(SettingsPath, Confirm, OpenConnectionOnLoad, ConfirmDiscardResultEditsArgument: () => true,
-            ConfirmCloseQueryDocumentArgument: ConfirmCloseQuery ?? (_ => MessageBoxResult.No), ConfirmEndTransactionArgument: ConfirmEndTransaction)
+            ConfirmCloseQueryDocumentArgument: ConfirmCloseQuery ?? (_ => MessageBoxResult.No),
+            ConfirmEndTransactionArgument: ConfirmEndTransaction, ConfirmReleaseTransactionsArgument: ConfirmReleaseTransactions ?? (_ => true))
         {
             WindowStartupLocation = WindowStartupLocation.Manual,
             Left = -10_000,

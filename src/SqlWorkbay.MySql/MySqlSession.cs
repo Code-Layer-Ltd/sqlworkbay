@@ -128,7 +128,7 @@ public sealed partial class MySqlSession : ITransactionSession
             long RowsRead = 0;
             bool PreviewLimited = ColumnCount < Reader.FieldCount;
             var Batch = new List<ResultRow>(RowsPerBatch);
-            int BatchBytes = 0;
+            long BatchBytes = 0;
             long LastPublish = Stopwatch.GetTimestamp();
 
             try
@@ -138,9 +138,15 @@ public sealed partial class MySqlSession : ITransactionSession
                     RowsRead++;
                     var Values = new string?[ColumnCount];
                     bool[]? Truncated = null;
+                    string?[]? FullValues = null;
                     for (int Index = 0; Index < ColumnCount; Index++)
                     {
-                        Values[Index] = FormatValue(Reader, Index, FieldTypes[Index], ColumnTypes[Index], BinaryBuffer, out bool Shortened);
+                        Values[Index] = FormatValue(Reader, Index, FieldTypes[Index], ColumnTypes[Index], BinaryBuffer,
+                            out bool Shortened, out string? Full);
+                        if (Full is not null)
+                        {
+                            (FullValues ??= new string?[ColumnCount])[Index] = Full;
+                        }
                         if (Shortened)
                         {
                             (Truncated ??= new bool[ColumnCount])[Index] = true;
@@ -148,9 +154,9 @@ public sealed partial class MySqlSession : ITransactionSession
                         }
                     }
 
-                    var Row = new ResultRow(Values, Truncated);
+                    var Row = new ResultRow(Values, Truncated, FullValues);
                     Batch.Add(Row);
-                    BatchBytes += Row.EstimatedBytes;
+                    BatchBytes += Row.EstimatedBytes + Row.FullValueBytes;
                     if (RowsRead == 1 || Batch.Count == RowsPerBatch || BatchBytes >= BytesPerBatch ||
                         Stopwatch.GetElapsedTime(LastPublish).TotalMilliseconds >= 50)
                     {
@@ -303,17 +309,22 @@ public sealed partial class MySqlSession : ITransactionSession
 
         var Values = new string?[Reader.FieldCount];
         bool[]? Truncated = null;
+        string?[]? FullValues = null;
         var BinaryBuffer = new byte[BinaryByteLimit];
         for (int Ordinal = 0; Ordinal < Values.Length; Ordinal++)
         {
             Values[Ordinal] = FormatValue(Reader, Ordinal, Reader.GetFieldType(Ordinal), Reader.GetDataTypeName(Ordinal), BinaryBuffer,
-                out bool Shortened);
+                out bool Shortened, out string? Full);
+            if (Full is not null)
+            {
+                (FullValues ??= new string?[Values.Length])[Ordinal] = Full;
+            }
             if (Shortened)
             {
                 (Truncated ??= new bool[Values.Length])[Ordinal] = true;
             }
         }
-        return new ResultRow(Values, Truncated);
+        return new ResultRow(Values, Truncated, FullValues);
     }
 
     private async Task<ResultEditMetadata> ReadEditMetadataAsync(ResultColumnOrigin Target, CancellationToken Token)
@@ -327,7 +338,8 @@ public sealed partial class MySqlSession : ITransactionSession
             {
                 Columns.Add(new ResultEditColumn(Reader.GetString("Field"), Reader.GetString("Type"),
                     Reader.GetString("Null") == "YES", Reader.GetString("Extra"),
-                    await Reader.IsDBNullAsync("Collation", Token).ConfigureAwait(false) ? null : Reader.GetString("Collation")));
+                    await Reader.IsDBNullAsync("Collation", Token).ConfigureAwait(false) ? null : Reader.GetString("Collation"),
+                    !await Reader.IsDBNullAsync("Default", Token).ConfigureAwait(false)));
             }
         }
 
@@ -366,9 +378,10 @@ public sealed partial class MySqlSession : ITransactionSession
     }
 
     private static string? FormatValue(
-        MySqlDataReader Reader, int Index, Type FieldType, string ColumnType, byte[] BinaryBuffer, out bool Shortened)
+        MySqlDataReader Reader, int Index, Type FieldType, string ColumnType, byte[] BinaryBuffer, out bool Shortened, out string? Full)
     {
         Shortened = false;
+        Full = null;
         if (Reader.IsDBNull(Index))
         {
             return null;
@@ -402,6 +415,11 @@ public sealed partial class MySqlSession : ITransactionSession
         }
 
         Shortened = true;
+        if (Text.Length <= StructuredResultValue.MaxCharacters &&
+            (ColumnType.Equals("JSON", StringComparison.OrdinalIgnoreCase) || StructuredResultValue.LooksStructured(Text)))
+        {
+            Full = Text;
+        }
         int End = char.IsHighSurrogate(Text[CellCharacterLimit - 1]) ? CellCharacterLimit - 1 : CellCharacterLimit;
         return string.Concat(Text.AsSpan(0, End), "…");
     }

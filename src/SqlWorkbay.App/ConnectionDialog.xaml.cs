@@ -15,6 +15,7 @@ public partial class ConnectionDialog : Window
     private readonly string? ReconnectTarget;
     private ConnectionPreferences? LoadedPreferences;
     private CancellationTokenSource? ConnectionAttempt;
+    private bool PasswordFromProfile;
 
     internal ConnectionDialog(ConnectionPreferences? Previous, IReadOnlyList<ConnectionPreferences>? Profiles = null,
         DatabaseEngine? SelectedEngine = null, string? ReconnectTargetArgument = null, string? StartupError = null)
@@ -33,6 +34,22 @@ public partial class ConnectionDialog : Window
             "", "", ConnectionTlsMode.VerifyIdentity, "", ProviderValue.Engine));
         Initializing = false;
         UpdateFields();
+        PasswordInput.PasswordChanged += (_, _) =>
+        {
+            if (!Initializing)
+            {
+                PasswordFromProfile = false;
+            }
+        };
+        foreach (var Field in new[] { HostInput, PortInput, UserInput })
+        {
+            Field.TextChanged += (_, _) => InvalidatePassword();
+        }
+        foreach (var Field in new[] { CaInput, CertificateNameInput })
+        {
+            Field.TextChanged += (_, _) => InvalidateSavedPassword();
+        }
+        TlsInput.SelectionChanged += (_, _) => InvalidateSavedPassword();
         if (StartupError is not null)
         {
             DisplayStatus(StartupError);
@@ -60,8 +77,12 @@ public partial class ConnectionDialog : Window
         HostInput.Text = Preferences.Host;
         PortInput.Text = Preferences.Port == 0 ? "" : Preferences.Port.ToString(CultureInfo.InvariantCulture);
         UserInput.Text = Preferences.User;
-        string Secret = Preferences is { RememberPassword: true, ProfileId: { } Id } ? WindowsCredentials.Read(Id) ?? "" : "";
+        var Saved = (ProfileInput.ItemsSource as IEnumerable<ConnectionPreferences>)?
+            .FirstOrDefault(Item => Item.ProfileId == Preferences.ProfileId);
+        string Secret = WindowsCredentials.Read(Preferences,
+            AllowLegacy: Saved is null || WindowsCredentials.SameTarget(Saved, Preferences)) ?? "";
         PasswordInput.Password = Provider.UsesConnectionString ? "" : Secret;
+        PasswordFromProfile = !Provider.UsesConnectionString && Secret.Length > 0;
         ConnectionStringInput.Password = Provider.UsesConnectionString ? Secret : "";
         DatabaseInput.Text = Preferences.Database;
         CaInput.Text = Preferences.CaCertificateFile;
@@ -86,6 +107,7 @@ public partial class ConnectionDialog : Window
     {
         if (!Initializing)
         {
+            InvalidatePassword();
             DatabaseInput.Clear();
             if (Provider.UsesConnectionString || E.RemovedItems.OfType<DatabaseProvider>().Any(Item => Item.UsesConnectionString))
             {
@@ -109,7 +131,25 @@ public partial class ConnectionDialog : Window
     {
         if (!Initializing)
         {
+            InvalidatePassword();
             UpdateFields();
+        }
+    }
+
+    private void InvalidatePassword()
+    {
+        if (!Initializing && PasswordInput.Password.Length > 0)
+        {
+            PasswordInput.Clear();
+            DisplayStatus("The connection settings changed. Enter the password for this connection.", IsError: false);
+        }
+    }
+
+    private void InvalidateSavedPassword()
+    {
+        if (PasswordFromProfile)
+        {
+            InvalidatePassword();
         }
     }
 
@@ -256,8 +296,7 @@ public partial class ConnectionDialog : Window
             if (LoadedPreferences is { DriverConnectionId: { } PreviousId } Previous &&
                 Previous.Engine == Provider.Engine && Previous.ProfileId == ProfileId)
             {
-                string? SavedString = Previous is { RememberPassword: true, ProfileId: { } SavedId }
-                    ? WindowsCredentials.Read(SavedId) : null;
+                string? SavedString = WindowsCredentials.Read(Previous);
                 if (SavedString is null ? Previous.Endpoint == ReconnectTarget : SavedString == ConnectionString)
                 {
                     ConnectionId = PreviousId;
@@ -265,7 +304,7 @@ public partial class ConnectionDialog : Window
             }
             return new ConnectionRequest(new ConnectionPreferences("", 0, "", "", ConnectionTlsMode.VerifyIdentity, "",
                 Provider.Engine, Name: ProfileName, ProfileId: ProfileId, RememberPassword: SaveString,
-                DriverConnectionId: ConnectionId), ConnectionString);
+                DriverConnectionId: ConnectionId, ScopedCredential: SaveString), ConnectionString);
         }
 
         if (Provider.IsFile)
@@ -324,11 +363,16 @@ public partial class ConnectionDialog : Window
             ShowValidation("Enter a profile name to save a password.", ProfileNameInput);
             return null;
         }
+        if (Remember && PasswordInput.Password.Length > WindowsCredentials.MaxSecretLength)
+        {
+            ShowValidation("This password is too long to save in Windows Credential Manager.", PasswordInput);
+            return null;
+        }
         var Preferences = new ConnectionPreferences(Host, Port, User, DatabaseInput.Text,
             VerifyIdentity || DisableTls ? ConnectionTlsMode.VerifyIdentity : ConnectionTlsMode.RequireEncryption, CaFile,
             Provider.Engine, Integrated,
             VerifyIdentity && Provider.SupportsCertificateName && CertificateNameInput.Text.Trim() is { Length: > 0 } CertificateName ? CertificateName : null,
-            ProfileName, ProfileId, Remember, DisableTls: DisableTls);
+            ProfileName, ProfileId, Remember, DisableTls: DisableTls, ScopedCredential: Remember);
         return new ConnectionRequest(Preferences, Integrated ? "" : PasswordInput.Password);
     }
 

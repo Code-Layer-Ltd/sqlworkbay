@@ -134,6 +134,10 @@ public partial class MainWindow
                     }
                 }
                 await ShowResultsAsync(Searching: true);
+                if (Hits.Count > ExplorerSearchLimit)
+                {
+                    break;
+                }
             }
 
             foreach (var (Source, Contents) in Catalogs)
@@ -269,21 +273,15 @@ public partial class MainWindow
 
         if (Source.Server.Supports(DatabaseFeatures.Routines))
         {
-            foreach (string Schema in Contents.Schemas ?? [Source.Database.Name])
+            try
             {
-                foreach (var Kind in new[] { DatabaseObjectKind.Procedure, DatabaseObjectKind.Function })
-                {
-                    try
-                    {
-                        var Routines = await Source.Server.Connection.ListRoutinesAsync(Source.Database.Name, Schema, Kind, Token);
-                        Hits.AddRange(Routines.Select(Item => new ExplorerSearchHit(Source, Item.Name, ObjectLabel(Source, Item),
-                            ExplorerNodeKind.Routine, Item)));
-                    }
-                    catch (Exception) when (!Token.IsCancellationRequested)
-                    {
-                        Incomplete = true;
-                    }
-                }
+                var Routines = await Source.Server.Connection.ListDatabaseRoutinesAsync(Source.Database.Name, Token);
+                Hits.AddRange(Routines.Select(Item => new ExplorerSearchHit(Source, Item.Name, ObjectLabel(Source, Item),
+                    ExplorerNodeKind.Routine, Item)));
+            }
+            catch (Exception) when (!Token.IsCancellationRequested)
+            {
+                Incomplete = true;
             }
         }
         Token.ThrowIfCancellationRequested();

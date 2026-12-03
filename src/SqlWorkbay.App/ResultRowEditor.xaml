@@ -1,0 +1,19 @@
+<Window x:Class="SqlWorkbay.App.ResultRowEditor"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="680" Height="460" MinWidth="440" MinHeight="280"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner" Style="{StaticResource WorkbayWindow}">
+    <DockPanel Margin="16">
+        <TextBlock x:Name="ActionNote" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8" />
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Content="Cancel" IsCancel="True" Style="{StaticResource WorkbayButton}" Margin="0,0,8,0" />
+                <Button x:Name="PreviewButton" Content="_Review SQL…" Click="Preview" Style="{StaticResource PrimaryButton}" />
+            </StackPanel>
+            <TextBlock x:Name="Problem" TextWrapping="Wrap" Foreground="{DynamicResource Danger}" VerticalAlignment="Center" Margin="0,0,8,0" />
+        </DockPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="Fields" />
+        </ScrollViewer>
+    </DockPanel>
+</Window>

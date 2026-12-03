@@ -36,18 +36,33 @@ internal sealed class MongoDbSession(MongoClient Client, IMongoDatabase Database
         while (await Cursor.MoveNextAsync(Token).ConfigureAwait(false))
         {
             var Rows = new List<ResultRow>();
+            long Bytes = 0;
             foreach (var Document in Cursor.Current)
             {
                 Token.ThrowIfCancellationRequested();
                 string Text = Document.ToJson(JsonSettings);
                 bool Truncated = Text.Length > DocumentTextLimit;
+                string?[]? Full = null;
                 if (Truncated)
                 {
+                    if (Text.Length <= StructuredResultValue.MaxCharacters)
+                    {
+                        Full = [Text];
+                    }
                     int Length = char.IsHighSurrogate(Text[DocumentTextLimit - 1]) ? DocumentTextLimit - 1 : DocumentTextLimit;
                     Text = Text[..Length] + "…";
                     Shortened = true;
                 }
-                Rows.Add(new ResultRow([Text], Truncated ? [true] : null));
+                var Row = new ResultRow([Text], Truncated ? [true] : null, Full);
+                Rows.Add(Row);
+                Bytes += Row.EstimatedBytes + Row.FullValueBytes;
+                if (Bytes >= 2 * 1024 * 1024)
+                {
+                    Count += Rows.Count;
+                    await Publish(new RowsReceived(Rows.ToArray())).ConfigureAwait(false);
+                    Rows.Clear();
+                    Bytes = 0;
+                }
             }
             if (Rows.Count > 0)
             {

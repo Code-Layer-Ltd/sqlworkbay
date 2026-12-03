@@ -110,8 +110,8 @@ public partial class MainWindow
         // A named profile can be edited while a workspace still points to its former server or account.
         var Saved = Profiles.FirstOrDefault(Profile => Profile.ProfileId == Id) ??
             (LastConnection?.ProfileId == Id ? LastConnection : null);
-        return Saved is { RememberPassword: true } && Saved.Engine == Preferences.Engine &&
-            Saved.Endpoint == Preferences.Endpoint && Saved.User == Preferences.User && WindowsCredentials.Read(Id) is { } Secret
+        return Saved is { RememberPassword: true } && WindowsCredentials.SameTarget(Saved, Preferences) &&
+            WindowsCredentials.Read(Saved) is { } Secret
             ? new ConnectionRequest(Preferences, Secret) : null;
     }
 

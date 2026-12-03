@@ -25,4 +25,7 @@ internal sealed class SqliteDatabaseConnection(ConnectionRequest Request) : Data
 
     internal override Task<bool> RequiresConfirmationAsync(string Sql, string Version, int FirstLine) =>
         Task.Run(() => SqliteStatements.RequiresConfirmation(Sql));
+
+    internal override bool SupportsQueryPreview => true;
+    internal override string? BoundedPreviewSql(string Sql, int Limit, int FirstLine) => SqliteStatements.BoundedPreviewSql(Sql, Limit);
 }

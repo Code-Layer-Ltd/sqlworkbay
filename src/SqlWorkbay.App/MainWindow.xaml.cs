@@ -21,6 +21,7 @@ public partial class MainWindow : Window
     public static RoutedUICommand CloseQueryCommand { get; } = new("Close Tab", nameof(CloseQueryCommand), typeof(MainWindow));
     public static RoutedUICommand ToggleResultsCommand { get; } = new("Toggle Results Pane", nameof(ToggleResultsCommand), typeof(MainWindow));
     public static RoutedUICommand ExecuteQueryCommand { get; } = new("Execute query", nameof(ExecuteQueryCommand), typeof(MainWindow));
+    public static RoutedUICommand RunPreviewCommand { get; } = new("Run Preview", nameof(RunPreviewCommand), typeof(MainWindow));
     public static RoutedUICommand ExplainQueryCommand { get; } = new("Explain query", nameof(ExplainQueryCommand), typeof(MainWindow));
     public static RoutedUICommand CancelOperationCommand { get; } = new("Cancel operation", nameof(CancelOperationCommand), typeof(MainWindow));
 
@@ -66,7 +67,8 @@ public partial class MainWindow : Window
 
     internal MainWindow(string ConnectionPath, Func<bool>? ConfirmUnsafeSqlArgument = null, bool OpenConnectionOnLoad = false,
         Func<bool>? ConfirmDiscardResultEditsArgument = null, Func<string, MessageBoxResult>? ConfirmCloseQueryDocumentArgument = null,
-        string? DraftDirectory = null, Func<bool, bool>? ConfirmEndTransactionArgument = null)
+        string? DraftDirectory = null, Func<bool, bool>? ConfirmEndTransactionArgument = null,
+        Func<int, bool>? ConfirmReleaseTransactionsArgument = null)
     {
         PreferencesFile = new ConnectionPreferencesFile(ConnectionPath);
         string SettingsDirectory = Path.GetDirectoryName(Path.GetFullPath(ConnectionPath))!;
@@ -78,6 +80,7 @@ public partial class MainWindow : Window
         RequestDiscardResultEditsConfirmation = ConfirmDiscardResultEditsArgument ?? ConfirmDiscardResultEdits;
         RequestCloseDocumentConfirmation = ConfirmCloseQueryDocumentArgument ?? ConfirmCloseQueryDocument;
         RequestEndTransactionConfirmation = ConfirmEndTransactionArgument ?? ConfirmEndTransaction;
+        RequestReleaseTransactionConfirmation = ConfirmReleaseTransactionsArgument ?? ConfirmReleaseTransaction;
         DraftStore = new QueryDraftStore(DraftDirectory ?? Path.Combine(SettingsDirectory, "query-drafts"));
         InitializeComponent();
         InitializeToolbar();
@@ -306,13 +309,22 @@ public partial class MainWindow : Window
         {
             if (Preferences.ProfileId is { } Id)
             {
+                var Previous = Profiles.FirstOrDefault(Profile => Profile.ProfileId == Id);
+                if (Preferences.RememberPassword)
+                {
+                    WindowsCredentials.SaveScoped(Preferences, Request.Secret);
+                }
                 var ProfilesValue = Profiles.Where(Profile => Profile.ProfileId != Id).Append(Preferences)
                     .OrderBy(Profile => Profile.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
                 await ProfilesFile.SaveAsync(ProfilesValue, Token);
                 Profiles = ProfilesValue;
-                if (Preferences.RememberPassword || WindowsCredentials.Read(Id) is not null)
+                if (Previous is not null && (!Preferences.RememberPassword || !WindowsCredentials.SameTarget(Previous, Preferences)))
                 {
-                    WindowsCredentials.Save(Id, Preferences.User, Preferences.RememberPassword ? Request.Secret : null);
+                    WindowsCredentials.RemoveScoped(Previous);
+                }
+                if (WindowsCredentials.Read(Id) is not null)
+                {
+                    WindowsCredentials.Save(Id, Preferences.User, null);
                 }
             }
             await PreferencesFile.SaveAsync(Preferences, Token);
@@ -344,7 +356,9 @@ public partial class MainWindow : Window
 
     private async Task DisconnectFromExplorerAsync(WorkbayServer Server)
     {
-        if (!WorkspaceIdle || Queries.Any(Query => Query.Server == Server && Query.Operation is not null))
+        var Attached = Queries.Where(Query => Query.Server == Server).ToArray();
+        if (!WorkspaceIdle || Attached.Any(Query => Query.Operation is not null) ||
+            !ConfirmReleaseTransactions(Attached) || !ConfirmDiscardEdits(Attached))
         {
             return;
         }
@@ -382,6 +396,8 @@ public partial class MainWindow : Window
         Query.OutputVisibilityChanged += UpdateResultsToggle;
         Query.PrepareEditAsync = PrepareResultEditAsync;
         Query.ApplyEditsAsync = ApplyResultEditsAsync;
+        Query.PrepareRowActionAsync = PrepareResultRowActionAsync;
+        Query.ApplyRowActionAsync = ApplyResultRowActionAsync;
         Query.Editor.CompleteMetadataAsync = (Context, Token) => Query.Server?.Completion is { } Catalog
             ? Catalog.FindAsync(Context, Query.Database, Token)
             : Task.FromResult<IReadOnlyList<SqlCompletionOption>>([]);
@@ -486,7 +502,7 @@ public partial class MainWindow : Window
     private async Task CloseTabsAsync(TabItem[] Items)
     {
         var Queries = Items.Select(Item => Item.Content).OfType<QueryPane>().ToArray();
-        if (!CanCloseTabs(Items) || !ConfirmDiscardEdits(Queries))
+        if (!CanCloseTabs(Items) || !ConfirmReleaseTransactions(Queries) || !ConfirmDiscardEdits(Queries))
         {
             return;
         }
@@ -824,12 +840,13 @@ public partial class MainWindow : Window
         {
             if (Node.Kind == ExplorerNodeKind.Database)
             {
-                await LoadDatabaseObjectsAsync(Catalog, Node, Token, Version);
+                await LoadDatabaseObjectsAsync(Catalog, Node, Token, Version, Refresh);
             }
             else if (Node is
             { Kind: ExplorerNodeKind.Schema or ExplorerNodeKind.TablesFolder or ExplorerNodeKind.ViewsFolder, DatabaseName: { } CatalogDatabase })
             {
-                var Objects = await Catalog.ListObjectsAsync(CatalogDatabase, Token);
+                var Objects = await (!Refresh && Catalog.Completion is { } Metadata
+                    ? Metadata.ReadObjectsAsync(CatalogDatabase, Token) : Catalog.ListObjectsAsync(CatalogDatabase, Token));
                 Token.ThrowIfCancellationRequested();
                 if (Node.IsCurrentLoad(Version))
                 {
@@ -875,9 +892,9 @@ public partial class MainWindow : Window
     }
 
     private static async Task LoadDatabaseObjectsAsync(WorkbayServer Catalog, ExplorerNode Node, CancellationToken Token,
-        int? Version = null)
+        int? Version = null, bool Refresh = false)
     {
-        var Contents = await ReadExplorerDatabaseAsync(Catalog, Node.Name, Token);
+        var Contents = await ReadExplorerDatabaseAsync(Catalog, Node.Name, Token, Refresh);
         if (Version is null || Node.IsCurrentLoad(Version.Value))
         {
             Node.SetObjects(Contents.Objects, Contents.Schemas);
@@ -885,15 +902,24 @@ public partial class MainWindow : Window
     }
 
     private static async Task<ExplorerDatabaseContents> ReadExplorerDatabaseAsync(
-        WorkbayServer Catalog, string Database, CancellationToken Token)
+        WorkbayServer Catalog, string Database, CancellationToken Token, bool Refresh = false)
     {
-        var Objects = await Catalog.ListObjectsAsync(Database, Token);
-        IReadOnlyList<string>? Schemas = null;
-        if (Catalog.Supports(DatabaseFeatures.Schemas))
+        var Metadata = Refresh ? null : Catalog.Completion;
+        var ObjectTask = Metadata?.ReadObjectsAsync(Database, Token) ?? Catalog.ListObjectsAsync(Database, Token);
+        bool HasSchemas = Catalog.Supports(DatabaseFeatures.Schemas);
+        var SchemaTask = HasSchemas && !Catalog.Provider.UsesConnectionString
+            ? Metadata?.ReadSchemasAsync(Database, Token) ?? Catalog.Connection.ListSchemasAsync(Database, Token) : null;
+        if (SchemaTask is not null)
         {
-            Schemas = Catalog.Provider.UsesConnectionString
+            await Task.WhenAll(ObjectTask, SchemaTask);
+        }
+        var Objects = await ObjectTask;
+        IReadOnlyList<string>? Schemas = null;
+        if (HasSchemas)
+        {
+            Schemas = SchemaTask is null
                 ? Objects.Select(Item => Item.Schema).Where(Schema => Schema.Length > 0).Distinct(StringComparer.Ordinal).ToArray()
-                : await Catalog.Connection.ListSchemasAsync(Database, Token);
+                : await SchemaTask;
         }
         Token.ThrowIfCancellationRequested();
         return new ExplorerDatabaseContents(Objects, Schemas);
@@ -1123,6 +1149,12 @@ public partial class MainWindow : Window
         {
             return;
         }
+        if (Options.Provider.ReconnectToChangeDatabase &&
+            (!ConfirmReleaseTransactions([Query]) || !ConfirmDiscardEdits([Query])))
+        {
+            UpdateActiveDatabase();
+            return;
+        }
 
         await RunOperationAsync(Query, "Changing active database…", async Token =>
         {
@@ -1260,9 +1292,9 @@ public partial class MainWindow : Window
         return Tab;
     }
 
-    private async void ExportResultAsync(QueryPane Query, ResultView Result)
+    private async void ExportResultAsync(QueryPane Query, ResultView Result, bool SpreadsheetSafe)
     {
-        if (!WorkspaceIdle || Query.Operation is not null)
+        if (!WorkspaceIdle || Query.Operation is not null || Result.EditsRequireRefresh)
         {
             return;
         }
@@ -1276,7 +1308,7 @@ public partial class MainWindow : Window
         var FirstPage = Result.FirstPage.Select(Row => Row.Original).ToArray();
         await RunOperationAsync(Query, "Exporting CSV…", async Token =>
         {
-            await Task.Run(() => ResultCsv.ExportAsync(Dialog.FileName, Result, FirstPage, Token), Token);
+            await Task.Run(() => ResultCsv.ExportAsync(Dialog.FileName, Result, FirstPage, Token, SpreadsheetSafe), Token);
             SetActivity(Query, "CSV exported");
         });
     }
@@ -1301,6 +1333,57 @@ public partial class MainWindow : Window
             Query.ShowResultHint(Result, Query.Messages.Text);
         }
         return Edit;
+    }
+
+    private async Task<ResultRowDraft?> PrepareResultRowActionAsync(QueryPane Query, ResultView Result, ResultGridRow? Row, ResultRowAction Action)
+    {
+        if (!WorkspaceIdle || Query.Server is not { } Server || Query.Operation is not null ||
+            Query.Session is not { IsConnected: true } Session || Session != Result.Session || Result.Origins is not { } Origins)
+        {
+            return null;
+        }
+
+        ResultRowDraft? Draft = null;
+        await RunOperationAsync(Query, "Checking source table…", async Token =>
+        {
+            var Source = Row?.Source;
+            if (Action == ResultRowAction.Delete && Source is not null)
+            {
+                Source = await Task.Run(() => Source.WithFullValues(Origins.Count,
+                    Column => Result.TryGetChangedCell(Row!.RowIndex, Column, out var Cell)
+                        ? Cell.FullValue : Result.Pages.ReadFullValue(Row!.RowIndex, Column, MaxCharacters: 64 * 1024)), Token);
+            }
+            Draft = await Server.Connection.PrepareRowActionAsync(Session, Origins, Source, Action, Token);
+            SetActivity(Query, "Ready");
+        }, SelectMessagesOnError: false, RefreshTransaction: true);
+        if (Draft is null)
+        {
+            Query.ShowResultHint(Result, Query.Messages.Text);
+        }
+        return Draft;
+    }
+
+    private async Task ApplyResultRowActionAsync(QueryPane Query, ResultView Result, ResultRowWrite Write)
+    {
+        if (!WorkspaceIdle || Query.Operation is not null || Query.Session is not { IsConnected: true } Session ||
+            Session != Result.Session || Result.EditsRequireRefresh)
+        {
+            return;
+        }
+        bool Applied = false;
+        await RunOperationAsync(Query, "Applying row change…", async Token =>
+        {
+            RecordHistory(Query, Write.Sql);
+            Result.EditsRequireRefresh = true;
+            await Write.ApplyAsync(Token);
+            Applied = true;
+            Query.MarkResultChanged(Result);
+            Report(Query, "Row change applied", "Row change applied on this query session. Rerun the query to refresh the results.");
+        }, IsQuery: true, SelectMessagesOnError: false);
+        if (!Applied && Result.EditsRequireRefresh)
+        {
+            MessageBox.Show(this, Query.Messages.Text, "Row Change", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
     }
 
     private async Task<IReadOnlyDictionary<IResultUpdate, ResultRow?>> ApplyResultEditsAsync(
@@ -1361,7 +1444,12 @@ public partial class MainWindow : Window
 
     private async void OnExecuteQueryAsync(object Sender, ExecutedRoutedEventArgs E) => await ExecuteQueryAsync();
 
-    private async Task ExecuteQueryAsync(bool WithActualPlan = false, CurrentStatement? CurrentStatementArgument = null)
+    private void CanRunPreview(object Sender, CanExecuteRoutedEventArgs E) =>
+        E.CanExecute = CanExecuteInActiveTab && ActiveQuery?.Server?.Connection.SupportsQueryPreview == true;
+
+    private async void OnRunPreviewAsync(object Sender, ExecutedRoutedEventArgs E) => await ExecuteQueryAsync(Preview: true);
+
+    private async Task ExecuteQueryAsync(bool WithActualPlan = false, CurrentStatement? CurrentStatementArgument = null, bool Preview = false)
     {
         if (!CanExecuteInActiveTab || ActiveQuery is not { Server: { } Options } Query ||
             (WithActualPlan && !Options.Supports(DatabaseFeatures.ExecutionPlans)))
@@ -1383,8 +1471,20 @@ public partial class MainWindow : Window
             ? QueryPane.GetSourceLine(Location.Document.AsSpan(0, Location.Range.Start)) : Query.SelectedSqlFirstLine;
         bool RequiresConfirmation;
         string HistorySql = Sql;
+        string ExecutedSql = Sql;
         try
         {
+            if (Preview)
+            {
+                var BoundedSql = await Task.Run(() => Options.Connection.BoundedPreviewSql(Sql, SettingsValue.DefaultSelectLimit, FirstLine));
+                if (BoundedSql is null)
+                {
+                    Report(Query, "Preview unavailable", "Run Preview requires one SELECT without an existing row limit. Use Execute for other SQL.",
+                        ShowMessages: true);
+                    return;
+                }
+                ExecutedSql = HistorySql = BoundedSql;
+            }
             if (WithActualPlan)
             {
                 HistorySql = Options.Connection.ActualPlanHistorySql(Sql, Query.Session?.ServerVersion ?? Options.Version);
@@ -1441,16 +1541,16 @@ public partial class MainWindow : Window
             {
                 Summary = await Task.Run(async () =>
                 {
-                    ChangesSchema = Options.Provider.Dialect.MayChangeSchema(Sql);
+                    ChangesSchema = Options.Provider.Dialect.MayChangeSchema(ExecutedSql);
                     if (WithActualPlan)
                     {
                         var Captured = await Options.Connection.CaptureActualPlanAsync(
-                            Session, Sql, Publish, SettingsValue.DefaultSelectLimit, FirstLine, Token);
+                            Session, Sql, Publish, SettingsValue.DefaultSelectLimit, FirstLine, Token, Query.ValueStore);
                         Plan = Captured.Plan;
                         PlanNotice = Captured.Notice;
                         return Captured.Summary;
                     }
-                    return await Options.Connection.ExecuteAsync(Session, Sql, Publish, Token, SettingsValue.DefaultSelectLimit, FirstLine);
+                    return await Options.Connection.ExecuteAsync(Session, ExecutedSql, Publish, Token, SettingsValue.DefaultSelectLimit, FirstLine, Query.ValueStore);
                 }, Token);
             }
             finally
@@ -1473,6 +1573,10 @@ public partial class MainWindow : Window
 
             string Message = $"Completed in {Timer.Elapsed.TotalSeconds:F2} s. " +
                 $"Read {Summary.RowsRead:N0} rows across {Summary.ResultSetCount:N0} result sets.";
+            if (Preview)
+            {
+                Message += $" Run Preview applied a server-side limit of {SettingsValue.DefaultSelectLimit:N0} rows.";
+            }
             if (CurrentStatementArgument is not null)
             {
                 Message = $"Statement at line {FirstLine:N0}. {Message}";
@@ -1490,6 +1594,10 @@ public partial class MainWindow : Window
             {
                 Message += $" Preview and CSV retained {Retained:N0} of {Summary.RowsRead:N0} rows.";
             }
+            if (Query.ResultStorageLimitReached)
+            {
+                Message += " The local result storage limit was reached. Some rows were omitted from the grid and CSV.";
+            }
 
             if (Token.IsCancellationRequested)
             {
@@ -1505,7 +1613,7 @@ public partial class MainWindow : Window
                 ShowCapturedPlan(Query, Plan);
             }
 
-            string Activity = Summary.PreviewLimited || Summary.RowsRetained is not null ? "Completed · preview limited" :
+            string Activity = Summary.PreviewLimited || Summary.RowsRetained is not null || Query.ResultStorageLimitReached ? "Completed · preview limited" :
                 Plan is not null ? "Actual execution plan ready" : WithActualPlan ? "Completed · no actual plan" : "Completed";
             Report(Query, Activity, AppendQueryMessages(Query, Message), !Query.HasResults && Plan is null);
         }, IsQuery: true);
@@ -1567,6 +1675,8 @@ public partial class MainWindow : Window
     {
         Query.Database = NormalizeDatabase(Session.CurrentDatabase);
         Query.SessionLost = false;
+        Query.Transaction = TransactionState.None;
+        Query.HasExecutedOnSession = false;
         Query.Session = Session;
     }
 
@@ -1641,7 +1751,8 @@ public partial class MainWindow : Window
             }
             else
             {
-                if (!IsClosing && (IsQuery || RefreshTransaction))
+                Query.HasExecutedOnSession |= IsQuery && Query.Session is not null;
+                if (IsQuery || RefreshTransaction)
                 {
                     await RefreshTransactionAsync(Query);
                 }
@@ -1834,6 +1945,11 @@ public partial class MainWindow : Window
         Query.Session = null;
         if (Session is not null)
         {
+            if (Session is ITransactionSession && MayHaveOpenTransaction(Query))
+            {
+                Query.InvalidateTransactionResults(Session.IsConnected && Query.Transaction != TransactionState.Unknown
+                    ? "The session closed with an open transaction." : "The session's transaction outcome is unknown.");
+            }
             try
             {
                 await Session.DisposeAsync();
@@ -1928,6 +2044,14 @@ public partial class MainWindow : Window
         UpdateWorkspace();
         await Dispatcher.Yield(DispatcherPriority.Background);
         await Task.WhenAll(Operations.Select(Operation => Operation.Completion));
+        if (!ConfirmReleaseTransactions(Queries))
+        {
+            IsClosing = false;
+            QueryTabs.IsEnabled = true;
+            QueueDraftCheckpoint();
+            UpdateWorkspace();
+            return;
+        }
         await SaveQueryDraftsAsync();
         if (DraftSaveError is { } Error &&
             MessageBox.Show(this, $"{Error}{Environment.NewLine}{Environment.NewLine}Close without saving the latest query drafts?",

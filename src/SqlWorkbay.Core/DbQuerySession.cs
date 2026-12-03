@@ -35,16 +35,20 @@ public sealed class DbQuerySession(
         return Task.CompletedTask;
     }
 
+    public Task<QuerySummary> ExecuteAsync(string Sql, Func<QueryUpdate, ValueTask> Publish,
+        CancellationToken Token, int? DefaultSelectLimit = null) =>
+        ExecuteAsync(Sql, Publish, Token, DefaultSelectLimit, ValueStore: null);
+
     public async Task<QuerySummary> ExecuteAsync(string Sql, Func<QueryUpdate, ValueTask> Publish,
-        CancellationToken Token, int? DefaultSelectLimit = null)
+        CancellationToken Token, int? DefaultSelectLimit, StructuredValueStore? ValueStore)
     {
         await Gate.WaitAsync(Token).ConfigureAwait(false);
         try
         {
             ObjectDisposedException.ThrowIf(Disposed, this);
             return UseAsync
-                ? await ExecuteStatementsAsync(Sql, Publish, Token, DefaultSelectLimit).ConfigureAwait(false)
-                : await Task.Run(() => ExecuteStatementsAsync(Sql, Publish, Token, DefaultSelectLimit), Token)
+                ? await ExecuteStatementsAsync(Sql, Publish, Token, DefaultSelectLimit, ValueStore).ConfigureAwait(false)
+                : await Task.Run(() => ExecuteStatementsAsync(Sql, Publish, Token, DefaultSelectLimit, ValueStore), Token)
                     .ConfigureAwait(false);
         }
         finally
@@ -106,14 +110,14 @@ public sealed class DbQuerySession(
     }
 
     private async Task<QuerySummary> ExecuteStatementsAsync(string Sql, Func<QueryUpdate, ValueTask> Publish,
-        CancellationToken Token, int? DefaultSelectLimit)
+        CancellationToken Token, int? DefaultSelectLimit, StructuredValueStore? ValueStore)
     {
         long Rows = 0;
         long Retained = 0;
         long? Affected = null;
         int Sets = 0;
         bool Shortened = false;
-        var Buffer = new CellBuffer();
+        var Buffer = new CellBuffer(ValueStore);
         foreach (string Statement in SplitStatements?.Invoke(Sql, Token) ?? [Sql])
         {
             Token.ThrowIfCancellationRequested();
@@ -207,7 +211,7 @@ public sealed class DbQuerySession(
         await Publish(new ResultStarted(Names)).ConfigureAwait(false);
 
         var Batch = new List<ResultRow>(RowsPerBatch);
-        int BatchBytes = 0;
+        long BatchBytes = 0;
         long Rows = 0;
         long Retained = 0;
         bool Shortened = Columns < Reader.FieldCount;
@@ -229,6 +233,8 @@ public sealed class DbQuerySession(
 
             var Values = new string?[Columns];
             bool[]? Truncated = null;
+            string?[]? FullValues = null;
+            StoredStructuredValue?[]? StoredValues = null;
             for (int Column = 0; Column < Columns; Column++)
             {
                 Token.ThrowIfCancellationRequested();
@@ -236,6 +242,14 @@ public sealed class DbQuerySession(
                     ? await ReadCellAsync(Reader, Column, Buffer, Token).ConfigureAwait(false)
                     : FormatValue(Reader.GetValue(Column));
                 Values[Column] = Cell.Text;
+                if (Cell.Full is not null)
+                {
+                    (FullValues ??= new string?[Columns])[Column] = Cell.Full;
+                }
+                if (Cell.Stored is not null)
+                {
+                    (StoredValues ??= new StoredStructuredValue?[Columns])[Column] = Cell.Stored;
+                }
                 if (Cell.Truncated)
                 {
                     (Truncated ??= new bool[Columns])[Column] = true;
@@ -243,9 +257,9 @@ public sealed class DbQuerySession(
                 }
             }
 
-            var Row = new ResultRow(Values, Truncated);
+            var Row = new ResultRow(Values, Truncated, FullValues, StoredValues);
             Batch.Add(Row);
-            BatchBytes += Row.EstimatedBytes;
+            BatchBytes += Row.EstimatedBytes + Row.FullValueBytes;
             Retained++;
             if (Retained == 1 || Batch.Count == RowsPerBatch || BatchBytes >= BytesPerBatch ||
                 Stopwatch.GetElapsedTime(LastPublish).TotalMilliseconds >= 50)
@@ -296,7 +310,15 @@ public sealed class DbQuerySession(
             using (Text)
             {
                 int Length = await Text.ReadBlockAsync(Buffer.Text, Token).ConfigureAwait(false);
-                return FormatText(Buffer.Text.AsSpan(0, Length));
+                var Preview = FormatText(Buffer.Text.AsSpan(0, Length));
+                if (Length > TextLimit && (StructuredResultValue.LooksStructured(Buffer.Text.AsSpan(0, Length)) ||
+                    Reader.GetDataTypeName(Ordinal) is "json" or "jsonb" or "xml"))
+                {
+                    var (Full, Stored) = await StructuredValueWriter.ReadAsync(Text, Buffer.Text.AsMemory(0, Length),
+                        Buffer.ValueStore, Token).ConfigureAwait(false);
+                    return Preview with { Full = Full, Stored = Stored };
+                }
+                return Preview;
             }
         }
         return FormatValue(await Reader.GetFieldValueAsync<object>(Ordinal, Token).ConfigureAwait(false));
@@ -334,6 +356,12 @@ public sealed class DbQuerySession(
         _ => FormatText(Value.ToString())
     };
 
+    private static Cell FormatText(string? Text) => FormatText(Text.AsSpan()) with
+    {
+        Full = Text is { Length: > TextLimit and <= StructuredResultValue.MaxCharacters } &&
+            StructuredResultValue.LooksStructured(Text) ? Text : null
+    };
+
     private static Cell FormatText(ReadOnlySpan<char> Text)
     {
         if (Text.Length <= TextLimit)
@@ -351,11 +379,12 @@ public sealed class DbQuerySession(
         return new("0x" + Convert.ToHexString(Binary[..Math.Min(Binary.Length, BinaryLimit)]) + (Shortened ? "…" : ""), Shortened);
     }
 
-    private readonly record struct Cell(string? Text, bool Truncated = false);
+    private readonly record struct Cell(string? Text, bool Truncated = false, string? Full = null, StoredStructuredValue? Stored = null);
 
-    private sealed class CellBuffer
+    private sealed class CellBuffer(StructuredValueStore? Store)
     {
         public byte[] Binary { get; } = new byte[BinaryLimit + 1];
         public char[] Text { get; } = new char[TextLimit + 1];
+        public StructuredValueStore? ValueStore { get; } = Store;
     }
 }

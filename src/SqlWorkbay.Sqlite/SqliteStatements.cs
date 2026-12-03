@@ -34,6 +34,10 @@ public static class SqliteStatements
     public static bool RequiresConfirmation(string Sql) => SplitStatements(Sql, CancellationToken.None).Any(Statement =>
         SqlStatementGuard.RequiresConfirmation(Statement, Tokenize(Statement), SingleStatement: true));
 
+    internal static string? BoundedPreviewSql(string Sql, int Limit) =>
+        SqlSelectPreview.FindLimitPosition(Sql, Tokenize(Sql)) is { } Position
+            ? Sql.Insert(Position, FormattableString.Invariant($" LIMIT {Limit}")) : null;
+
     public static SqlToken[] TokenizeForFormatting(string Sql, CancellationToken Token) => TokenizeSql(Sql, Token);
 
     internal static SqlToken[] TokenizeSql(string Sql, CancellationToken Token) => Tokenize(Sql, Token).ToArray();

@@ -41,7 +41,7 @@ internal sealed class MariaDbDatabaseConnection(ConnectionRequest Request) : MyS
         ReadPlanAsync(Session, EstimatedPlanHistorySql(Sql), IsActual: false, RowLimit, Token);
 
     internal override async Task<ActualPlanResult> CaptureActualPlanAsync(IDatabaseSession Session, string Sql,
-        Func<QueryUpdate, ValueTask> Publish, int RowLimit, int FirstLine, CancellationToken Token) =>
+        Func<QueryUpdate, ValueTask> Publish, int RowLimit, int FirstLine, CancellationToken Token, StructuredValueStore? ValueStore = null) =>
         new(null, await ReadPlanAsync(Session, ActualPlanHistorySql(Sql, Session.ServerVersion), IsActual: true, RowLimit, Token)
             .ConfigureAwait(false));
 

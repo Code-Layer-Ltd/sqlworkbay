@@ -35,7 +35,10 @@ internal abstract partial class DatabaseConnection
     internal virtual Task<bool> RequiresConfirmationAsync(string Sql, string Version, int FirstLine) =>
         Task.FromResult(false);
 
+    internal virtual bool SupportsQueryPreview => false;
+    internal virtual string? BoundedPreviewSql(string Sql, int Limit, int FirstLine) => null;
+
     internal virtual Task<QuerySummary> ExecuteAsync(IDatabaseSession Session, string Sql, Func<QueryUpdate, ValueTask> Publish,
-        CancellationToken Token, int DefaultSelectLimit, int FirstLine) =>
-        Session.ExecuteAsync(Sql, Publish, Token, DefaultSelectLimit);
+        CancellationToken Token, int DefaultSelectLimit, int FirstLine, StructuredValueStore? ValueStore = null) =>
+        Session.ExecuteAsync(Sql, Publish, Token, DefaultSelectLimit, ValueStore);
 }

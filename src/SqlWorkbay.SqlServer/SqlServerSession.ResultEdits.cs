@@ -177,13 +177,14 @@ public sealed partial class SqlServerSession
         return PendingInTransaction;
     }
 
-    private async Task<IReadOnlyList<SqlServerColumn>> ReadEditMetadataAsync(DatabaseObject Table, CancellationToken Token)
+    private async Task<IReadOnlyList<SqlServerColumn>> ReadEditMetadataAsync(DatabaseObject Table, CancellationToken Token,
+        string TriggerEvent = "UPDATE")
     {
         string Prefix = QuoteIdentifier(Table.DatabaseName) + ".sys.";
         string Sql = SqlServerCatalog.ColumnsSql.Replace("sys.", Prefix, StringComparison.Ordinal) +
             $" AND o.type = 'U' AND NOT EXISTS (SELECT 1 FROM {Prefix}triggers AS tr " +
             $"JOIN {Prefix}trigger_events AS te ON te.object_id = tr.object_id " +
-            "WHERE tr.parent_id = o.object_id AND tr.is_disabled = 0 AND tr.is_instead_of_trigger = 1 AND te.type_desc = 'UPDATE') " +
+            $"WHERE tr.parent_id = o.object_id AND tr.is_disabled = 0 AND tr.is_instead_of_trigger = 1 AND te.type_desc = '{TriggerEvent}') " +
             "ORDER BY c.column_id;";
         await using var Command = new SqlCommand(Sql, Connection) { CommandTimeout = 10 };
         SqlServerCatalog.AddObjectParameters(Command, Table);

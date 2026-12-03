@@ -28,22 +28,26 @@ internal sealed class QueryHistory
     private const int MaxEntries = 100;
     private const int MaxCharacters = 256 * 1024;
     private const int MaxStatementCharacters = 64 * 1024;
-    private readonly LocalJsonFile<QueryHistoryEntry[]> File;
+    private static long LastChangeTicks;
+    private readonly string LockPath;
+    private readonly LocalJsonFile<HistorySnapshot> File;
     private readonly List<QueryHistoryEntry> HistoryEntries = [];
-    private QueryHistoryEntry[]? PendingSnapshot;
+    private readonly List<HistoryChange> PendingChanges = [];
+    private int Revision;
 
     internal QueryHistory(string Path)
     {
-        File = new LocalJsonFile<QueryHistoryEntry[]>(Path,
+        LockPath = Path + ".lock";
+        File = new LocalJsonFile<HistorySnapshot>(Path,
             new JsonSerializerOptions(JsonSerializerDefaults.Web)
             {
-                IgnoreReadOnlyProperties = true
+                IgnoreReadOnlyProperties = true,
+                Converters = { new HistorySnapshotConverter() }
             }, SizeLimit: 2 * 1024 * 1024);
         try
         {
-            HistoryEntries.AddRange((File.Load() ?? []).Where(Entry =>
-                Entry is { Sql.Length: > 0 and <= MaxStatementCharacters, Server: not null }));
-            Trim();
+            HistoryEntries.AddRange(LoadEntries().Entries);
+            Trim(HistoryEntries);
         }
         catch (Exception ExceptionValue) when (ExceptionValue is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -63,38 +67,90 @@ internal sealed class QueryHistory
         {
             return;
         }
-        HistoryEntries.Insert(0, new QueryHistoryEntry(DateTimeOffset.UtcNow, Server, Database, Sql, Engine, ProfileId, ConnectionLabel));
-        Trim();
-        ScheduleSave();
+        var Entry = new QueryHistoryEntry(NextTimestamp(), Server, Database, Sql, Engine, ProfileId, ConnectionLabel);
+        HistoryEntries.Insert(0, Entry);
+        Trim(HistoryEntries);
+        ScheduleSave(new(Entry.SubmittedAt, Entry));
         Changed?.Invoke();
     }
 
     internal void Clear()
     {
         HistoryEntries.Clear();
-        ScheduleSave();
+        ScheduleSave(new(NextTimestamp(), null));
         Changed?.Invoke();
     }
 
-    private void Trim()
+    internal async Task RefreshAsync()
+    {
+        int Expected = Revision;
+        if (PendingChanges.Count != 0)
+        {
+            return;
+        }
+        try
+        {
+            var Snapshot = await Task.Run(LoadEntries);
+            if (Expected == Revision)
+            {
+                Trim(Snapshot.Entries);
+                HistoryEntries.Clear();
+                HistoryEntries.AddRange(Snapshot.Entries);
+                Error = null;
+                Changed?.Invoke();
+            }
+        }
+        catch (Exception Failure) when (Failure is IOException or UnauthorizedAccessException or JsonException)
+        {
+            if (Expected == Revision)
+            {
+                Error = $"Could not load query history. {Failure.Message}";
+                Changed?.Invoke();
+            }
+        }
+    }
+
+    private static DateTimeOffset NextTimestamp()
+    {
+        while (true)
+        {
+            long Previous = Volatile.Read(ref LastChangeTicks);
+            long Next = Math.Max(DateTimeOffset.UtcNow.UtcTicks, Previous + 1);
+            if (Interlocked.CompareExchange(ref LastChangeTicks, Next, Previous) == Previous)
+            {
+                return new DateTimeOffset(Next, TimeSpan.Zero);
+            }
+        }
+    }
+
+    private HistorySnapshot LoadEntries()
+    {
+        var Snapshot = File.Load() ?? new HistorySnapshot([], default);
+        return Snapshot with { Entries = (Snapshot.Entries ?? []).Where(Entry =>
+            Entry is { Sql.Length: > 0 and <= MaxStatementCharacters, Server: not null } &&
+            Entry.SubmittedAt > Snapshot.ClearedThrough).ToList() };
+    }
+
+    private static void Trim(List<QueryHistoryEntry> Entries)
     {
         int Total = 0;
         int Keep = 0;
-        while (Keep < HistoryEntries.Count && Keep < MaxEntries)
+        while (Keep < Entries.Count && Keep < MaxEntries)
         {
-            Total += HistoryEntries[Keep].Sql.Length;
+            Total += Entries[Keep].Sql.Length;
             if (Total > MaxCharacters)
             {
                 break;
             }
             Keep++;
         }
-        HistoryEntries.RemoveRange(Keep, HistoryEntries.Count - Keep);
+        Entries.RemoveRange(Keep, Entries.Count - Keep);
     }
 
-    private void ScheduleSave()
+    private void ScheduleSave(HistoryChange Change)
     {
-        PendingSnapshot = HistoryEntries.ToArray();
+        Revision++;
+        PendingChanges.Add(Change);
         if (PendingWrites.IsCompleted)
         {
             PendingWrites = SaveAsync();
@@ -103,23 +159,118 @@ internal sealed class QueryHistory
 
     private async Task SaveAsync()
     {
-        while (PendingSnapshot is { } Snapshot)
+        while (PendingChanges.Count > 0)
         {
-            string? PreviousError = Error;
-            PendingSnapshot = null;
+            var Changes = PendingChanges.ToArray();
             try
             {
-                await Task.Run(() => File.SaveAsync(Snapshot, CancellationToken.None));
+                var Saved = await Task.Run(() => MergeAndSaveAsync(Changes));
+                PendingChanges.RemoveRange(0, Changes.Length);
+                Saved = ApplyChanges(Saved, PendingChanges);
+                HistoryEntries.Clear();
+                HistoryEntries.AddRange(Saved.Entries);
                 Error = null;
             }
-            catch (Exception ExceptionValue) when (ExceptionValue is IOException or UnauthorizedAccessException)
+            catch (Exception ExceptionValue) when (ExceptionValue is IOException or UnauthorizedAccessException or JsonException)
             {
                 Error = $"Could not save query history. {ExceptionValue.Message}";
             }
-            if (Error != PreviousError)
+            Changed?.Invoke();
+            if (Error is not null)
             {
-                Changed?.Invoke();
+                return;
             }
         }
+    }
+
+    private async Task<HistorySnapshot> MergeAndSaveAsync(HistoryChange[] Changes)
+    {
+        using var Timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        using var Lease = await AcquireAsync(Timeout.Token).ConfigureAwait(false);
+        HistorySnapshot Snapshot;
+        try
+        {
+            Snapshot = LoadEntries();
+        }
+        catch (JsonException)
+        {
+            // Replace unreadable history with new submissions.
+            Snapshot = new([], default);
+        }
+        Snapshot = ApplyChanges(Snapshot, Changes);
+        await File.SaveAsync(Snapshot, CancellationToken.None).ConfigureAwait(false);
+        return Snapshot;
+    }
+
+    private async Task<FileStream> AcquireAsync(CancellationToken Token)
+    {
+        while (true)
+        {
+            try
+            {
+                return new FileStream(LockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+            }
+            catch (IOException Error) when (Error.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021))
+            {
+                try
+                {
+                    await Task.Delay(35, Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw new IOException("Another window is writing query history.", Error);
+                }
+            }
+        }
+    }
+
+    private static HistorySnapshot ApplyChanges(HistorySnapshot Snapshot, IEnumerable<HistoryChange> Changes)
+    {
+        var Cleared = Snapshot.ClearedThrough;
+        foreach (var Change in Changes)
+        {
+            if (Change.Entry is null)
+            {
+                if (Change.At > Cleared)
+                {
+                    Cleared = Change.At;
+                    Snapshot.Entries.RemoveAll(Entry => Entry.SubmittedAt <= Cleared);
+                }
+            }
+            else if (Change.At > Cleared)
+            {
+                Snapshot.Entries.Insert(0, Change.Entry);
+            }
+        }
+        Snapshot.Entries.Sort((First, Second) => Second.SubmittedAt.CompareTo(First.SubmittedAt));
+        Trim(Snapshot.Entries);
+        return Snapshot with { ClearedThrough = Cleared };
+    }
+
+    private sealed record HistoryChange(DateTimeOffset At, QueryHistoryEntry? Entry);
+    private sealed record HistorySnapshot(List<QueryHistoryEntry> Entries, DateTimeOffset ClearedThrough);
+
+    private sealed class HistorySnapshotConverter : JsonConverter<HistorySnapshot>
+    {
+        public override HistorySnapshot Read(ref Utf8JsonReader Reader, Type Type, JsonSerializerOptions Options)
+        {
+            if (Reader.TokenType == JsonTokenType.StartArray)
+            {
+                return new(JsonSerializer.Deserialize<List<QueryHistoryEntry>>(ref Reader, Options) ?? [], default);
+            }
+            using var Document = JsonDocument.ParseValue(ref Reader);
+            var Root = Document.RootElement;
+            if (Root.ValueKind != JsonValueKind.Object)
+            {
+                throw new JsonException("Invalid query history.");
+            }
+            var Entries = Root.TryGetProperty("entries", out var Items) ? Items.Deserialize<List<QueryHistoryEntry>>(Options) : null;
+            return new(Entries ?? [], Root.TryGetProperty("clearedThrough", out var At) &&
+                At.ValueKind == JsonValueKind.String && At.TryGetDateTimeOffset(out var Cleared)
+                ? Cleared : default);
+        }
+
+        public override void Write(Utf8JsonWriter Writer, HistorySnapshot Value, JsonSerializerOptions Options) =>
+            JsonSerializer.Serialize(Writer, new { Value.Entries, Value.ClearedThrough }, Options);
     }
 }

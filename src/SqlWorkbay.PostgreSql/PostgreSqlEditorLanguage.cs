@@ -34,6 +34,17 @@ public static class PostgreSqlEditorLanguage
         PostgreSqlStatementGuard.RequiresConfirmation(Sql, Tokenize(Sql)) ||
         (Sql.Contains('\\') && PostgreSqlStatementGuard.RequiresConfirmation(Sql, Tokenize(Sql, OrdinaryBackslashEscapes: true, default)));
 
+    internal static string? BoundedPreviewSql(string Sql, int Limit)
+    {
+        int? Position = SqlSelectPreview.FindLimitPosition(Sql, Tokenize(Sql));
+        if (Position is null || (Sql.Contains('\\') &&
+            SqlSelectPreview.FindLimitPosition(Sql, Tokenize(Sql, OrdinaryBackslashEscapes: true, default)) != Position))
+        {
+            return null;
+        }
+        return Sql.Insert(Position.Value, FormattableString.Invariant($" LIMIT {Limit}"));
+    }
+
     public static SqlTextSpan? FindCurrentStatement(string Sql, int Caret, CancellationToken Token)
     {
         var Standard = Locate(OrdinaryBackslashEscapes: false);

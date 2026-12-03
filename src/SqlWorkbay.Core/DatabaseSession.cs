@@ -25,6 +25,10 @@ public interface IDatabaseSession : IAsyncDisposable
         Func<QueryUpdate, ValueTask> Publish,
         CancellationToken Token,
         int? DefaultSelectLimit = null);
+
+    Task<QuerySummary> ExecuteAsync(string Sql, Func<QueryUpdate, ValueTask> Publish, CancellationToken Token,
+        int? DefaultSelectLimit, StructuredValueStore? ValueStore) =>
+        ExecuteAsync(Sql, Publish, Token, DefaultSelectLimit);
 }
 
 public interface ITransactionSession : IDatabaseSession

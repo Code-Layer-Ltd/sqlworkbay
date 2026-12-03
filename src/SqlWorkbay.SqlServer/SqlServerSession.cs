@@ -94,12 +94,12 @@ public sealed partial class SqlServerSession
         ExecuteScriptAsync(Sql, Publish, Token, DefaultSelectLimit, FirstLine: 1);
 
     public async Task<QuerySummary> ExecuteScriptAsync(string Sql, Func<QueryUpdate, ValueTask> Publish,
-        CancellationToken Token, int? DefaultSelectLimit, int FirstLine) =>
-        await ExecuteBatchesAsync(SqlServerLanguage.SplitBatches(Sql, FirstLine), Publish, Token, DefaultSelectLimit, Capture: null)
+        CancellationToken Token, int? DefaultSelectLimit, int FirstLine, StructuredValueStore? ValueStore = null) =>
+        await ExecuteBatchesAsync(SqlServerLanguage.SplitBatches(Sql, FirstLine), Publish, Token, DefaultSelectLimit, Capture: null, ValueStore)
             .ConfigureAwait(false);
 
     private async Task<QuerySummary> ExecuteBatchesAsync(IReadOnlyList<SqlServerBatch> Batches, Func<QueryUpdate, ValueTask> Publish,
-        CancellationToken Token, int? DefaultSelectLimit, ActualPlanCapture? Capture)
+        CancellationToken Token, int? DefaultSelectLimit, ActualPlanCapture? Capture, StructuredValueStore? ValueStore)
     {
         long TotalRows = 0, RetainedRows = 0, AffectedRows = 0;
         int ResultSets = 0;
@@ -164,7 +164,7 @@ public sealed partial class SqlServerSession
                             var Rows = new List<ResultRow>(64);
                             bool Shortened = Reader.FieldCount > ColumnCount;
                             long Read = 0, Retained = 0;
-                            int Bytes = 0;
+                            long Bytes = 0;
                             long PublishedAt = Stopwatch.GetTimestamp();
                             try
                             {
@@ -176,12 +176,12 @@ public sealed partial class SqlServerSession
                                         continue;
                                     }
 
-                                    var Row = FirstRow ?? await ReadRowAsync(Reader, Format, Token).ConfigureAwait(false);
+                                    var Row = FirstRow ?? await ReadRowAsync(Reader, Format, Token, ValueStore).ConfigureAwait(false);
                                     FirstRow = null;
                                     Shortened |= Enumerable.Range(0, ColumnCount).Any(Row.IsTruncated);
                                     Retained++;
                                     Rows.Add(Row);
-                                    Bytes += Row.EstimatedBytes;
+                                    Bytes += Row.EstimatedBytes + Row.FullValueBytes;
                                     if (Read == 1 || Rows.Count == 64 || Bytes >= 2 * 1024 * 1024 ||
                                         Stopwatch.GetElapsedTime(PublishedAt).TotalMilliseconds >= 50)
                                     {
@@ -325,10 +325,13 @@ public sealed partial class SqlServerSession
         Token.IsCancellationRequested && Exception.Errors.Count > 0 &&
         Exception.Errors.Cast<SqlError>().All(Error => Error is { Number: 0, State: 0, Class: <= 11 });
 
-    internal static async Task<ResultRow> ReadRowAsync(SqlDataReader Reader, string[] Types, CancellationToken Token)
+    internal static async Task<ResultRow> ReadRowAsync(SqlDataReader Reader, string[] Types, CancellationToken Token,
+        StructuredValueStore? ValueStore = null)
     {
         var Values = new string?[Types.Length];
         bool[]? Truncated = null;
+        string?[]? FullValues = null;
+        StoredStructuredValue?[]? StoredValues = null;
         for (int Ordinal = 0; Ordinal < Types.Length; Ordinal++)
         {
             if (await Reader.IsDBNullAsync(Ordinal, Token).ConfigureAwait(false))
@@ -337,6 +340,8 @@ public sealed partial class SqlServerSession
             }
 
             bool Shortened = false;
+            string? Full = null;
+            StoredStructuredValue? Stored = null;
             string Value;
             string Type = Types[Ordinal].ToLowerInvariant();
             switch (Type)
@@ -359,14 +364,20 @@ public sealed partial class SqlServerSession
                         char[] Chars = new char[TextLimit + 1];
                         int Count = await Text.ReadBlockAsync(Chars.AsMemory(), Token).ConfigureAwait(false);
                         Shortened = Count > TextLimit;
-                        Value = new string(Chars, 0, Math.Min(Count, TextLimit));
+                        int Length = Shortened && char.IsHighSurrogate(Chars[TextLimit - 1]) ? TextLimit - 1 : Math.Min(Count, TextLimit);
+                        Value = new string(Chars, 0, Length);
+                        if (Shortened && StructuredResultValue.LooksStructured(Chars.AsSpan(0, Count)))
+                        {
+                            (Full, Stored) = await StructuredValueWriter.ReadAsync(Text, Chars.AsMemory(0, Count), ValueStore, Token)
+                                .ConfigureAwait(false);
+                        }
                     }
                     break;
                 case "xml":
                     using (var Xml = Reader.GetXmlReader(Ordinal))
-                    await using (var Preview = new PreviewWriter())
+                    using (var Buffer = new StructuredValueWriter(TextLimit, ValueStore, Token))
                     {
-                        using (var Writer = XmlWriter.Create(Preview, new XmlWriterSettings
+                        using (var Writer = XmlWriter.Create(Buffer, new XmlWriterSettings
                         {
                             ConformanceLevel = ConformanceLevel.Fragment,
                             OmitXmlDeclaration = true
@@ -376,8 +387,12 @@ public sealed partial class SqlServerSession
                             Writer.WriteNode(Xml, defattr: true);
 #pragma warning restore CA1849
                         }
-                        Value = Preview.Text.ToString();
-                        Shortened = Preview.Clipped;
+                        (Value, Full, Stored) = Buffer.Complete();
+                        Shortened = Value.Length > TextLimit;
+                        if (Shortened)
+                        {
+                            Value = Value[..(char.IsHighSurrogate(Value[TextLimit - 1]) ? TextLimit - 1 : TextLimit)];
+                        }
                     }
                     break;
                 case "decimal" or "numeric":
@@ -405,7 +420,12 @@ public sealed partial class SqlServerSession
                     Shortened = Value.Length > TextLimit;
                     if (Shortened)
                     {
-                        Value = Value[..TextLimit];
+                        if (Value.Length <= StructuredResultValue.MaxCharacters &&
+                            (Type == "json" || StructuredResultValue.LooksStructured(Value)))
+                        {
+                            Full = Value;
+                        }
+                        Value = Value[..(char.IsHighSurrogate(Value[TextLimit - 1]) ? TextLimit - 1 : TextLimit)];
                     }
                     break;
             }
@@ -414,9 +434,17 @@ public sealed partial class SqlServerSession
             {
                 (Truncated ??= new bool[Types.Length])[Ordinal] = true;
             }
+            if (Full is not null)
+            {
+                (FullValues ??= new string?[Types.Length])[Ordinal] = Full;
+            }
+            if (Stored is not null)
+            {
+                (StoredValues ??= new StoredStructuredValue?[Types.Length])[Ordinal] = Stored;
+            }
             Values[Ordinal] = Value;
         }
-        return new ResultRow(Values, Truncated);
+        return new ResultRow(Values, Truncated, FullValues, StoredValues);
     }
 
     private static async ValueTask PublishRowsAsync(List<ResultRow> Rows, Func<QueryUpdate, ValueTask> Publish)
@@ -429,32 +457,6 @@ public sealed partial class SqlServerSession
         }
     }
 
-    private sealed class PreviewWriter : StringWriter
-    {
-        internal StringBuilder Text => GetStringBuilder();
-        internal bool Clipped { get; private set; }
-
-        public override void Write(char Value)
-        {
-            if (Text.Length == TextLimit)
-            {
-                Clipped = true;
-                return;
-            }
-            Text.Append(Value);
-        }
-
-        public override void Write(string? Value) => Write(Value.AsSpan());
-
-        public override void Write(char[] Buffer, int Index, int Count) => Write(Buffer.AsSpan(Index, Count));
-
-        public override void Write(ReadOnlySpan<char> Buffer)
-        {
-            int Count = Math.Min(Buffer.Length, TextLimit - Text.Length);
-            Clipped |= Count < Buffer.Length;
-            Text.Append(Buffer[..Count]);
-        }
-    }
 }
 
 public sealed class SqlServerQueryException(SqlException Cause, int FirstLine)

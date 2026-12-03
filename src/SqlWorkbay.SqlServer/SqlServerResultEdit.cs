@@ -166,7 +166,7 @@ internal sealed record EditParameter(string Name, SqlDbType Type, string Declara
         {
             var Type = Column.Type switch
             {
-                "char" or "varchar" or "nchar" or "nvarchar" => SqlDbType.NVarChar,
+                "char" or "varchar" or "nchar" or "nvarchar" or "json" => SqlDbType.NVarChar,
                 "timestamp" or "rowversion" or "binary" or "varbinary" => SqlDbType.VarBinary,
                 "numeric" => SqlDbType.Decimal,
                 _ => Enum.Parse<SqlDbType>(Column.Type, ignoreCase: true)
@@ -185,7 +185,7 @@ internal sealed record EditParameter(string Name, SqlDbType Type, string Declara
             var Culture = CultureInfo.InvariantCulture;
             object Value = Type switch
             {
-                SqlDbType.NVarChar => Text,
+                SqlDbType.NVarChar or SqlDbType.Xml => Text,
                 SqlDbType.VarBinary when Text.StartsWith("0x", StringComparison.OrdinalIgnoreCase) => Convert.FromHexString(Text.AsSpan(2)),
                 SqlDbType.Bit when Text is "0" or "1" => Text == "1",
                 SqlDbType.TinyInt => byte.Parse(Text, NumberStyles.Integer, Culture),

@@ -4,16 +4,29 @@ using SqlWorkbay.Core;
 
 namespace SqlWorkbay.App;
 
-internal sealed class ResultPageStore(int ColumnCount) : IDisposable
+internal sealed class ResultPageStore(int ColumnCount, StructuredValueStore? ValueStore = null,
+    StructuredValueBudget? PreviewBudget = null) : IDisposable
 {
+    internal static readonly StructuredValueBudget ValueBudget = new(256L * 1024 * 1024);
+    private static readonly StructuredValueBudget SharedPreviewBudget = new(512L * 1024 * 1024);
     private const int RowsPerPage = 500;
     private const int BytesPerPage = 2 * 1024 * 1024;
     private readonly Lock Sync = new();
     private readonly List<Page> Pages = [new Page(0, 0)];
     private FileStream? Stream;
     private BinaryWriter? Writer;
+    private StructuredValueStore? OwnedValueStore;
+    private readonly Dictionary<(long Row, int Column), StoredStructuredValue> FullValues = [];
     private long TotalRows;
+    private readonly StructuredValueBudget RowBudget = PreviewBudget ?? SharedPreviewBudget;
+    private long ReservedBytes;
+    private bool RetentionCapped;
     private bool Disposed;
+
+    internal PageWrite Progress
+    {
+        get { lock (Sync) { return new(0, Pages.Count, TotalRows, RetentionCapped); } }
+    }
 
     internal PageWrite Append(IReadOnlyList<ResultRow> Rows)
     {
@@ -23,6 +36,28 @@ internal sealed class ResultPageStore(int ColumnCount) : IDisposable
             int FirstPageRows = 0;
             foreach (var Row in Rows)
             {
+                int Bytes = Row.EstimatedBytes + (Row.EstimatedBytes / 2);
+                if (RetentionCapped || !RowBudget.TryReserve(Bytes))
+                {
+                    RetentionCapped = true;
+                    break;
+                }
+                ReservedBytes += Bytes;
+                if (Row.HasFullValues)
+                {
+                    for (int Ordinal = 0; Ordinal < ColumnCount; Ordinal++)
+                    {
+                        var Stored = Row.GetStoredValue(Ordinal);
+                        if (Stored is null && Row.GetFullValue(Ordinal) is { } Full)
+                        {
+                            Stored = (ValueStore ?? (OwnedValueStore ??= new(ValueBudget))).Store(Full);
+                        }
+                        if (Stored is not null)
+                        {
+                            FullValues.Add((TotalRows, Ordinal), Stored);
+                        }
+                    }
+                }
                 var PageValue = Pages[^1];
                 if (PageValue.Count == RowsPerPage || (PageValue.Count > 0 && PageValue.Bytes + Row.EstimatedBytes > BytesPerPage))
                 {
@@ -60,7 +95,16 @@ internal sealed class ResultPageStore(int ColumnCount) : IDisposable
                 TotalRows++;
             }
 
-            return new PageWrite(FirstPageRows, Pages.Count, TotalRows);
+            return new PageWrite(FirstPageRows, Pages.Count, TotalRows, RetentionCapped);
+        }
+    }
+
+    internal string? ReadFullValue(long Row, int Column, int MaxCharacters = StructuredResultValue.MaxCharacters)
+    {
+        lock (Sync)
+        {
+            ObjectDisposedException.ThrowIf(Disposed, this);
+            return FullValues.TryGetValue((Row, Column), out var Value) && Value.Length <= MaxCharacters ? Value.Read() : null;
         }
     }
 
@@ -129,7 +173,15 @@ internal sealed class ResultPageStore(int ColumnCount) : IDisposable
             }
             finally
             {
-                Stream?.Dispose();
+                try
+                {
+                    Stream?.Dispose();
+                    OwnedValueStore?.Dispose();
+                }
+                finally
+                {
+                    RowBudget.Release(ReservedBytes);
+                }
             }
         }
     }
@@ -143,5 +195,5 @@ internal sealed class ResultPageStore(int ColumnCount) : IDisposable
     }
 }
 
-internal readonly record struct PageWrite(int FirstPageRows, int PageCount, long TotalRows);
+internal readonly record struct PageWrite(int FirstPageRows, int PageCount, long TotalRows, bool RetentionCapped = false);
 internal sealed record StoredPage(long FirstRow, IReadOnlyList<ResultRow> Rows);

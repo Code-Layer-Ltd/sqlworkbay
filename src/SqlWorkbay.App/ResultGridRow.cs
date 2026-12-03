@@ -59,6 +59,7 @@ internal sealed class ResultGridRow(ResultView Result, ResultRow SourceArgument,
             Result.PendingEdits[(RowIndex, Column)] = new ResultEditChange(Plan, Value);
         }
         Result.EditError = null;
+        Result.MarkSearchValuesChanged();
         RefreshValues();
     }
 

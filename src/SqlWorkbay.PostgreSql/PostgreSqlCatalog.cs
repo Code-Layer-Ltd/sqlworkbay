@@ -78,6 +78,28 @@ public sealed class PostgreSqlCatalog(PostgreSqlConnectionOptions Options)
         }, Row => new CatalogMember(Row.GetString(0), CatalogMemberKind.Index,
             Row.GetBoolean(1) ? "UNIQUE INDEX" : "INDEX"), Token);
 
+    internal Task<IReadOnlyList<CatalogMemberPath>> ListMemberPathsAsync(string Database, CancellationToken Token) =>
+        ReadAsync(Database, $"""
+            WITH relations AS (
+                SELECT c.oid, n.nspname, c.relname, c.relkind IN ('v', 'm') AS is_view
+                FROM pg_catalog.pg_class AS c
+                JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
+                WHERE {UserSchema} AND {RelationKinds}
+            )
+            SELECT r.nspname, r.relname, r.is_view, {(int)CatalogPart.Columns} AS part, a.attname AS member
+            FROM relations AS r JOIN pg_catalog.pg_attribute AS a ON a.attrelid = r.oid
+            WHERE a.attnum > 0 AND NOT a.attisdropped
+            UNION ALL
+            SELECT r.nspname, r.relname, r.is_view, {(int)CatalogPart.Indexes}, idx.relname
+            FROM relations AS r
+            JOIN pg_catalog.pg_index AS i ON i.indrelid = r.oid
+            JOIN pg_catalog.pg_class AS idx ON idx.oid = i.indexrelid
+            WHERE NOT r.is_view
+            ORDER BY 1, 2, 4, 5;
+            """, null, Row => new CatalogMemberPath(new DatabaseObject(Row.GetString(0), Row.GetString(1),
+                Row.GetBoolean(2) ? DatabaseObjectKind.View : DatabaseObjectKind.Table, Database),
+                (CatalogPart)Row.GetInt32(3), Row.GetString(4)), Token);
+
     private async Task<IReadOnlyList<T>> ReadAsync<T>(string? Database, string Sql, Action<NpgsqlCommand>? Bind,
         Func<NpgsqlDataReader, T> Read, CancellationToken Token)
     {

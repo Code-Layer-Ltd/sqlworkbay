@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Windows;
@@ -45,6 +46,15 @@ internal static partial class Program
         Check(!SqlServerLanguage.IsExplainable("SET SHOWPLAN_XML OFF;\nGO\nDELETE FROM dbo.t;"), "Explain must accept only a parsed data statement.");
         var Item = new DatabaseObject("s]", "t'", DatabaseObjectKind.Table, "db");
         Check(SqlServerLanguage.Preview(Item) == "SELECT TOP (100) * FROM [db].[s]]].[t'];", "Preview must quote each SQL Server qualifier.");
+        var Connection = DatabaseProviders.Get(DatabaseEngine.SqlServer).CreateConnection(new(
+            new("localhost", 0, "", "", ConnectionTlsMode.VerifyIdentity, "", DatabaseEngine.SqlServer, IntegratedSecurity: true), ""));
+        Check(Connection.BoundedPreviewSql("SELECT DISTINCT id FROM dbo.t;", 4, 1) == "SELECT DISTINCT TOP (4) id FROM dbo.t;" &&
+            Connection.BoundedPreviewSql("SELECT id FROM dbo.t ORDER BY id OFFSET 9 ROWS;", 4, 1) ==
+                "SELECT id FROM dbo.t ORDER BY id OFFSET 9 ROWS FETCH NEXT 4 ROWS ONLY;" &&
+            Connection.BoundedPreviewSql("SELECT 1;\nGO 2", 4, 1) is null &&
+            Connection.BoundedPreviewSql("SELECT 1 INTO dbo.t;", 4, 1) is null &&
+            Connection.BoundedPreviewSql("SELECT TOP (10) WITH TIES id FROM dbo.t ORDER BY id;", 4, 1) is null,
+            "Run Preview must bound a supported SELECT and reject batches, writes, and existing limits.");
         const string Editor = "WITH c AS (SELECT x.[Bar]]Name] FROM [Test Db].[dbo].[Target] AS x) SELECT c.Ba FROM c";
         var Tokens = SqlServerEditorLanguage.Tokenize(Editor);
         var Completion = SqlCompletionAnalyzer.FindCompletionContext(Editor, Editor.IndexOf("Ba FROM", StringComparison.Ordinal) + 2,
@@ -93,6 +103,7 @@ internal static partial class Program
             Check(Session.ServerVersion.StartsWith(Version, StringComparison.Ordinal), $"Expected SQL Server {Version}.");
         }
         Console.WriteLine($"Testing SQL Server {Session.ServerVersion}");
+        await CheckServerPreviewPerformanceAsync(Session, Token);
         string MissingDatabase = "SqlWorkbayMissing_" + Guid.NewGuid().ToString("N");
         try
         {
@@ -133,6 +144,24 @@ internal static partial class Program
         Check(Row[0] == "999999999999999999999999999999999999.99" && Row[1] is { Length: 0 } && Row[2] is null &&
             Row[3] == "0x01A2" && Row[4] == "<a>test</a>" && Row[5]!.Length == 2048 && Row.IsTruncated(5),
             "SQL Server must preserve 38-digit values, NULL, empty text, binary, XML, and clipped Unicode.");
+        using (var Values = new StructuredValueStore(new StructuredValueBudget(128 * 1024)))
+        {
+            ResultRow? Streamed = null;
+            await Session.ExecuteScriptAsync("""
+                SELECT N'{"data":"' + REPLICATE(CONVERT(nvarchar(max), N'界'), 5000) + N'"}',
+                       CONVERT(xml, N'<a>' + REPLICATE(CONVERT(nvarchar(max), N'😀'), 5000) + N'</a>');
+                """, Update =>
+            {
+                if (Update is RowsReceived Received)
+                {
+                    Streamed = Received.Rows.Single();
+                }
+                return ValueTask.CompletedTask;
+            }, Token, null, 1, Values);
+            Check(Streamed?.GetStoredValue(0) is { } Json && Json.Read().Length == 5011 &&
+                Streamed.GetStoredValue(1) is { } Xml && Xml.Read().Length == 10007,
+                "SQL Server must stream both long text and XML to the shared result store.");
+        }
         if (Session.ServerVersion.StartsWith("17.", StringComparison.Ordinal))
         {
             var (_, Modern) = await ExecuteAsync(Session,
@@ -177,6 +206,28 @@ internal static partial class Program
             await CheckSqlServerDesignAsync(Options, Session, Token);
         }
         await WindowChecks.CheckSqlServerWindowAsync(Options);
+    }
+
+    private static async Task CheckServerPreviewPerformanceAsync(SqlServerSession Session, CancellationToken Token)
+    {
+        const string Sql = """
+            WITH n AS (SELECT value FROM (VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9)) AS digits(value))
+            SELECT REPLICATE(CONVERT(varchar(128), 'x'), 128) AS payload FROM n a, n b, n c, n d, n e;
+            """;
+        const int Limit = 5000;
+        var Connection = DatabaseProviders.Get(DatabaseEngine.SqlServer).CreateConnection(new(
+            new("localhost", 0, "", "", ConnectionTlsMode.VerifyIdentity, "", DatabaseEngine.SqlServer, IntegratedSecurity: true), ""));
+        var BoundedSql = Connection.BoundedPreviewSql(Sql, Limit, 1)!;
+        await Session.ExecuteAsync("SELECT 1;", _ => ValueTask.CompletedTask, Token);
+        var Timer = Stopwatch.StartNew();
+        var Normal = await Session.ExecuteAsync(Sql, _ => ValueTask.CompletedTask, Token, Limit);
+        double NormalTime = Timer.Elapsed.TotalMilliseconds;
+        Timer.Restart();
+        var Preview = await Session.ExecuteAsync(BoundedSql, _ => ValueTask.CompletedTask, Token, Limit);
+        Check(Normal is { RowsRead: 100000, RowsRetained: Limit } && Preview is { RowsRead: Limit, RowsRetained: null },
+            "A bounded SQL Server preview must request only the displayed rows from the server.");
+        Console.WriteLine($"PASS SQL Server preview returns {Preview.RowsRead:N0} instead of {Normal.RowsRead:N0} rows " +
+            $"({Timer.Elapsed.TotalMilliseconds:F0} ms preview, {NormalTime:F0} ms regular execution on this fixture)");
     }
 
     private static async Task CheckSqlServerDesignAsync(SqlServerConnectionOptions Options, SqlServerSession Session, CancellationToken Token)

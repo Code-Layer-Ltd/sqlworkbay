@@ -28,6 +28,8 @@ Choose an engine in the connection dialog. SQL Server accepts an instance name o
 
 On startup, SQL Workbay restores connections that were open when the workspace closed and can be reopened with saved credentials, Windows authentication, or a database file. If no connection can be restored, the connection dialog opens.
 
+Saved passwords are tied to the server, account, and TLS settings. Changing any of these fields clears the saved password in the connection dialog.
+
 Choose **Connect** again to open another connection alongside the first one. Each query tab retains its server and database context. Use the status bar and tab tooltip to check the target. Choose **Disconnect** on a server in Object Explorer to close its sessions and server tools.
 
 If the app closes after an unexpected .NET error, an error dialog shows where to find the crash log. Logs normally go in `%LOCALAPPDATA%\SqlWorkbay\CrashLogs`.
@@ -93,6 +95,7 @@ The app works without internet access when your database is local or reachable o
 
 - Open independent query tabs with their own active database, session, transaction state, and results.
 - See whether a transaction is open above the SQL editor, then use **Commit** or **Rollback** to act on that tab’s session. The controls support MySQL, SQL Server, PostgreSQL, and SQLite. MySQL status requires Performance Schema access and transaction instrumentation. PostgreSQL status uses `track_activities`.
+- Closing or replacing a session asks before it can discard an open transaction. **Rollback** marks that tab’s results as stale. Rerun the query before exporting or editing those rows.
 - Open one or more SQL files with **Ctrl+O**. Save the active script with **Ctrl+S** or save a copy with **Ctrl+Shift+S**. Closing a tab with unsaved edits offers to save them.
 - Resume open query tabs after restarting the app, including untitled scripts and edits to SQL files. Drafts are stored in `%LOCALAPPDATA%\SqlWorkbay\QueryDrafts` five seconds after the last change. Closing the app saves any edits still waiting on the timer.
 - Write SQL in an editor that colors keywords, functions, strings, numbers, comments, variables, and quoted identifiers. Use **Ctrl+Space** or type a prefix to get suggestions for keywords, functions, databases, tables, views, and columns. Completion can resolve table aliases and projected names in common CTEs and subqueries. Use the arrow keys to browse, **Tab** or **Enter** to insert, and **Esc** to dismiss.
@@ -113,8 +116,13 @@ The app works without internet access when your database is local or reachable o
 ### Results and data editing
 
 - Switch between separate result-set tabs and Messages. Copy selected cells without column headers.
+- Choose **Copy with Headers** from the grid menu to include column names. Use **Find…** to search the retained rows across all result pages. Press **Enter** for the next match or **Shift+Enter** for the previous one.
+- Choose **View JSON or XML…** to inspect and format a complete structured value captured with the results, including values shortened in the grid. The viewer can switch back to the original text.
+- On MySQL and SQL Server, choose **Insert Row…**, **Duplicate Row…**, or **Delete Row…** on a result from one base table. Duplicate and delete require the complete primary key. Delete also requires a projected SQL Server rowversion or a full row with comparable original values. Review the SQL before applying the change on the original query session, then rerun the query to refresh its results.
 - Edit supported values directly in the grid with **F2**, a double-click, or **Edit Value**. Stage changes to multiple cells and rows across result pages, with **Set to NULL** available for nullable columns. Choose **Preview** to review the SQL and row count. The app checks each original value and groups changes to the same primary-key row into one `UPDATE`. After execution, the grid and CSV export include the stored values for the updated cells. Unapplied drafts are retained if execution stops.
-- Right-click a result tab to export the stored result snapshot to CSV, including rows on later pages.
+- Right-click a result tab to export the stored result snapshot to CSV, including rows on later pages. Choose **Export Spreadsheet-Safe CSV** to write formula-like text as text when opening the file in a spreadsheet.
+- The JSON and XML viewer retains full values up to 2 Mi characters each within a 256 MiB temporary-storage budget across open workspaces. Larger values and values beyond the budget show their available preview. Formatting runs when you select **Format**.
+- Retained grid rows share a 512 MiB local storage budget. If the budget is reached, the grid and CSV show the retained rows and the query reports the limit.
 - Browse large results in a virtualized grid with page navigation. The app reads rows in batches and stores later pages in temporary files. The grid and CSV preview up to 256 columns and can shorten large cells.
 
 ### Object Explorer and server tools
@@ -148,6 +156,7 @@ The app works without internet access when your database is local or reachable o
 - Open **Tools → Settings** as a workspace tab. Changes are applied immediately and saved automatically in `settings.json` under `%LOCALAPPDATA%\SqlWorkbay`.
 - **Default** is a light blue palette. In **Settings → Appearance**, you can also choose **Light gray**, **Sand**, **Sage**, **Lavender**, **Dark Blue**, **Charcoal**, **Dark Teal**, or **Dark Plum**.
 - Set the default SELECT preview limit, which starts at 5,000 rows. MySQL applies its session limit unless the statement specifies `LIMIT`. SQL Server retains the first rows of eligible standalone SELECT batches for the grid and CSV. Explicit `TOP` and `OFFSET … FETCH` take precedence, and capped queries may still send every row to the app.
+- Choose **Query → Run Preview** on SQL Server, PostgreSQL, or SQLite to limit an eligible standalone SELECT at the database. Use **Execute** for batches, writes, or SELECT statements with their own limit.
 - Enable **SAFE UPDATES** to ask for confirmation before running an `UPDATE` or `DELETE` without a `WHERE` clause, or any `TRUNCATE` or `DROP` statement.
 - Search submitted SQL in the **Query History** tab. Double-click a row or choose **Open in Query** to reopen the statement as a new draft. History is kept in `query-history.json` under `%LOCALAPPDATA%\SqlWorkbay` and can be cleared or turned off.
 

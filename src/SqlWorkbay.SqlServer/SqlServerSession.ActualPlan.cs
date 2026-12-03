@@ -8,7 +8,8 @@ namespace SqlWorkbay.SqlServer;
 public sealed partial class SqlServerSession
 {
     public async Task<(QuerySummary Summary, ExecutionPlan? Plan, string? PlanNotice)> ExecuteWithActualPlanAsync(
-        string Sql, Func<QueryUpdate, ValueTask> Publish, CancellationToken Token, int? DefaultSelectLimit = null, int FirstLine = 1)
+        string Sql, Func<QueryUpdate, ValueTask> Publish, CancellationToken Token, int? DefaultSelectLimit = null, int FirstLine = 1,
+        StructuredValueStore? ValueStore = null)
     {
         var Batches = SqlServerLanguage.SplitBatches(Sql, FirstLine);
         if (Batches.Any(Batch => SqlServerLanguage.ChangesPlanMode(Batch.Text)))
@@ -25,7 +26,7 @@ public sealed partial class SqlServerSession
             {
                 await SetStatisticsXmlAsync(true, Token).ConfigureAwait(false);
             }
-            Summary = await ExecuteBatchesAsync(Batches, Publish, Token, DefaultSelectLimit, Capture).ConfigureAwait(false);
+            Summary = await ExecuteBatchesAsync(Batches, Publish, Token, DefaultSelectLimit, Capture, ValueStore).ConfigureAwait(false);
         }
         finally
         {

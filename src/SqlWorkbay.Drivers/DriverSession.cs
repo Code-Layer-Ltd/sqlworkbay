@@ -118,7 +118,7 @@ public sealed class DriverSession : IDatabaseSession
                 var Names = Enumerable.Range(0, Columns).Select(Reader.GetName).ToArray();
                 await PublishAsync(new ResultStarted(Names)).ConfigureAwait(false);
                 var Batch = new List<ResultRow>(RowsPerBatch);
-                int Bytes = 0;
+                long Bytes = 0;
                 long Rows = 0;
                 long Retained = 0;
                 bool Shortened = Columns < Reader.FieldCount;
@@ -135,18 +135,23 @@ public sealed class DriverSession : IDatabaseSession
 
                     var Values = new string?[Columns];
                     bool[]? Truncated = null;
+                    string?[]? FullValues = null;
                     for (int Column = 0; Column < Columns; Column++)
                     {
-                        Values[Column] = FormatValue(Reader.GetValue(Column), out bool Partial);
+                        Values[Column] = FormatValue(Reader.GetValue(Column), out bool Partial, out string? Full);
+                        if (Full is not null)
+                        {
+                            (FullValues ??= new string?[Columns])[Column] = Full;
+                        }
                         if (Partial)
                         {
                             (Truncated ??= new bool[Columns])[Column] = true;
                             Shortened = true;
                         }
                     }
-                    var Row = new ResultRow(Values, Truncated);
+                    var Row = new ResultRow(Values, Truncated, FullValues);
                     Batch.Add(Row);
-                    Bytes += Row.EstimatedBytes;
+                    Bytes += Row.EstimatedBytes + Row.FullValueBytes;
                     Retained++;
                     if (Retained == 1 || Batch.Count == RowsPerBatch || Bytes >= BytesPerBatch ||
                         Stopwatch.GetElapsedTime(LastPublish).TotalMilliseconds >= 50)
@@ -230,9 +235,10 @@ public sealed class DriverSession : IDatabaseSession
         }
     }
 
-    private static string? FormatValue(object Value, out bool Shortened)
+    private static string? FormatValue(object Value, out bool Shortened, out string? Full)
     {
         Shortened = false;
+        Full = null;
         if (Value is DBNull)
         {
             return null;
@@ -251,6 +257,10 @@ public sealed class DriverSession : IDatabaseSession
             _ => Value.ToString() ?? ""
         };
         Shortened = Text.Length > TextLimit;
+        if (Shortened && Text.Length <= StructuredResultValue.MaxCharacters && StructuredResultValue.LooksStructured(Text))
+        {
+            Full = Text;
+        }
         return Shortened ? Text[..(char.IsHighSurrogate(Text[TextLimit - 1]) ? TextLimit - 1 : TextLimit)] + "…" : Text;
     }
 }

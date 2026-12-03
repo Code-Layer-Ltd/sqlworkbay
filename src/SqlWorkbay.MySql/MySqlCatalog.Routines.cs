@@ -20,6 +20,15 @@ public sealed partial class MySqlCatalog
             Command.Parameters.AddWithValue("type", RoutineKeyword(Kind));
         }, Row => new DatabaseObject(Schema, Row.GetString(0), Kind), Token);
 
+    internal Task<IReadOnlyList<DatabaseObject>> ListDatabaseRoutinesAsync(string Schema, CancellationToken Token) =>
+        ReadMetadataAsync($"""
+            SELECT ROUTINE_NAME, ROUTINE_TYPE FROM INFORMATION_SCHEMA.ROUTINES
+            WHERE {RoutineSchemaFilter} AND ROUTINE_TYPE IN ('PROCEDURE', 'FUNCTION')
+            ORDER BY ROUTINE_NAME;
+            """, Command => Command.Parameters.AddWithValue("schema", Schema),
+            Row => new DatabaseObject(Schema, Row.GetString(0),
+                Row.GetString(1) == "PROCEDURE" ? DatabaseObjectKind.Procedure : DatabaseObjectKind.Function), Token);
+
     public async Task<RoutineDefinition> ReadRoutineDefinitionAsync(DatabaseObject Routine, bool ScriptChanges, CancellationToken Token)
     {
         var Definition = await ReadCreateRoutineAsync(Routine, Token).ConfigureAwait(false);

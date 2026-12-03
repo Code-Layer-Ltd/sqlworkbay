@@ -24,6 +24,7 @@ public partial class QueryPane
         bool Editable = GetEditableCell(ResultsGrid.CurrentCell) is not null;
         ((MenuItem)Menu.Items[1]).IsEnabled = Editable;
         ((MenuItem)Menu.Items[2]).IsEnabled = Editable;
+        UpdateResultContextMenu();
     }
 
     private void OnResultsKeyDown(object Sender, KeyEventArgs E)
@@ -33,6 +34,11 @@ public partial class QueryPane
             E.Handled = true;
             ResultsGrid.CancelEdit(DataGridEditingUnit.Cell);
             FinishCellDraft(Cancelled: true);
+        }
+        else if (E.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control && SelectedResult is not null)
+        {
+            E.Handled = true;
+            ShowResultSearch(Sender, E);
         }
     }
 
@@ -187,7 +193,8 @@ public partial class QueryPane
         int Count = Result is null ? 0 : Provider.ResultEdits?.CountRows(Result.PendingEdits.Values) ?? 0;
         bool Show = Count > 0 || (Result is not null && (Result.EditError is not null || ActiveCellDraft?.Cell.Result == Result));
         ResultEditPanel.Visibility = Show ? Visibility.Visible : Visibility.Collapsed;
-        OutputRow.MinHeight = IsOutputVisible ? (Show ? 132 : 92) : 0;
+        OutputRow.MinHeight = IsOutputVisible ? (Show ? 132 : 92) +
+            (ResultSearchPanel.Visibility == Visibility.Visible ? 30 : 0) : 0;
         EditTarget.Text = Count switch
         {
             0 => "Edit a cell, then preview your changes.",
@@ -208,6 +215,7 @@ public partial class QueryPane
         }
         CommitActiveEdit();
         Result.PendingEdits.Clear();
+        Result.MarkSearchValuesChanged();
         Result.EditError = null;
         RefreshVisibleEdits(Result);
     }
@@ -261,7 +269,7 @@ public partial class QueryPane
                 {
                     var Change = Update.Changes[Ordinal];
                     StoredCells[Change] = Row is null && Update.RequiresReadBack ? null :
-                        Row is null ? new(Change.Value, false) : new(Row[Ordinal], Row.IsTruncated(Ordinal));
+                        Row is null ? new(Change.Value, false) : new(Row[Ordinal], Row.IsTruncated(Ordinal), Row.GetFullValue(Ordinal));
                     if (Update.ConcurrencyColumn is { } Revision && Row is not null)
                     {
                         RowVersions[Change] = (Revision, Row[Update.Changes.Count]);
@@ -295,6 +303,7 @@ public partial class QueryPane
             }
             if (Applied.Count > 0)
             {
+                Result.MarkSearchValuesChanged();
                 MarkResultChanged(Result);
             }
             Result.EditError = Applied.Count < Updates.Count || Applied.Values.Any(Row => Row is null) ? Messages.Text : null;

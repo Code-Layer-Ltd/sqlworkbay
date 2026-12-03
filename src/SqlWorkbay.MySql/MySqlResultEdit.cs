@@ -141,7 +141,7 @@ public sealed partial class MySqlResultEdit : IResultEdit
         }
     }
 
-    private static string OriginalValuePredicate(ResultEditColumn Column, string? Value)
+    internal static string OriginalValuePredicate(ResultEditColumn Column, string? Value)
     {
         string Name = MySqlStatements.QuoteIdentifier(Column.Name);
         string LiteralValue = Literal(Column, Value);
@@ -150,7 +150,7 @@ public sealed partial class MySqlResultEdit : IResultEdit
             : $"{Name} <=> {LiteralValue}";
     }
 
-    private static string Literal(ResultEditColumn Column, string? Value)
+    internal static string Literal(ResultEditColumn Column, string? Value)
     {
         if (Value is null)
         {
@@ -204,7 +204,7 @@ public sealed partial class MySqlResultEdit : IResultEdit
 
 internal sealed record ResultEditMetadata(IReadOnlyList<ResultEditColumn> Columns, IReadOnlyList<string> KeyNames);
 
-internal sealed record ResultEditColumn(string Name, string Type, bool IsNullable, string Extra, string? Collation)
+internal sealed record ResultEditColumn(string Name, string Type, bool IsNullable, string Extra, string? Collation, bool HasDefault = false)
 {
     internal string TypeName => Type.Split('(', ' ')[0];
     internal bool IsGenerated => Extra.Contains(" GENERATED", StringComparison.OrdinalIgnoreCase) ||

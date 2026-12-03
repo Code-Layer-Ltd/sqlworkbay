@@ -69,6 +69,8 @@ internal static partial class Program
             var Selected = Candidates.Where(Item => Item.Name.EndsWith(Suffix, StringComparison.Ordinal)).ToArray();
             Check(Selected.Length == 5, "Schema scripting must list tables, views, and stored programs.");
             var Procedure = Selected.Single(Item => Item.Name == Routine);
+            Check((await Connection.ListDatabaseRoutinesAsync(Database, Token)).Contains(Procedure),
+                "A database-wide metadata request must include the same routine as the schema folder.");
             string Draft = await Connection.ScriptCreateAsync(Procedure, Token);
             string FullExport = await Connection.ExportSchemaAsync(Selected, Token);
             Check(FullExport.Contains("DELIMITER //", StringComparison.Ordinal) &&
@@ -95,6 +97,7 @@ internal static partial class Program
             await CheckScalarAsync(Session, $"SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = 'fk_{Suffix}' AND DELETE_RULE = 'CASCADE';",
                 "1", Token);
             Console.WriteLine("PASS MySQL-family CREATE drafts and schema export round trip");
+            await CheckRowActionsAsync(Connection, Session, Database, Mysql: true, Token);
         }
         finally
         {
@@ -145,6 +148,8 @@ internal static partial class Program
             """, Token);
         var Objects = await Connection.ListScriptObjectsAsync(Database, "export]demo", Token);
         Check(Objects.Count == 5 && Objects.All(Item => Item.Schema == "export]demo"), "Export from a schema must list only its objects.");
+        Check((await Connection.ListDatabaseRoutinesAsync(Database, Token)).Contains(Objects.Single(Item => Item.Name == "report")),
+            "The database-wide metadata request must find routines across schemas.");
         string Draft = await Connection.ScriptCreateAsync(Objects.Single(Item => Item.Name == "report"), Token);
         Check(Draft.Contains("CREATE PROCEDURE [export]]demo].[report]", StringComparison.Ordinal) &&
             !Draft.Contains("before_rename", StringComparison.Ordinal), "CREATE drafts must use the current quoted object name.");
@@ -167,6 +172,7 @@ internal static partial class Program
         await CheckScalarAsync(Session, "SELECT COUNT(*) FROM sys.foreign_keys WHERE name = 'FK_Export' AND delete_referential_action_desc = 'CASCADE';",
             "1", Token);
         Console.WriteLine("PASS SQL Server CREATE drafts and schema export round trip");
+        await CheckRowActionsAsync(Connection, Session, Database, Mysql: false, Token);
     }
 }
 

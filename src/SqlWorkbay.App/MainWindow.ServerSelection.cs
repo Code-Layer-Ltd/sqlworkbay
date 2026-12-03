@@ -58,7 +58,7 @@ public partial class MainWindow
         }
 
         Query.CommitActiveEdit();
-        if (!ConfirmDiscardEdits([Query]))
+        if (!ConfirmReleaseTransactions([Query]) || !ConfirmDiscardEdits([Query]))
         {
             return;
         }

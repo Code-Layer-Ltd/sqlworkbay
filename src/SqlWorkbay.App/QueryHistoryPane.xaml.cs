@@ -12,16 +12,19 @@ public partial class QueryHistoryPane : UserControl
     {
         History = HistoryArgument;
         InitializeComponent();
-        Loaded += (_, _) =>
-        {
-            History.Changed += UpdateHistory;
-            UpdateHistory();
-        };
+        Loaded += OnLoadedAsync;
         Unloaded += (_, _) => History.Changed -= UpdateHistory;
         UpdateHistory();
     }
 
     internal event Action<QueryHistoryEntry>? OpenRequested;
+
+    private async void OnLoadedAsync(object Sender, RoutedEventArgs E)
+    {
+        History.Changed += UpdateHistory;
+        UpdateHistory();
+        await History.RefreshAsync();
+    }
 
     private void FilterHistory(object Sender, TextChangedEventArgs E)
     {

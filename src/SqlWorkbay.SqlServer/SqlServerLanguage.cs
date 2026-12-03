@@ -175,6 +175,19 @@ public static partial class SqlServerLanguage
         SingleStatement(Sql) is SelectStatement { Into: null, QueryExpression: QuerySpecification Query } &&
         Query.ForClause is null && Query.SelectElements.All(Element => Element is not SelectSetVariable) ? Query : null;
 
+    internal static string? BoundedPreviewSql(string Sql, int Limit, int FirstLine)
+    {
+        if (SplitBatches(Sql, FirstLine) is not [{ Repeat: 1 } Batch] ||
+            SimpleSelect(Batch.Text) is not { TopRowFilter: null, SelectElements: [var First, ..] } Select ||
+            Select.OffsetClause?.FetchExpression is not null)
+        {
+            return null;
+        }
+        return Select.OffsetClause is { } Offset
+            ? Batch.Text.Insert(Offset.StartOffset + Offset.FragmentLength, FormattableString.Invariant($" FETCH NEXT {Limit} ROWS ONLY"))
+            : Batch.Text.Insert(First.StartOffset, FormattableString.Invariant($"TOP ({Limit}) "));
+    }
+
     internal static TSqlStatement? SingleStatement(string Sql)
     {
         var Parser = new TSql170Parser(initialQuotedIdentifiers: true);

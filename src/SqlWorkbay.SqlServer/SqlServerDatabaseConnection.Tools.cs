@@ -20,6 +20,9 @@ internal sealed partial class SqlServerDatabaseConnection
     internal override Task<IReadOnlyList<DatabaseObject>> ListRoutinesAsync(string Database, string Schema, DatabaseObjectKind Kind, CancellationToken Token) =>
         Catalog.ListRoutinesAsync(Database, Schema, Kind, Token);
 
+    internal override Task<IReadOnlyList<DatabaseObject>> ListDatabaseRoutinesAsync(string Database, CancellationToken Token) =>
+        Catalog.ListDatabaseRoutinesAsync(Database, Token);
+
     internal override Task<RoutineDefinition> ReadRoutineDefinitionAsync(DatabaseObject Item, bool ScriptChanges, CancellationToken Token) =>
         Catalog.ReadRoutineDefinitionAsync(Item, ScriptChanges, Token);
 
@@ -121,15 +124,19 @@ internal sealed partial class SqlServerDatabaseConnection
         ResultRow Row, int Ordinal, CancellationToken Token) =>
         await ((SqlServerSession)Session).PrepareResultEditAsync(Origins, Row, Ordinal, Token).ConfigureAwait(false);
 
+    internal override Task<ResultRowDraft> PrepareRowActionAsync(IDatabaseSession Session, IReadOnlyList<ResultColumnOrigin?> Origins,
+        ResultRow? Row, ResultRowAction Action, CancellationToken Token) =>
+        ((SqlServerSession)Session).PrepareRowActionAsync(Origins, Row, Action, Token);
+
     internal override Task<bool> ApplyResultUpdatesAsync(IDatabaseSession Session, IReadOnlyList<IResultUpdate> Updates,
         Action<IResultUpdate> Applied, Action<IResultUpdate, ResultRow> ReadBack, CancellationToken Token) =>
         ((SqlServerSession)Session).ApplyResultUpdatesAsync(Updates.Cast<SqlServerResultUpdate>().ToArray(),
             Update => Applied(Update), Token, (Update, Row) => ReadBack(Update, Row));
 
     internal override async Task<ActualPlanResult> CaptureActualPlanAsync(IDatabaseSession Session, string Sql,
-        Func<QueryUpdate, ValueTask> Publish, int RowLimit, int FirstLine, CancellationToken Token)
+        Func<QueryUpdate, ValueTask> Publish, int RowLimit, int FirstLine, CancellationToken Token, StructuredValueStore? ValueStore = null)
     {
-        var (Summary, Plan, Note) = await ((SqlServerSession)Session).ExecuteWithActualPlanAsync(Sql, Publish, Token, RowLimit, FirstLine)
+        var (Summary, Plan, Note) = await ((SqlServerSession)Session).ExecuteWithActualPlanAsync(Sql, Publish, Token, RowLimit, FirstLine, ValueStore)
             .ConfigureAwait(false);
         return new(Summary, Plan, Note);
     }

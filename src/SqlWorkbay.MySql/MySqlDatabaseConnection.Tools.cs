@@ -22,6 +22,9 @@ internal partial class MySqlDatabaseConnection
     internal override Task<IReadOnlyList<DatabaseObject>> ListRoutinesAsync(string Database, string Schema, DatabaseObjectKind Kind, CancellationToken Token) =>
         Catalog.ListRoutinesAsync(Schema, Kind, Token);
 
+    internal override Task<IReadOnlyList<DatabaseObject>> ListDatabaseRoutinesAsync(string Database, CancellationToken Token) =>
+        Catalog.ListDatabaseRoutinesAsync(Database, Token);
+
     internal override Task<RoutineDefinition> ReadRoutineDefinitionAsync(DatabaseObject Item, bool ScriptChanges, CancellationToken Token) =>
         Catalog.ReadRoutineDefinitionAsync(Item, ScriptChanges, Token);
 
@@ -140,6 +143,10 @@ internal partial class MySqlDatabaseConnection
         ResultRow Row, int Ordinal, CancellationToken Token) =>
         await ((MySqlSession)Session).PrepareResultEditAsync(Origins, Row, Ordinal, Token).ConfigureAwait(false);
 
+    internal override Task<ResultRowDraft> PrepareRowActionAsync(IDatabaseSession Session, IReadOnlyList<ResultColumnOrigin?> Origins,
+        ResultRow? Row, ResultRowAction Action, CancellationToken Token) =>
+        ((MySqlSession)Session).PrepareRowActionAsync(Origins, Row, Action, Token);
+
     internal override async Task<bool> ApplyResultUpdatesAsync(IDatabaseSession Session, IReadOnlyList<IResultUpdate> Updates,
         Action<IResultUpdate> Applied, Action<IResultUpdate, ResultRow> ReadBack, CancellationToken Token)
     {
@@ -153,7 +160,7 @@ internal partial class MySqlDatabaseConnection
     internal override string EstimatedPlanHistorySql(string Sql) => MySqlStatements.Explain(Sql);
 
     internal override async Task<ActualPlanResult> CaptureActualPlanAsync(IDatabaseSession Session, string Sql,
-        Func<QueryUpdate, ValueTask> Publish, int RowLimit, int FirstLine, CancellationToken Token) =>
+        Func<QueryUpdate, ValueTask> Publish, int RowLimit, int FirstLine, CancellationToken Token, StructuredValueStore? ValueStore = null) =>
         new(null, await ((MySqlSession)Session).CaptureActualPlanAsync(Sql, Token, RowLimit).ConfigureAwait(false));
 
     internal override async Task<ExecutionPlan> ExplainAsync(IDatabaseSession Session, string Sql, int RowLimit, CancellationToken Token) =>

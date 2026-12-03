@@ -107,10 +107,10 @@ internal sealed class SqlCompletionCatalog(WorkbayServer Server, IReadOnlyList<s
         return Results;
     }
 
-    private Task<IReadOnlyList<string>> ReadSchemasAsync(string Database, CancellationToken Token) =>
+    internal Task<IReadOnlyList<string>> ReadSchemasAsync(string Database, CancellationToken Token) =>
         ReadCachedAsync(Schemas, Database, Key => Server.Connection.ListSchemasAsync(Key, Token), Token);
 
-    private Task<IReadOnlyList<DatabaseObject>> ReadObjectsAsync(string Database, CancellationToken Token) =>
+    internal Task<IReadOnlyList<DatabaseObject>> ReadObjectsAsync(string Database, CancellationToken Token) =>
         ReadCachedAsync(Objects, Database, Key => Server.ListObjectsAsync(Key, Token), Token);
 
     private Task<IReadOnlyList<CatalogColumn>> ReadColumnsAsync(SqlCompletionSource Source, string? Database, CancellationToken Token)
@@ -137,14 +137,24 @@ internal sealed class SqlCompletionCatalog(WorkbayServer Server, IReadOnlyList<s
         TKey Key, Func<TKey, Task<IReadOnlyList<T>>> Read, CancellationToken Token) where TKey : notnull
     {
         Token.ThrowIfCancellationRequested();
-        if (Cache.TryGetValue(Key, out var Item) && DateTime.UtcNow - Item.CachedAt <= CacheLifetime)
+        var Item = Cache.GetOrAdd(Key, static _ => new CacheEntry<T>());
+        await Item.Gate.WaitAsync(Token).ConfigureAwait(false);
+        try
         {
-            return Item.Value;
+            if (Item.Value is { } Cached && DateTime.UtcNow - Item.CachedAt <= CacheLifetime)
+            {
+                return Cached;
+            }
+            var Values = await Read(Key).ConfigureAwait(false);
+            Token.ThrowIfCancellationRequested();
+            Item.Value = Values;
+            Item.CachedAt = DateTime.UtcNow;
+            return Values;
         }
-        var Values = await Read(Key).ConfigureAwait(false);
-        Token.ThrowIfCancellationRequested();
-        Cache[Key] = new CacheEntry<T>(Values, DateTime.UtcNow);
-        return Values;
+        finally
+        {
+            Item.Gate.Release();
+        }
     }
 
     private IEnumerable<SqlCompletionOption> Names(IEnumerable<string> Names, string Prefix, string Detail, string Suffix) =>
@@ -168,5 +178,10 @@ internal sealed class SqlCompletionCatalog(WorkbayServer Server, IReadOnlyList<s
         return Matches.Length == 1 ? Matches[0] : null;
     }
 
-    private sealed record CacheEntry<T>(IReadOnlyList<T> Value, DateTime CachedAt);
+    private sealed class CacheEntry<T>
+    {
+        internal SemaphoreSlim Gate { get; } = new(1, 1);
+        internal IReadOnlyList<T>? Value { get; set; }
+        internal DateTime CachedAt { get; set; }
+    }
 }

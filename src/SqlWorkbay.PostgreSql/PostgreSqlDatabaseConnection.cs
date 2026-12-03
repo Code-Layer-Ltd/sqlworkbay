@@ -33,6 +33,9 @@ internal sealed class PostgreSqlDatabaseConnection : DatabaseConnection
     internal override Task<IReadOnlyList<string>> ListSchemasAsync(string Database, CancellationToken Token) =>
         Catalog.ListSchemasAsync(Database, Token);
 
+    internal override async Task<IReadOnlyList<CatalogMemberPath>?> ListMemberPathsAsync(string Database, CancellationToken Token) =>
+        await Catalog.ListMemberPathsAsync(Database, Token).ConfigureAwait(false);
+
     internal override Task<IReadOnlyList<CatalogColumn>> ListColumnsAsync(string Database, string? Schema, string Table,
         CancellationToken Token) => Catalog.ListColumnsAsync(Database, Schema, Table, Token);
 
@@ -42,4 +45,8 @@ internal sealed class PostgreSqlDatabaseConnection : DatabaseConnection
 
     internal override Task<bool> RequiresConfirmationAsync(string Sql, string Version, int FirstLine) =>
         Task.Run(() => PostgreSqlEditorLanguage.RequiresConfirmation(Sql));
+
+    internal override bool SupportsQueryPreview => true;
+    internal override string? BoundedPreviewSql(string Sql, int Limit, int FirstLine) =>
+        PostgreSqlEditorLanguage.BoundedPreviewSql(Sql, Limit);
 }

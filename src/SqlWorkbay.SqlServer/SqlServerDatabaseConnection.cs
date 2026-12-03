@@ -39,7 +39,11 @@ internal sealed partial class SqlServerDatabaseConnection(ConnectionRequest Requ
     internal override Task<bool> RequiresConfirmationAsync(string Sql, string Version, int FirstLine) =>
         Task.Run(() => SqlServerLanguage.RequiresConfirmation(Sql, FirstLine));
 
+    internal override bool SupportsQueryPreview => true;
+    internal override string? BoundedPreviewSql(string Sql, int Limit, int FirstLine) =>
+        SqlServerLanguage.BoundedPreviewSql(Sql, Limit, FirstLine);
+
     internal override Task<QuerySummary> ExecuteAsync(IDatabaseSession Session, string Sql, Func<QueryUpdate, ValueTask> Publish,
-        CancellationToken Token, int DefaultSelectLimit, int FirstLine) =>
-        ((SqlServerSession)Session).ExecuteScriptAsync(Sql, Publish, Token, DefaultSelectLimit, FirstLine);
+        CancellationToken Token, int DefaultSelectLimit, int FirstLine, StructuredValueStore? ValueStore = null) =>
+        ((SqlServerSession)Session).ExecuteScriptAsync(Sql, Publish, Token, DefaultSelectLimit, FirstLine, ValueStore);
 }

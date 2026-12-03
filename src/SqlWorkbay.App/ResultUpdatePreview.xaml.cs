@@ -16,5 +16,15 @@ public partial class ResultUpdatePreview : Window
             "The update runs on the current query session.";
     }
 
+    internal ResultUpdatePreview(string Action, string Script)
+    {
+        InitializeComponent();
+        Title = "Preview " + Action;
+        UpdateSummary.Text = Action;
+        ProposedSql.Text = Script;
+        ExecuteUpdatesButton.Content = "_Apply";
+        ExecutionNote.Text = "The change uses the current query session. Rerun the query afterward to see the updated results.";
+    }
+
     private void ConfirmUpdates(object Sender, RoutedEventArgs E) => DialogResult = true;
 }

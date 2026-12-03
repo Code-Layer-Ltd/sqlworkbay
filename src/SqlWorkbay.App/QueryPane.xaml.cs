@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Windows;
@@ -58,6 +59,7 @@ public partial class QueryPane : UserControl
         }
     }
     internal TransactionState Transaction { get; set; }
+    internal bool HasExecutedOnSession { get; set; }
     internal string? Database
     {
         get => SelectedDatabase;
@@ -76,9 +78,10 @@ public partial class QueryPane : UserControl
     internal string SelectedSql => Editor.SelectionLength > 0 ? Editor.SelectedText : Editor.Text;
     internal int SelectedSqlFirstLine => Editor.SelectionLength == 0 ? 1 : GetSourceLine(Editor.Text.AsSpan(0, Editor.SelectionStart));
     internal bool HasResults => ResultTabs.Count > 0;
+    internal bool ResultStorageLimitReached => ResultTabs.Any(Tab => Tab.Tag is ResultView { RetentionCapped: true });
     internal bool IsOutputVisible => OutputArea.Visibility == Visibility.Visible;
     internal event Action? OutputVisibilityChanged;
-    internal event Action<QueryPane, ResultView>? ExportRequested;
+    internal event Action<QueryPane, ResultView, bool>? ExportRequested;
     private ResultView? SelectedResult => (OutputTabs.SelectedItem as TabItem)?.Tag as ResultView;
 
     internal static int GetSourceLine(ReadOnlySpan<char> Prefix)
@@ -145,6 +148,7 @@ public partial class QueryPane : UserControl
     internal void ClearOutput(string Caption = "Run a query to see its results.")
     {
         QueryEnded = false;
+        ResultSearchPanel.Visibility = Visibility.Collapsed;
         EmptyCaption = Caption;
         ResultsTab.Visibility = Visibility.Visible;
         OutputTabs.SelectedItem = ResultsTab;
@@ -166,6 +170,7 @@ public partial class QueryPane : UserControl
     internal void ReleaseResultStorage()
     {
         CommitActiveEdit();
+        CancelResultSearch();
         PageRequest++;
         LoadingPage = false;
         foreach (var Tab in ResultTabs)
@@ -179,12 +184,30 @@ public partial class QueryPane : UserControl
                 // Closing the file still releases the temporary result.
             }
         }
+        try
+        {
+            ValueStore?.Dispose();
+        }
+        catch (IOException)
+        {
+            // Closing the handle releases the temporary values.
+        }
+        ValueStore = null;
     }
+
+    internal StructuredValueStore? ValueStore { get; private set; }
 
     internal void FinishQuery()
     {
         QueryEnded = true;
         EmptyCaption = "No result sets to display.";
+        foreach (var Tab in ResultTabs)
+        {
+            if (Tab.Tag is ResultView Result)
+            {
+                UpdateResultProgress(Result, Result.Pages.Progress);
+            }
+        }
         UpdateResultCaption();
     }
 
@@ -210,6 +233,8 @@ public partial class QueryPane : UserControl
     {
         ResultView? Current = null;
         var ProducingSession = Session;
+        var Values = ValueStore ??= new StructuredValueStore(ResultPageStore.ValueBudget);
+        long LastProgress = 0;
         return async Update =>
         {
             switch (Update)
@@ -227,37 +252,45 @@ public partial class QueryPane : UserControl
                     }, DispatcherPriority.Background);
                     break;
                 case ResultStarted Started:
-                    var Result = new ResultView(Started.Columns) { Origins = Started.Origins, Session = ProducingSession };
+                    var Result = new ResultView(Started.Columns, Values) { Origins = Started.Origins, Session = ProducingSession };
                     Current = Result;
+                    LastProgress = 0;
                     await Dispatcher.InvokeAsync(() => AddResult(Result), DispatcherPriority.Background);
                     break;
                 case RowsReceived Received:
                     var Destination = Current!;
                     var Write = Destination.Pages.Append(Received.Rows);
+                    if (Write.FirstPageRows == 0 && Stopwatch.GetElapsedTime(LastProgress).TotalMilliseconds < 50)
+                    {
+                        break;
+                    }
+                    var Samples = Write.FirstPageRows == 0 ? null : SampleResultColumns(Received.Rows, Write.FirstPageRows, Destination.Columns.Count);
                     await Dispatcher.InvokeAsync(() =>
                     {
                         for (int Index = 0; Index < Write.FirstPageRows; Index++)
                         {
-                            Destination.FirstPage.Add(new ResultGridRow(Destination, Received.Rows[Index], Destination.FirstPage.Count));
+                            Destination.FirstPage.Add(new ResultGridRow(Destination, Received.Rows[Index].PreviewOnly(), Destination.FirstPage.Count));
                         }
-                        if (Write.FirstPageRows > 0)
+                        if (Samples is not null)
                         {
-                            GrowResultColumns(Destination, Received.Rows, Write.FirstPageRows);
+                            GrowResultColumns(Destination, Samples);
                         }
-                        Destination.PageCount = Write.PageCount;
-                        Destination.TotalRows = Write.TotalRows;
+                        UpdateResultProgress(Destination, Write);
                         if (ReferenceEquals(Destination, SelectedResult))
                         {
                             UpdateResultCaption();
                         }
                     }, DispatcherPriority.Background);
+                    LastProgress = Stopwatch.GetTimestamp();
                     break;
                 case ResultFinished Finished:
                     var Completed = Current!;
                     Completed.Pages.Flush();
+                    var Progress = Completed.Pages.Progress;
                     await Dispatcher.InvokeAsync(() =>
                     {
-                        Completed.Completion = Finished;
+                        UpdateResultProgress(Completed, Progress);
+                        Completed.Completion = Progress.RetentionCapped ? Finished with { RowsRetained = Progress.TotalRows } : Finished;
                         if (ReferenceEquals(Completed, SelectedResult))
                         {
                             UpdateResultCaption();
@@ -266,6 +299,13 @@ public partial class QueryPane : UserControl
                     break;
             }
         };
+    }
+
+    private static void UpdateResultProgress(ResultView Result, PageWrite Write)
+    {
+        Result.PageCount = Write.PageCount;
+        Result.TotalRows = Write.TotalRows;
+        Result.RetentionCapped = Write.RetentionCapped;
     }
 
     private void AddResult(ResultView Result)
@@ -278,9 +318,12 @@ public partial class QueryPane : UserControl
 
         var Tab = new TabItem { Header = $"Result {ResultTabs.Count + 1:N0}", Tag = Result, Padding = new Thickness(10, 3, 10, 3) };
         var Export = new MenuItem { Header = "Export to _CSV…" };
-        Tab.ContextMenu = new ContextMenu { Items = { Export } };
-        Tab.ContextMenu.Opened += (_, _) => Export.IsEnabled = Operation is null;
-        Export.Click += (_, _) => ExportRequested?.Invoke(this, Result);
+        var SpreadsheetExport = new MenuItem { Header = "Export _Spreadsheet-Safe CSV…" };
+        Tab.ContextMenu = new ContextMenu { Items = { Export, SpreadsheetExport } };
+        Tab.ContextMenu.Opened += (_, _) => Export.IsEnabled = SpreadsheetExport.IsEnabled =
+            Operation is null && !Result.EditsRequireRefresh;
+        Export.Click += (_, _) => ExportRequested?.Invoke(this, Result, false);
+        SpreadsheetExport.Click += (_, _) => ExportRequested?.Invoke(this, Result, true);
         ResultTabs.Add(Tab);
         OutputTabs.Items.Insert(OutputTabs.Items.Count - 1, Tab);
         if (ResultTabs.Count == 1 && ReferenceEquals(OutputTabs.SelectedItem, ResultsTab))
@@ -317,6 +360,20 @@ public partial class QueryPane : UserControl
         UpdateResultCaption();
     }
 
+    internal void InvalidateTransactionResults(string Notice)
+    {
+        foreach (var Tab in ResultTabs)
+        {
+            if (Tab.Tag is ResultView Result)
+            {
+                Result.StaleNotice = Notice;
+                Result.EditsRequireRefresh = true;
+            }
+        }
+        UpdateResultCaption();
+        UpdateEditPanel();
+    }
+
     internal void ShowResultHint(ResultView Result, string Message)
     {
         if (ReferenceEquals(Result, SelectedResult))
@@ -332,6 +389,7 @@ public partial class QueryPane : UserControl
             return;
         }
 
+        CancelResultSearch();
         PageRequest++;
         LoadingPage = false;
         CommitActiveEdit();
@@ -380,7 +438,26 @@ public partial class QueryPane : UserControl
         }
     }
 
-    private void GrowResultColumns(ResultView Result, IReadOnlyList<ResultRow> Rows, int FirstPageRows)
+    private static string?[][] SampleResultColumns(IReadOnlyList<ResultRow> Rows, int Count, int Columns)
+    {
+        var Samples = new string?[Columns][];
+        for (int Column = 0; Column < Columns; Column++)
+        {
+            string? Longest = Rows[0][Column];
+            for (int Index = 1; Index < Count && (Longest?.Length ?? 0) < 128; Index++)
+            {
+                string? Candidate = Rows[Index][Column];
+                if ((Candidate?.Length ?? 0) > (Longest?.Length ?? 0))
+                {
+                    Longest = Candidate;
+                }
+            }
+            Samples[Column] = [Rows[0][Column], Rows[Count / 2][Column], Rows[Count - 1][Column], Longest];
+        }
+        return Samples;
+    }
+
+    private void GrowResultColumns(ResultView Result, string?[][] Samples)
     {
         var Measurer = CreateResultColumnMeasurer();
         bool Selected = ReferenceEquals(Result, SelectedResult);
@@ -389,9 +466,17 @@ public partial class QueryPane : UserControl
         {
             double PreviousWidth = Widths[Ordinal];
             double Width = PreviousWidth;
-            for (int Index = 0; Index < FirstPageRows && Width < MaxInitialResultColumnWidth; Index++)
+            foreach (string? Sample in Samples[Ordinal].Distinct())
             {
-                string? Value = Rows[Index][Ordinal];
+                if (Width >= MaxInitialResultColumnWidth)
+                {
+                    break;
+                }
+                string? Value = Sample;
+                if (Value is { Length: > 128 })
+                {
+                    Value = Value[..(char.IsHighSurrogate(Value[127]) ? 127 : 128)];
+                }
                 Measurer.FontStyle = Value is null ? FontStyles.Italic : ResultsGrid.FontStyle;
                 Width = Math.Max(Width, MeasureResultColumnWidth(Measurer, Value ?? NullResultLabel));
             }
@@ -508,6 +593,7 @@ public partial class QueryPane : UserControl
 
     private void UpdateResultCaption()
     {
+        FindResultsButton.IsEnabled = SelectedResult is not null;
         if (SelectedResult is not { } Result)
         {
             PageNavigation.Visibility = Visibility.Collapsed;
@@ -537,7 +623,12 @@ public partial class QueryPane : UserControl
         {
             Preview += $" · Preview retained {Retained:N0} of {Completion.RowsRead:N0} rows";
         }
-        string Edited = Result.HasEdits ? " · Data updated" : "";
+        if (Result.RetentionCapped)
+        {
+            Preview += " · Local result storage limit reached";
+        }
+        string Edited = Result.StaleNotice is { } Notice ? $" · {Notice} Rerun to refresh." :
+            Result.EditsRequireRefresh ? " · Rerun query to refresh" : Result.HasEdits ? " · Data updated" : "";
         ResultCaption.Text = Progress + RowCount + Preview + Edited;
     }
 

@@ -9,6 +9,41 @@ namespace SqlWorkbay.SmokeTests;
 
 internal static partial class WindowChecks
 {
+    private static void CheckCredentialTargetChanges()
+    {
+        const string Secret = "local synthetic smoke value";
+        var Profile = new ConnectionPreferences("first.invalid", 3306, "fixture", "demo", ConnectionTlsMode.VerifyIdentity, "",
+            Name: "Fixture", ProfileId: Guid.NewGuid(), RememberPassword: true, ScopedCredential: true);
+        WindowsCredentials.SaveScoped(Profile, Secret);
+        try
+        {
+            var Window = new ConnectionDialog(Profile, [Profile]);
+            Window.DatabaseInput.Text = "another_database";
+            Program.Check(Window.ReadRequest()?.Secret == Secret, "Changing the requested database must retain a credential for the same account.");
+            Window.HostInput.Text = "second.invalid";
+            Program.Check(Window.ReadRequest()?.Secret is { Length: 0 } &&
+                WindowsCredentials.Read(Profile with { Host = "second.invalid" }) is null,
+                "A saved password cannot follow a profile to a different server.");
+            Window.PasswordInput.Password = "replacement";
+            Window.UserInput.Text = "different_user";
+            Program.Check(Window.ReadRequest()?.Secret is { Length: 0 }, "Changing the account must clear the old credential.");
+            Window.Close();
+
+            var TlsWindow = new ConnectionDialog(Profile, [Profile]);
+            TlsWindow.TlsInput.SelectedIndex = 1;
+            Program.Check(TlsWindow.ReadRequest()?.Secret is { Length: 0 }, "Changing TLS settings must clear a saved credential.");
+            TlsWindow.PasswordInput.Password = Secret;
+            TlsWindow.TlsInput.SelectedIndex = 0;
+            Program.Check(TlsWindow.ReadRequest()?.Secret == Secret, "A freshly entered password remains available when adjusting TLS options.");
+            TlsWindow.Close();
+        }
+        finally
+        {
+            WindowsCredentials.RemoveScoped(Profile);
+        }
+        Console.WriteLine("PASS saved credentials are bound to their server and account");
+    }
+
     private static async Task CheckStartupConnectionsAsync(string DirectoryPath)
     {
         string Workspace = Directory.CreateDirectory(Path.Combine(DirectoryPath, "startup-connections")).FullName;
