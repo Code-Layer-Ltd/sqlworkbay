@@ -343,17 +343,22 @@ public sealed partial class MySqlSession : ITransactionSession
             }
         }
 
-        await using var IndexCommand = new MySqlCommand($"SHOW INDEX FROM {Table} WHERE Key_name = 'PRIMARY'", Connection);
+        await using var IndexCommand = new MySqlCommand($"""
+            SHOW INDEX FROM {Table} WHERE Key_name = 'PRIMARY';
+            SELECT @@character_set_client, @@character_set_connection;
+            """, Connection);
         var KeyColumns = new SortedDictionary<int, string>();
-        await using (var Reader = await IndexCommand.ExecuteReaderAsync(Token).ConfigureAwait(false))
+        await using var IndexReader = await IndexCommand.ExecuteReaderAsync(Token).ConfigureAwait(false);
+        while (await IndexReader.ReadAsync(Token).ConfigureAwait(false))
         {
-            while (await Reader.ReadAsync(Token).ConfigureAwait(false))
-            {
-                KeyColumns.Add(Reader.GetInt32("Seq_in_index"), Reader.GetString("Column_name"));
-            }
+            KeyColumns.Add(IndexReader.GetInt32("Seq_in_index"), IndexReader.GetString("Column_name"));
         }
 
-        return new ResultEditMetadata(Columns, KeyColumns.Values.ToArray());
+        // Plain literals preserve their UTF-8 bytes when the server reads and interprets them as utf8mb4.
+        bool UsePlainLiterals = await IndexReader.NextResultAsync(Token).ConfigureAwait(false) &&
+            await IndexReader.ReadAsync(Token).ConfigureAwait(false) &&
+            IndexReader.GetString(0) == "utf8mb4" && IndexReader.GetString(1) == "utf8mb4";
+        return new ResultEditMetadata(Columns, KeyColumns.Values.ToArray(), UsePlainLiterals);
     }
 
     private async Task ApplyDefaultSelectLimitAsync(int? DefaultSelectLimit, CancellationToken Token)

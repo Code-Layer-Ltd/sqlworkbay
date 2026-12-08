@@ -1050,8 +1050,8 @@ internal static partial class WindowChecks
                 try
                 {
                     string Sql = Dialog.ProposedSql.Text;
-                    Program.Check(Sql.Contains($"SET `label` = _utf8mb4'{FirstLabel}'") && Sql.Contains("`score` = 0007") &&
-                        Sql.Contains($"_utf8mb4'{LastLabel}'") && !Sql.Contains("CONVERT(X'") &&
+                    Program.Check(Sql.Contains($"SET `label` = '{FirstLabel}'") && Sql.Contains("`score` = 0007") &&
+                        Sql.Contains($"SET `label` = '{LastLabel}'") && !Sql.Contains("_utf8mb4") && !Sql.Contains("CONVERT(X'") &&
                         Sql.Contains("WHERE `id` = 1") && Sql.Contains("WHERE `id` = 501") &&
                         Dialog.UpdateSummary.Text == "2 rows to update",
                         "Preview must group changes to the same primary-key row and show all updated rows.");

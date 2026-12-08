@@ -24,14 +24,16 @@ public sealed partial class MySqlResultEdit : IResultEdit
 {
     private readonly ResultEditColumn EditColumn;
     private readonly (ResultEditColumn Column, string Value)[] Key;
+    private readonly bool UsePlainLiterals;
 
     private MySqlResultEdit(ResultColumnOrigin TargetArgument, ResultEditColumn Column, string? OriginalValueArgument,
-        (ResultEditColumn Column, string Value)[] KeyArgument)
+        (ResultEditColumn Column, string Value)[] KeyArgument, bool UsePlainLiteralsArgument)
     {
         Target = TargetArgument;
         EditColumn = Column;
         OriginalValue = OriginalValueArgument;
         Key = KeyArgument;
+        UsePlainLiterals = UsePlainLiteralsArgument;
     }
 
     public ResultColumnOrigin Target { get; }
@@ -59,10 +61,10 @@ public sealed partial class MySqlResultEdit : IResultEdit
         foreach (var (KeyColumn, KeyValue) in Key)
         {
             string KeyName = MySqlStatements.QuoteIdentifier(KeyColumn.Name);
-            Predicates.Add($"{KeyName} = {Literal(KeyColumn, KeyValue)}");
+            Predicates.Add($"{KeyName} = {Literal(KeyColumn, KeyValue, UsePlainLiterals)}");
             if (KeyColumn.IsText)
             {
-                Predicates.Add(OriginalValuePredicate(KeyColumn, KeyValue));
+                Predicates.Add(OriginalValuePredicate(KeyColumn, KeyValue, UsePlainLiterals));
             }
         }
         string KeyPredicate = string.Join("\r\n  AND ", Predicates);
@@ -81,8 +83,8 @@ public sealed partial class MySqlResultEdit : IResultEdit
                 throw new InvalidOperationException($"{Edit.Target.Column} requires a value.");
             }
             string Column = MySqlStatements.QuoteIdentifier(Edit.Target.Column);
-            Assignments.Add($"{Column} = {Literal(Edit.EditColumn, Change.Value)}");
-            Predicates.Add(OriginalValuePredicate(Edit.EditColumn, Edit.OriginalValue));
+            Assignments.Add($"{Column} = {Literal(Edit.EditColumn, Change.Value, UsePlainLiterals)}");
+            Predicates.Add(OriginalValuePredicate(Edit.EditColumn, Edit.OriginalValue, UsePlainLiterals));
         }
 
         string Update = $"UPDATE {Table}\r\nSET {string.Join(",\r\n    ", Assignments)}\r\n" +
@@ -130,7 +132,7 @@ public sealed partial class MySqlResultEdit : IResultEdit
             Key.Add((KeyColumn, KeyValue));
         }
 
-        return new MySqlResultEdit(Target, ColumnValue, Row[Ordinal], Key.ToArray());
+        return new MySqlResultEdit(Target, ColumnValue, Row[Ordinal], Key.ToArray(), Metadata.UsePlainLiterals);
     }
 
     internal void VerifyMetadata(ResultEditMetadata Metadata)
@@ -140,18 +142,22 @@ public sealed partial class MySqlResultEdit : IResultEdit
         {
             throw new InvalidOperationException("The table definition changed. Rerun the query before editing.");
         }
+        if (UsePlainLiterals && !Metadata.UsePlainLiterals)
+        {
+            throw new InvalidOperationException("The session character set changed. Rerun the query before editing.");
+        }
     }
 
-    internal static string OriginalValuePredicate(ResultEditColumn Column, string? Value)
+    internal static string OriginalValuePredicate(ResultEditColumn Column, string? Value, bool UsePlainLiterals = false)
     {
         string Name = MySqlStatements.QuoteIdentifier(Column.Name);
-        string LiteralValue = Literal(Column, Value);
+        string LiteralValue = Literal(Column, Value, UsePlainLiterals);
         return Column.IsText && Value is not null
             ? $"CAST(CONVERT({Name} USING utf8mb4) AS BINARY) <=> CAST({LiteralValue} AS BINARY)"
             : $"{Name} <=> {LiteralValue}";
     }
 
-    internal static string Literal(ResultEditColumn Column, string? Value)
+    internal static string Literal(ResultEditColumn Column, string? Value, bool UsePlainLiterals = false)
     {
         if (Value is null)
         {
@@ -171,7 +177,8 @@ public sealed partial class MySqlResultEdit : IResultEdit
         if (!Value.Contains('\\') && !Value.Any(char.IsControl))
         {
             Utf8.GetByteCount(Value);
-            return "_utf8mb4'" + Value.Replace("'", "''", StringComparison.Ordinal) + "'";
+            string Quoted = "'" + Value.Replace("'", "''", StringComparison.Ordinal) + "'";
+            return UsePlainLiterals ? Quoted : "_utf8mb4" + Quoted;
         }
         return $"CONVERT(X'{Convert.ToHexString(Utf8.GetBytes(Value))}' USING utf8mb4)";
     }
@@ -203,7 +210,7 @@ public sealed partial class MySqlResultEdit : IResultEdit
     }
 }
 
-internal sealed record ResultEditMetadata(IReadOnlyList<ResultEditColumn> Columns, IReadOnlyList<string> KeyNames);
+internal sealed record ResultEditMetadata(IReadOnlyList<ResultEditColumn> Columns, IReadOnlyList<string> KeyNames, bool UsePlainLiterals);
 
 internal sealed record ResultEditColumn(string Name, string Type, bool IsNullable, string Extra, string? Collation, bool HasDefault = false)
 {

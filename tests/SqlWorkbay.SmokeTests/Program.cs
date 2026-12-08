@@ -583,20 +583,28 @@ internal static partial class Program
     {
         await ExecuteAsync(Session, """
             CREATE TEMPORARY TABLE sqlworkbay_edit_sample (
-                tenant_id INT, row_id BIGINT UNSIGNED, label VARCHAR(100),
+                tenant_id INT, row_id BIGINT UNSIGNED, label VARCHAR(100), next_attempt DATETIME,
                 PRIMARY KEY (tenant_id, row_id)
-            );
-            INSERT INTO sqlworkbay_edit_sample VALUES (1, 18446744073709551615, 'original'),
-                (2, 18446744073709551615, 'original');
+            ) CHARACTER SET utf8mb4;
+            INSERT INTO sqlworkbay_edit_sample VALUES (1, 18446744073709551615, 'original', '2026-01-02 03:04:05'),
+                (2, 18446744073709551615, 'original', NULL);
             """, Token);
-        const string Select = "SELECT e.tenant_id AS tenant, e.row_id AS id, e.label AS value FROM sqlworkbay_edit_sample e WHERE tenant_id = 1";
+        const string Select = "SELECT e.tenant_id AS tenant, e.row_id AS id, e.label AS value, e.next_attempt FROM sqlworkbay_edit_sample e WHERE tenant_id = 1";
         var (_, Updates) = await ExecuteAsync(Session, Select, Token);
         var Origins = Updates.OfType<ResultStarted>().Single().Origins!;
         var Row = Updates.OfType<RowsReceived>().Single().Rows.Single();
         var Edit = await Session.PrepareResultEditAsync(Origins, Row, 2, Token);
         Check(Edit.AllowsNull && Edit.OriginalValue == "original" &&
-            Edit.BuildSql("It's updated").Contains("_utf8mb4'It''s updated'", StringComparison.Ordinal),
-            "The proposal must preserve quoted text and identify the physical column.");
+            Edit.BuildSql("It's updated").Contains("SET `label` = 'It''s updated'", StringComparison.Ordinal),
+            "The proposal must use ordinary quotes, escape apostrophes, and identify the physical column.");
+
+        var DateEdit = await Session.PrepareResultEditAsync(Origins, Row, 3, Token);
+        const string NextAttempt = "2026-01-02 03:05:06";
+        string DateSql = DateEdit.BuildSql(NextAttempt);
+        Check(DateSql.Contains($"SET `next_attempt` = '{NextAttempt}'", StringComparison.Ordinal) &&
+            DateSql.Contains("`next_attempt` <=> '2026-01-02 03:04:05'", StringComparison.Ordinal),
+            "The datetime assignment and stale-value predicate must use plain quoted literals.");
+        Check(await Session.ApplyResultEditAsync(DateEdit, NextAttempt, Token) == 1, "The datetime proposal must update one row.");
 
         const string Changed = "O'Brien \\ 💾";
         Check(await Session.ApplyResultEditAsync(Edit, Changed, Token) == 1, "The complete composite key must target one row.");
@@ -609,9 +617,26 @@ internal static partial class Program
         var NullEdit = await Session.PrepareResultEditAsync(Origins, UpdatedRow, 2, Token);
         Check(await Session.ApplyResultEditAsync(NullEdit, null, Token) == 1, "Nullable cells must support explicit NULL.");
 
-        var (_, Compound) = await ExecuteAsync(Session, Select + " UNION ALL SELECT 1, 2, 'computed'", Token);
+        await ExecuteAsync(Session, "SET SESSION character_set_connection = latin1", Token);
+        try
+        {
+            const string Unicode = "שלום 💾";
+            await ExpectAsync<InvalidOperationException>(() => Session.ApplyResultEditAsync(NullEdit, Unicode, Token));
+            var (_, LegacyUpdates) = await ExecuteAsync(Session, Select, Token);
+            var LegacyEdit = await Session.PrepareResultEditAsync(Origins, LegacyUpdates.OfType<RowsReceived>().Single().Rows.Single(), 2, Token);
+            Check(LegacyEdit.BuildSql(Unicode).Contains($"SET `label` = _utf8mb4'{Unicode}'", StringComparison.Ordinal),
+                "A non-UTF-8 connection character set must retain the introducer.");
+            Check(await Session.ApplyResultEditAsync(LegacyEdit, Unicode, Token) == 1, "The introduced literal must update one row.");
+            await CheckScalarAsync(Session, "SELECT label FROM sqlworkbay_edit_sample WHERE tenant_id = 1", Unicode, Token);
+        }
+        finally
+        {
+            await ExecuteAsync(Session, "SET SESSION character_set_connection = utf8mb4", Token);
+        }
+
+        var (_, Compound) = await ExecuteAsync(Session, Select + " UNION ALL SELECT 1, 2, 'computed', NULL", Token);
         Check(Compound.OfType<ResultStarted>().Single().Origins is null, "Combined SELECT results must be ineligible for edits.");
-        Console.WriteLine("PASS primary-key result updates, stale value checks, and compound-query exclusion");
+        Console.WriteLine("PASS primary-key result updates, datetime and Unicode literals, stale-value checks, and compound-query exclusion");
     }
 
     private static async Task CheckResultUpdateBatchAsync(MySqlSession Session, CancellationToken Token)
