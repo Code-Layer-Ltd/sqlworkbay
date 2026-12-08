@@ -227,6 +227,8 @@ internal sealed record SqlServerColumn(string Name, string Type, short Length, b
     bool Encrypted, bool UserDefined, string TypeSchema, bool Sparse, int XmlCollection,
     int KeyOrdinal, int Ordinal, int ObjectId)
 {
+    internal bool IsText => Type is "char" or "varchar" or "nchar" or "nvarchar" or "text" or "ntext";
+
     internal string TypeDeclaration => UserDefined ? $"{SqlServerLanguage.QuoteIdentifier(TypeSchema)}.{SqlServerLanguage.QuoteIdentifier(Type)}" :
         Type + (Type switch
         {

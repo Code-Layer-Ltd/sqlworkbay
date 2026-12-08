@@ -18,7 +18,7 @@ public sealed partial class SqlServerSession
         var Table = new DatabaseObject(Target.Schema, Target.Table, DatabaseObjectKind.Table, Database);
         var Columns = await ReadEditMetadataAsync(Table, Token).ConfigureAwait(false);
         var ColumnValue = Columns.SingleOrDefault(ColumnArgument => ColumnArgument.Name == Target.Column);
-        if (ColumnValue is null || !SqlServerResultEdit.IsSupported(ColumnValue) || Row.IsTruncated(Ordinal) ||
+        if (ColumnValue is null || !SqlServerResultEdit.IsSupported(ColumnValue, AllowLegacyText: true) || Row.IsTruncated(Ordinal) ||
             ColumnValue is { KeyOrdinal: > 0 } or { Identity: true } or { Computed: true } or { Generated: not 0 } or
             { Hidden: true } or { Type: "timestamp" or "rowversion" })
         {

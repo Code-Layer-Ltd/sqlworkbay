@@ -5,6 +5,7 @@ public interface IResultEdit
     ResultColumnOrigin Target { get; }
     string? OriginalValue { get; }
     bool AllowsNull { get; }
+    bool AllowsLineBreaks => false;
 }
 
 public sealed record ResultEditChange(IResultEdit Edit, string? Value);

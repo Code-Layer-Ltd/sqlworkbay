@@ -21,6 +21,7 @@ public sealed class SqlServerResultEdit : IResultEdit
     public ResultColumnOrigin Target { get; }
     public string? OriginalValue { get; }
     public bool AllowsNull => Column.Nullable;
+    public bool AllowsLineBreaks => Column.IsText;
     internal SqlServerColumn Column { get; }
     internal IReadOnlyList<(SqlServerColumn Column, string Value)> Keys { get; }
 
@@ -32,10 +33,11 @@ public sealed class SqlServerResultEdit : IResultEdit
     private static IEnumerable<IGrouping<SqlServerResultEdit, ResultEditChange>> GroupRows(IEnumerable<ResultEditChange> Changes) =>
         Changes.GroupBy(Change => (SqlServerResultEdit)Change.Edit, RowComparer.Instance);
 
-    internal static bool IsSupported(SqlServerColumn Column) => !Column.UserDefined && !Column.Encrypted &&
-        Column.Type is "bit" or "tinyint" or "smallint" or "int" or "bigint" or "decimal" or "numeric" or "money" or
+    internal static bool IsSupported(SqlServerColumn Column, bool AllowLegacyText = false) => !Column.UserDefined && !Column.Encrypted &&
+        (Column.Type is "bit" or "tinyint" or "smallint" or "int" or "bigint" or "decimal" or "numeric" or "money" or
             "smallmoney" or "char" or "varchar" or "nchar" or "nvarchar" or "date" or "datetime" or "datetime2" or
-            "smalldatetime" or "datetimeoffset" or "time" or "uniqueidentifier" or "binary" or "varbinary" or "timestamp" or "rowversion";
+            "smalldatetime" or "datetimeoffset" or "time" or "uniqueidentifier" or "binary" or "varbinary" or "timestamp" or "rowversion" ||
+            (AllowLegacyText && Column.Type is "text" or "ntext"));
 
     private sealed class RowComparer : IEqualityComparer<SqlServerResultEdit>
     {
@@ -129,7 +131,7 @@ public sealed class SqlServerResultUpdate : IResultUpdate
                 return $"{Name} IS NULL";
             }
             string ParameterValue = Parameter(ColumnArgument, Value);
-            return ColumnArgument.Type is "char" or "varchar" or "nchar" or "nvarchar"
+            return ColumnArgument.IsText
                 ? $"DATALENGTH(CONVERT(nvarchar(max), {Name})) = DATALENGTH({ParameterValue}) AND " +
                   $"CONVERT(varbinary(max), CONVERT(nvarchar(max), {Name})) = CONVERT(varbinary(max), {ParameterValue})"
                 : $"{Name} = {ParameterValue}";
@@ -166,7 +168,7 @@ internal sealed record EditParameter(string Name, SqlDbType Type, string Declara
         {
             var Type = Column.Type switch
             {
-                "char" or "varchar" or "nchar" or "nvarchar" or "json" => SqlDbType.NVarChar,
+                "char" or "varchar" or "nchar" or "nvarchar" or "text" or "ntext" or "json" => SqlDbType.NVarChar,
                 "timestamp" or "rowversion" or "binary" or "varbinary" => SqlDbType.VarBinary,
                 "numeric" => SqlDbType.Decimal,
                 _ => Enum.Parse<SqlDbType>(Column.Type, ignoreCase: true)

@@ -3,6 +3,8 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
 using SqlWorkbay.App;
 using SqlWorkbay.Core;
 using SqlWorkbay.MySql;
@@ -516,6 +518,10 @@ internal static partial class WindowChecks
                         "SQL Server must remain usable after disconnecting MySQL.");
                     Console.WriteLine("PASS mixed-engine tabs, server switching, status icons, and targeted disconnect");
                 }
+                if (Environment.GetEnvironmentVariable("SQLWORKBAY_SQLSERVER_TEST_DESIGN") == "1")
+                {
+                    await CheckSqlServerResultEditingAsync(Window, Query);
+                }
                 Console.WriteLine("PASS SQL Server connection dialog, profile, and query workspace");
             }
             finally
@@ -529,5 +535,86 @@ internal static partial class WindowChecks
         }
 
         static void Check(bool Condition, string Message) => Program.Check(Condition, Message);
+    }
+
+    private static async Task CheckSqlServerResultEditingAsync(MainWindow Window, QueryPane Query)
+    {
+        var Session = Query.Session!;
+        string Table = $"[tempdb].[dbo].[SqlWorkbayNull_{Guid.NewGuid():N}]";
+        string Select = $"SELECT id, label, notes, required, entry_date FROM {Table};";
+        try
+        {
+            await ExecuteAsync(Window, Query, $"""
+                CREATE TABLE {Table} (id int PRIMARY KEY, label text NULL, notes ntext NULL,
+                    required varchar(10) NOT NULL, entry_date date NOT NULL);
+                INSERT {Table} VALUES (1, 'sample', N'שדה', 'required', '20260101');
+                """);
+            await ExecuteAsync(Window, Query, Select);
+            var Result = (ResultView)GetResultTabs(Query).Single().Tag;
+            var Grid = Query.ResultsGrid;
+            var Menu = Grid.ContextMenu;
+            var SetNull = Menu.Items.OfType<MenuItem>().Single(Item => Equals(Item.Header, "Set to _NULL"));
+            var EditValue = Menu.Items.OfType<MenuItem>().Single(Item => Equals(Item.Header, "_Edit Value"));
+            var Row = Result.FirstPage[0];
+
+            var DateEditor = await OpenEditorAsync(4);
+            Program.Check(!DateEditor.AcceptsReturn, "The date cell editor must be single-line.");
+            DateEditor.Text = "2026-01-03";
+            DateEditor.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(DateEditor)!, 0, Key.Enter)
+            {
+                RoutedEvent = Keyboard.KeyDownEvent
+            });
+            Program.Check(Grid.Columns[4].GetCellContent(Row) is TextBlock && Row[4] == "2026-01-03",
+                "Enter must finish the date edit without adding a line break.");
+            Click(Query.DiscardEditsButton);
+
+            var TextEditor = await OpenEditorAsync(2);
+            Program.Check(TextEditor.AcceptsReturn, "Text cells must continue to accept line breaks.");
+            Query.CommitActiveEdit();
+            Console.WriteLine("PASS SQL Server single-line date editor and multiline text editor");
+
+            await SetNullAsync(3);
+            Program.Check(Result.PendingEdits.Count == 0 && Query.ResultCaption.Text == "required requires a value.",
+                "Set to NULL must reject a required column.");
+            await SetNullAsync(1);
+            await SetNullAsync(2);
+            Program.Check(Result.PendingEdits.Count == 2 && Row[1] is null && Row[2] is null,
+                $"Set to NULL must stage both nullable legacy text values. {Query.ResultCaption.Text}");
+
+            var Preview = Window.Dispatcher.InvokeAsync(() =>
+            {
+                var Dialog = Application.Current.Windows.OfType<ResultUpdatePreview>().Single(Item => Item.IsVisible);
+                Click(Dialog.ExecuteUpdatesButton);
+            }, DispatcherPriority.Background);
+            Click(Query.PreviewEditsButton);
+            await Preview;
+            await WaitUntilAsync(() => Query.Operation is null && Result.PendingEdits.Count == 0,
+                "The staged legacy text updates did not apply.");
+            Program.Check(Row[1] is null && Row[2] is null, "The grid must show the stored NULL values after applying edits.");
+            await ExecuteAsync(Window, Query, Select);
+            var Stored = ((ResultView)GetResultTabs(Query).Single().Tag).FirstPage[0];
+            Program.Check(Stored[1] is null && Stored[2] is null && Stored[3] == "required", "The database must store actual NULLs.");
+            Console.WriteLine("PASS SQL Server Set to NULL for nullable text and ntext grid cells");
+
+            async Task<TextBox> OpenEditorAsync(int Column)
+            {
+                Grid.CurrentCell = new DataGridCellInfo(Row, Grid.Columns[Column]);
+                await ClickContextActionAsync(Window, Grid, Menu, Menu.Items.IndexOf(EditValue));
+                await WaitUntilAsync(() => Grid.Columns[Column].GetCellContent(Row) is TextBox,
+                    "Edit Value did not open the cell editor.");
+                return (TextBox)Grid.Columns[Column].GetCellContent(Row);
+            }
+
+            async Task SetNullAsync(int Column)
+            {
+                Grid.CurrentCell = new DataGridCellInfo(Grid.Items[0], Grid.Columns[Column]);
+                await ClickContextActionAsync(Window, Grid, Menu, Menu.Items.IndexOf(SetNull));
+                await WaitUntilAsync(() => Query.Operation is null, "The grid did not finish checking the column.");
+            }
+        }
+        finally
+        {
+            await Session.ExecuteAsync($"DROP TABLE IF EXISTS {Table};", _ => ValueTask.CompletedTask, CancellationToken.None);
+        }
     }
 }

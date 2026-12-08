@@ -15,6 +15,7 @@ internal sealed class ResultGridRow(ResultView Result, ResultRow SourceArgument,
     internal ResultRow Source => Result.GetStoredRow(Original, RowIndex);
     internal long RowIndex { get; } = RowIndexArgument;
     internal bool IsTruncated(int Column) => Result.GetStoredCell(Original, RowIndex, Column).IsTruncated;
+    internal bool DraftAllowsLineBreaks => DraftPlan?.AllowsLineBreaks == true;
 
     public string? this[int Column]
     {
@@ -71,7 +72,7 @@ internal sealed class ResultValueColumn(string Path) : DataGridTextColumn
     protected override FrameworkElement GenerateEditingElement(DataGridCell Cell, object DataItem)
     {
         var Editor = (TextBox)base.GenerateEditingElement(Cell, DataItem);
-        Editor.AcceptsReturn = true;
+        Editor.AcceptsReturn = DataItem is ResultGridRow { DraftAllowsLineBreaks: true };
         Editor.SetBinding(TextBox.TextProperty, new Binding(Path)
         {
             Mode = BindingMode.TwoWay,

@@ -37,6 +37,7 @@ public sealed partial class MySqlResultEdit : IResultEdit
     public ResultColumnOrigin Target { get; }
     public string? OriginalValue { get; }
     public bool AllowsNull => EditColumn.IsNullable;
+    public bool AllowsLineBreaks => EditColumn.IsText;
 
     public string BuildSql(string? Value) => BuildRowUpdate([new MySqlResultChange(this, Value)]).Update;
 
