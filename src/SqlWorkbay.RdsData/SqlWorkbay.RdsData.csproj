@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <None Include="../../licenses/AWSSDK.*.txt" Link="licenses/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <ProjectReference Include="../SqlWorkbay.Core/SqlWorkbay.Core.csproj" />
+    <ProjectReference Include="../SqlWorkbay.ProviderContracts/SqlWorkbay.ProviderContracts.csproj" />
+    <InternalsVisibleTo Include="SqlWorkbay.Providers" />
+    <InternalsVisibleTo Include="SqlWorkbay.SmokeTests" />
+    <PackageReference Include="AWSSDK.RDSDataService" Version="4.1.0.4" />
+    <PackageReference Include="AWSSDK.SecurityToken" Version="4.1.1.1" />
+    <PackageReference Include="AWSSDK.SSO" Version="4.1.0.5" />
+    <PackageReference Include="AWSSDK.SSOOIDC" Version="4.1.0.5" />
+  </ItemGroup>
+</Project>

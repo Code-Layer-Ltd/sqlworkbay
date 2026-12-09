@@ -16,9 +16,11 @@ internal sealed record ConnectionPreferences(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FilePath = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? DriverConnectionId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool DisableTls = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ScopedCredential = false)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ScopedCredential = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RdsDataSettings? RdsData = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ReadOnly = false)
 {
-    internal string Endpoint => DriverConnectionId?.ToString("N") ?? FilePath ?? (Port == 0 ? Host : $"{Host}:{Port}");
+    internal string Endpoint => RdsData?.ClusterArn ?? DriverConnectionId?.ToString("N") ?? FilePath ?? (Port == 0 ? Host : $"{Host}:{Port}");
 }
 
 internal sealed record ConnectionRequest(ConnectionPreferences Preferences, string Secret)

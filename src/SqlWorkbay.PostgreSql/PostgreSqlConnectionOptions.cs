@@ -18,6 +18,7 @@ public sealed class PostgreSqlConnectionOptions(string HostArgument, ushort Port
     public string Database { get; init; } = "";
     public string RootCertificate { get; init; } = "";
     public PostgreSqlTlsMode TlsMode { get; init; } = PostgreSqlTlsMode.VerifyFull;
+    internal bool ReadOnly { get; init; }
 
     internal NpgsqlConnection CreateConnection(string? TargetDatabase = null)
     {
@@ -33,6 +34,10 @@ public sealed class PostgreSqlConnectionOptions(string HostArgument, ushort Port
             ApplicationName = "SQL Workbay",
             Pooling = false
         };
+        if (ReadOnly)
+        {
+            Builder.Options = "-c default_transaction_read_only=on";
+        }
         if (TlsMode == PostgreSqlTlsMode.VerifyFull && RootCertificate.Length > 0)
         {
             Builder.RootCertificate = RootCertificate;

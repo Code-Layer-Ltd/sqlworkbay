@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace SqlWorkbay.App;
 
@@ -39,7 +40,8 @@ internal static class WindowsCredentials
     private static CredentialIdentity Identity(ConnectionPreferences Preferences) => new(Preferences.Engine,
         (Preferences.Host ?? "").Trim().ToUpperInvariant(), Preferences.Port, Preferences.User ?? "", Preferences.IntegratedSecurity,
         Preferences.DriverConnectionId, Preferences.TlsMode, Preferences.DisableTls, Preferences.CaCertificateFile ?? "",
-        Preferences.CertificateHostName);
+        Preferences.CertificateHostName, Preferences.RdsData,
+        Preferences.RdsData is null ? null : Preferences.Database);
 
     internal static string TargetFingerprint(ConnectionPreferences Preferences) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(Identity(Preferences))));
@@ -48,7 +50,9 @@ internal static class WindowsCredentials
         $"{Target(Id)}/{TargetFingerprint(Preferences)}";
 
     private sealed record CredentialIdentity(SqlWorkbay.Core.DatabaseEngine Engine, string Host, ushort Port, string User,
-        bool Integrated, Guid? DriverId, ConnectionTlsMode Tls, bool DisableTls, string Ca, string? CertificateHost);
+        bool Integrated, Guid? DriverId, ConnectionTlsMode Tls, bool DisableTls, string Ca, string? CertificateHost,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RdsDataSettings? RdsData,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RdsDatabase);
 
     private static string? Read(string Target)
     {

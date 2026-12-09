@@ -43,6 +43,11 @@ public sealed partial class MySqlSession : ITransactionSession
         try
         {
             await Connection.OpenAsync(Token).ConfigureAwait(false);
+            if (Options.ReadOnly)
+            {
+                await using var Command = new MySqlCommand("SET SESSION TRANSACTION READ ONLY", Connection);
+                await Command.ExecuteNonQueryAsync(Token).ConfigureAwait(false);
+            }
             return new MySqlSession(Connection, ObserveTransactions ? CreateConnection(Options, TargetDatabase: null) : null);
         }
         catch

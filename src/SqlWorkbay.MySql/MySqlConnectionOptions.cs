@@ -9,6 +9,7 @@ public sealed class MySqlConnectionOptions(string HostArgument, ushort PortArgum
     public string Database { get; init; } = "";
     public string CaCertificateFile { get; init; } = "";
     public MySqlTlsMode TlsMode { get; init; } = MySqlTlsMode.VerifyIdentity;
+    internal bool ReadOnly { get; init; }
 }
 
 public enum MySqlTlsMode

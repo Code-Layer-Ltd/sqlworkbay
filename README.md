@@ -30,6 +30,10 @@ On startup, SQL Workbay restores connections that were open when the workspace c
 
 Saved passwords are tied to the server, account, and TLS settings. Changing any of these fields clears the saved password in the connection dialog.
 
+Select **Read-only connection** when opening or saving a profile for any provider. A read-only connection allows browsing, CSV export, and one supported `SELECT` or read-only `WITH` query at a time. SQL Workbay blocks writes, scripts with multiple statements, unrecognized function calls, and write actions such as grid edits or schema changes. Access MDB and MongoDB keep their built-in read-only query support. The status bar and Object Explorer mark connections opened in this mode.
+
+SQLite opens the file in read-only mode. Direct MySQL, MariaDB, and PostgreSQL connections also set read-only transaction defaults. Server-side read-only credentials or a read-only database provide the permission boundary for server-side code, including code invoked through views. [SQLite connection modes](https://learn.microsoft.com/en-us/dotnet/standard/data/sqlite/connection-strings#mode) · [MySQL transaction access modes](https://dev.mysql.com/doc/refman/8.0/en/set-transaction.html) · [PostgreSQL connection defaults](https://www.postgresql.org/docs/current/runtime-config-client.html)
+
 Choose **Connect** again to open another connection alongside the first one. Each query tab retains its server and database context. Use the status bar and tab tooltip to check the target. Choose **Disconnect** on a server in Object Explorer to close its sessions and server tools.
 
 If the app closes after an unexpected .NET error, an error dialog shows where to find the crash log. Logs normally go in `%LOCALAPPDATA%\SqlWorkbay\CrashLogs`.
@@ -53,6 +57,14 @@ Choose **PostgreSQL** in the connection dialog and enter the host, account, and 
 Choose **SQLite**, browse to an existing `.sqlite`, `.sqlite3`, `.db`, or `.db3` file, and select **Open**. The SQLite runtime is included. The file opens for reading and writing, and Object Explorer shows tables and views in the opened file.
 
 Both providers support SQL execution, table and column completion, **Select Top 100 Rows**, and CSV export. Use SQL statements for changes. Visual design, grid editing, and server administration are available through the dedicated features of MySQL and SQL Server.
+
+### Connect through AWS RDS Data API
+
+Choose **AWS RDS Data API (PostgreSQL)** or **AWS RDS Data API (MySQL)** in the connection dialog. Enter the Aurora cluster ARN, the Secrets Manager secret ARN for its database login, and the database name. SQL Workbay gets the AWS region from the cluster ARN. The cluster must have the Data API enabled, and your AWS identity needs permission to call `rds-data:ExecuteStatement` on the cluster and `secretsmanager:GetSecretValue` on the secret. [AWS Data API setup](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/data-api.html) · [AWS permissions](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/data-api.access.html)
+
+Leave **AWS profile** blank to use the AWS SDK credential chain, or enter a named profile from your local AWS configuration. For an IAM Identity Center profile, sign in with `aws sso login --profile your-profile` before connecting. Select **Test Connection** to check access. SQL Workbay saves the connection settings and uses the AWS SDK to resolve credentials separately. [AWS credential resolution](https://docs.aws.amazon.com/sdk-for-net/v4/developer-guide/creds-assign.html) · [IAM Identity Center setup](https://docs.aws.amazon.com/sdk-for-net/v4/developer-guide/creds-idc.html)
+
+Browse the configured database’s tables, views, and columns in Object Explorer. Run one SQL statement at a time and export query results to CSV. Each statement runs independently with autocommit. Use **Run Current Statement** for scripts and add a SQL `LIMIT` or select fewer columns when results exceed the Data API response limits. Cancel stops the app from waiting for the request. AWS may still finish a submitted statement. [Data API limits](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/data-api.troubleshooting.html)
 
 ### Browse and query MongoDB
 

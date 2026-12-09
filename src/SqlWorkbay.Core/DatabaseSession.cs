@@ -10,7 +10,9 @@ public enum DatabaseEngine
     PostgreSql,
     Sqlite,
     MongoDb,
-    MariaDb
+    MariaDb,
+    RdsDataPostgreSql,
+    RdsDataMySql
 }
 
 public interface IDatabaseSession : IAsyncDisposable

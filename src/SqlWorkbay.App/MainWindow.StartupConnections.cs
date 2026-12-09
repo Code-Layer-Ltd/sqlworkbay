@@ -97,7 +97,7 @@ public partial class MainWindow
 
         Preferences = Preferences with { Database = Preferences.Database ?? "", CaCertificateFile = Preferences.CaCertificateFile ?? "" };
         var Provider = DatabaseProviders.Get(Preferences.Engine);
-        if (Provider.IsFile || (Provider.WindowsAuthentication && Preferences.IntegratedSecurity))
+        if (Provider.IsFile || Provider.UsesRdsData || (Provider.WindowsAuthentication && Preferences.IntegratedSecurity))
         {
             return new ConnectionRequest(Preferences, "");
         }
@@ -174,5 +174,5 @@ public partial class MainWindow
 
     private static bool TargetsConnection(QueryPane Query, ConnectionPreferences Preferences) => !Query.RequireConnectionSelection && Query.Engine == Preferences.Engine &&
         Query.Target == Preferences.Endpoint && Query.ProfileId == Preferences.ProfileId &&
-        (Query.ConnectionIdentity is null || Query.ConnectionIdentity == WindowsCredentials.TargetFingerprint(Preferences));
+        (Query.ConnectionIdentity is null || Query.ConnectionIdentity == Preferences.QueryTargetFingerprint);
 }

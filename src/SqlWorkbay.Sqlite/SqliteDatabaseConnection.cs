@@ -5,7 +5,7 @@ namespace SqlWorkbay.Sqlite;
 
 internal sealed class SqliteDatabaseConnection(ConnectionRequest Request) : DatabaseConnection
 {
-    private readonly SqliteCatalog Catalog = new(Request.Preferences.FilePath!);
+    private readonly SqliteCatalog Catalog = new(Request.Preferences.FilePath!, Request.Preferences.ReadOnly);
 
     internal override Task<IDatabaseSession> ConnectAsync(string? Database, CancellationToken Token) =>
         Catalog.ConnectAsync(Database, Token);

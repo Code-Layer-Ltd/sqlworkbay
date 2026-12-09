@@ -11,7 +11,8 @@ internal partial class MySqlDatabaseConnection(ConnectionRequest Request) : Data
     {
         Database = Request.Preferences.Database,
         TlsMode = Request.Preferences.TlsMode == ConnectionTlsMode.VerifyIdentity ? MySqlTlsMode.VerifyIdentity : MySqlTlsMode.RequireEncryption,
-        CaCertificateFile = Request.Preferences.CaCertificateFile
+        CaCertificateFile = Request.Preferences.CaCertificateFile,
+        ReadOnly = Request.Preferences.ReadOnly
     };
 
     internal MySqlCatalog Catalog => field ??= new(Options);

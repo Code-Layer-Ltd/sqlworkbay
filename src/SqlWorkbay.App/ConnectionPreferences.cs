@@ -36,6 +36,15 @@ internal sealed class ConnectionPreferencesFile(string Path)
         {
             return false;
         }
+        if (Provider.UsesRdsData)
+        {
+            return Settings.DriverConnectionId is null && Settings.FilePath is null &&
+                Settings.RdsData?.IsValid(Settings.Database) == true;
+        }
+        if (Settings.RdsData is not null)
+        {
+            return false;
+        }
         if (Provider.UsesConnectionString)
         {
             return Settings.DriverConnectionId is { } Id && Id != Guid.Empty && Settings.FilePath is null;
@@ -55,11 +64,16 @@ internal static class ConnectionPreferencePresentation
 {
     extension(ConnectionPreferences Preferences)
     {
+        internal string QueryTargetFingerprint => WindowsCredentials.TargetFingerprint(Preferences) +
+            (Preferences.ReadOnly ? "/read-only" : "");
+
         internal string TargetName => Preferences.DriverConnectionId is not null
             ? Preferences.Name ?? DatabaseProviders.Get(Preferences.Engine).ConnectionStringTargetName
             : Preferences.Name is { Length: > 0 } ? $"{Preferences.Name} · {Preferences.Endpoint}" : Preferences.Endpoint;
 
-        internal string ConnectionLabel(string Account) => Preferences.FilePath is null && Preferences.DriverConnectionId is null
-            ? $"{Account}@{Preferences.TargetName}" : Preferences.TargetName;
+        internal string ConnectionLabel(string Account) => Preferences.RdsData is { } Aws
+            ? $"{Aws.AwsProfile ?? "AWS credentials"}@{Preferences.TargetName}/{Preferences.Database}"
+            : Preferences.FilePath is null && Preferences.DriverConnectionId is null
+                ? $"{Account}@{Preferences.TargetName}" : Preferences.TargetName;
     }
 }

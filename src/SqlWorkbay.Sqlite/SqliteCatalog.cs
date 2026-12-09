@@ -10,14 +10,18 @@ public sealed class SqliteCatalog
     private const string SchemaName = "main";
     private readonly string ConnectionString;
 
-    public SqliteCatalog(string FilePath)
+    public SqliteCatalog(string FilePath) : this(FilePath, ReadOnly: false)
+    {
+    }
+
+    internal SqliteCatalog(string FilePath, bool ReadOnly)
     {
         string FullPath = Path.GetFullPath(FilePath);
         DatabaseName = Path.GetFileName(FullPath);
         ConnectionString = new SqliteConnectionStringBuilder
         {
             DataSource = FullPath,
-            Mode = SqliteOpenMode.ReadWrite,
+            Mode = ReadOnly ? SqliteOpenMode.ReadOnly : SqliteOpenMode.ReadWrite,
             ForeignKeys = true,
             Pooling = false
         }.ToString();

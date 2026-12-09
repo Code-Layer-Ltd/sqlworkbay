@@ -42,6 +42,7 @@ internal static partial class WindowChecks
                 await CheckQueryDocumentsAsync(TemporaryDirectory.FullName);
                 await CheckProductionRegressionsAsync(TemporaryDirectory.FullName);
                 CheckCredentialTargetChanges();
+                CheckNewConnectionProfile();
                 await CheckWorkspaceCustomizationAsync(TemporaryDirectory.FullName);
                 await CheckMdbWindowAsync(TemporaryDirectory.FullName);
                 await CheckSqliteWindowAsync(TemporaryDirectory.FullName);
@@ -982,7 +983,7 @@ internal static partial class WindowChecks
     private static async Task CheckResultEditAsync(MainWindow Window, QueryPane Query)
     {
         await ExecuteAsync(Window, Query, """
-            CREATE TEMPORARY TABLE sqlworkbay_ui_edit (id INT PRIMARY KEY, label VARCHAR(44), score INT);
+            CREATE TEMPORARY TABLE sqlworkbay_ui_edit (id INT PRIMARY KEY, label VARCHAR(44), score INT) CHARACTER SET utf8mb4;
             INSERT INTO sqlworkbay_ui_edit (id, label, score)
             WITH RECURSIVE ids AS (SELECT 1 AS id UNION ALL SELECT id + 1 FROM ids WHERE id < 501)
             SELECT id, CONCAT('row', id), 0 FROM ids LIMIT 501;
@@ -1051,7 +1052,9 @@ internal static partial class WindowChecks
                 {
                     string Sql = Dialog.ProposedSql.Text;
                     Program.Check(Sql.Contains($"SET `label` = '{FirstLabel}'") && Sql.Contains("`score` = 0007") &&
-                        Sql.Contains($"SET `label` = '{LastLabel}'") && !Sql.Contains("_utf8mb4") && !Sql.Contains("CONVERT(X'") &&
+                        Sql.Contains($"SET `label` = '{LastLabel}'") && !Sql.Contains("_utf8mb4") &&
+                        !Sql.Contains("CAST(") && !Sql.Contains("CONVERT(") &&
+                        Sql.Contains("AND `label` <=> 'row1'\r\n") && Sql.Contains("AND `label` <=> 'row501'\r\n") &&
                         Sql.Contains("WHERE `id` = 1") && Sql.Contains("WHERE `id` = 501") &&
                         Dialog.UpdateSummary.Text == "2 rows to update",
                         "Preview must group changes to the same primary-key row and show all updated rows.");

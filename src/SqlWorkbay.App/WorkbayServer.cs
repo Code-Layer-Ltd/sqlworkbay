@@ -10,7 +10,8 @@ internal sealed class WorkbayServer
     internal WorkbayServer(ConnectionRequest Request)
     {
         Preferences = Request.Preferences;
-        Provider = DatabaseProviders.Get(Preferences.Engine);
+        var EngineProvider = DatabaseProviders.Get(Preferences.Engine);
+        Provider = Preferences.ReadOnly ? EngineProvider.RestrictWriteFeatures() : EngineProvider;
         Connection = Provider.CreateConnection(Request);
     }
 
@@ -21,8 +22,9 @@ internal sealed class WorkbayServer
     internal string? Database { get; set; }
     internal string TargetName => Provider.UsesConnectionString && Preferences.Name is null && Database is { Length: > 0 } TargetDatabase
         ? TargetDatabase : Preferences.TargetName;
-    internal string ConnectionLabel => Provider.UsesConnectionString ? TargetName :
-        Preferences.ConnectionLabel(Preferences.IntegratedSecurity ? Environment.UserName : Preferences.User);
+    internal string AccessModeLabel => Preferences.ReadOnly ? " · Read-only" : "";
+    internal string ConnectionLabel => (Provider.UsesConnectionString ? TargetName :
+        Preferences.ConnectionLabel(Preferences.IntegratedSecurity ? Environment.UserName : Preferences.User)) + AccessModeLabel;
     internal ExplorerNode? Root { get; set; }
     internal Dictionary<string, ExplorerNode> DatabaseNodes { get; } = new(StringComparer.Ordinal);
     internal CancellationTokenSource? ExplorerLifetime { get; set; }

@@ -11,6 +11,7 @@
   <Project Path="src/SqlWorkbay.PostgreSql/SqlWorkbay.PostgreSql.csproj" />
   <Project Path="src/SqlWorkbay.ProviderContracts/SqlWorkbay.ProviderContracts.csproj" />
   <Project Path="src/SqlWorkbay.Providers/SqlWorkbay.Providers.csproj" />
+  <Project Path="src/SqlWorkbay.RdsData/SqlWorkbay.RdsData.csproj" />
   <Project Path="src/SqlWorkbay.Sqlite/SqlWorkbay.Sqlite.csproj" />
   <Project Path="src/SqlWorkbay.SqlServer/SqlWorkbay.SqlServer.csproj" />
   <Project Path="tests/SqlWorkbay.SmokeTests/SqlWorkbay.SmokeTests.csproj" />

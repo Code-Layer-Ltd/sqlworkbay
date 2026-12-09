@@ -32,7 +32,7 @@ public partial class QueryPane
         }
     }
     internal DatabaseEngine Engine { get; private set; }
-    internal DatabaseProvider Provider => DatabaseProviders.Get(Engine);
+    internal DatabaseProvider Provider => Server?.Provider ?? DatabaseProviders.Get(Engine);
     internal string EngineName => Provider.Name;
     internal Guid? ProfileId { get; private set; }
     internal string? Target { get; private set; }
@@ -66,7 +66,7 @@ public partial class QueryPane
         ProfileId = TargetServer.Preferences.ProfileId;
         Target = TargetServer.Preferences.Endpoint;
         RequireConnectionSelection = false;
-        ConnectionIdentity = WindowsCredentials.TargetFingerprint(TargetServer.Preferences);
+        ConnectionIdentity = TargetServer.Preferences.QueryTargetFingerprint;
         if (EditorControl is { } EditorValue)
         {
             EditorValue.Engine = Engine;

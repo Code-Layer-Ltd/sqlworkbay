@@ -73,7 +73,7 @@ internal sealed record SqlDialect(
 
 internal sealed record DatabaseProvider(
     DatabaseEngine Engine, string Name, ushort DefaultPort, SqlDialect Dialect, string Sample,
-    DatabaseFeatures Features, Func<ConnectionRequest, DatabaseConnection> CreateConnection,
+    DatabaseFeatures Features, Func<ConnectionRequest, DatabaseConnection> OpenConnection,
     bool WindowsAuthentication = false, string? FileFilter = null, string? ConnectionStringHint = null,
     bool DatabaseQualifier = false, bool AllowsDisabledTls = false, bool ReconnectToChangeDatabase = false,
     string? FixedSchema = null, bool SupportsSqlCompletion = true,
@@ -87,11 +87,28 @@ internal sealed record DatabaseProvider(
     IdentifierRules? CreateDatabaseNameRules = null, IdentifierRules? RenameObjectNameRules = null, string? DefaultEventSession = null,
     string? PreviewLimitHelp = null, bool SupportsSyntaxHighlighting = true,
     ResultEditingOptions? ResultEdits = null, Func<Exception, DatabaseOperationError?>? ClassifyError = null,
-    Func<Exception, bool>? IsMetadataError = null, DiagnosticsPresentation? Diagnostics = null)
+    Func<Exception, bool>? IsMetadataError = null, DiagnosticsPresentation? Diagnostics = null,
+    bool UsesRdsData = false, Func<string, CancellationToken, bool>? ValidateReadQuery = null)
 {
+    internal DatabaseConnection CreateConnection(ConnectionRequest Request)
+    {
+        var Connection = OpenConnection(Request);
+        return Request.Preferences.ReadOnly && Engine is not (DatabaseEngine.Mdb or DatabaseEngine.MongoDb)
+            ? new ReadOnlyConnection(Connection, Dialect, ValidateReadQuery) : Connection;
+    }
+
+    internal DatabaseProvider RestrictWriteFeatures() => this with
+    {
+        Features = Features & ~(DatabaseFeatures.ObjectChanges | DatabaseFeatures.TableDesigner |
+            DatabaseFeatures.ResultEditing | DatabaseFeatures.Security | DatabaseFeatures.DatabaseSecurity |
+            DatabaseFeatures.Profiler | DatabaseFeatures.EndUnknownTransaction),
+        Maintenance = null,
+        ResultEdits = null
+    };
+
     internal bool IsFile => FileFilter is not null;
     internal bool UsesConnectionString => ConnectionStringHint is not null;
-    internal bool HasServerFields => !IsFile && !UsesConnectionString;
+    internal bool HasServerFields => !IsFile && !UsesConnectionString && !UsesRdsData;
     internal QueryFileType FileType => QueryFile ?? QueryFileType.Sql;
     internal string PreviewMenuLabel => PreviewLabel ?? (Dialect.Preview is not null ? "Select Top _100 Rows" : "Open _SELECT");
     internal bool SupportsSqlFormatting => Dialect.Format is not null;

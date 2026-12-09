@@ -34,13 +34,15 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <Label Target="{Binding ElementName=ProfileInput}" Content="_Saved profile" />
+            <Label Target="{Binding ElementName=ProfileInput}" Content="P_rofile" />
             <ComboBox x:Name="ProfileInput" Grid.Column="1" MinHeight="28" Margin="0,0,0,7"
                       SelectionChanged="ChangeProfile" DisplayMemberPath="Name" />
             <Label Grid.Row="1" Target="{Binding ElementName=ProfileNameInput}" Content="Profile _name (optional)" />
-            <TextBox x:Name="ProfileNameInput" Grid.Row="1" Grid.Column="1" MaxLength="80" />
+            <TextBox x:Name="ProfileNameInput" Grid.Row="1" Grid.Column="1" MaxLength="80"
+                     ToolTip="Enter a name to save this profile when you connect." />
             <Label Grid.Row="2" Target="{Binding ElementName=EngineInput}" Content="_Engine" />
             <ComboBox x:Name="EngineInput" Grid.Row="2" Grid.Column="1" MinHeight="28" Margin="0,0,0,7"
                       SelectionChanged="ChangeEngine" DisplayMemberPath="Name" />
@@ -59,6 +61,17 @@
                          AutomationProperties.Name="Connection string" />
             <TextBlock x:Name="ConnectionStringHint" Grid.Row="4" Grid.Column="1" Margin="0,1,0,9"
                        Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" />
+            <Label x:Name="RdsClusterLabel" Grid.Row="3" Target="{Binding ElementName=RdsClusterInput}" Content="_Cluster ARN" />
+            <TextBox x:Name="RdsClusterInput" Grid.Row="3" Grid.Column="1" MaxLength="2048"
+                     ToolTip="ARN of the Aurora cluster with Data API enabled" />
+            <Label x:Name="RdsSecretLabel" Grid.Row="4" Target="{Binding ElementName=RdsSecretInput}" Content="Secret _ARN" />
+            <TextBox x:Name="RdsSecretInput" Grid.Row="4" Grid.Column="1" MaxLength="2048"
+                     ToolTip="ARN of the AWS Secrets Manager secret for the database login" />
+            <Label x:Name="RdsProfileLabel" Grid.Row="5" Target="{Binding ElementName=RdsProfileInput}" Content="AWS prof_ile (optional)" />
+            <TextBox x:Name="RdsProfileInput" Grid.Row="5" Grid.Column="1" />
+            <TextBlock x:Name="RdsProfileHint" Grid.Row="6" Grid.Column="1" Margin="0,1,0,9"
+                       Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap"
+                       Text="Leave the AWS profile blank to use the default AWS credential chain. The cluster ARN supplies the region." />
             <Label x:Name="PortLabel" Grid.Row="4" Target="{Binding ElementName=PortInput}" Content="_Port" />
             <TextBox x:Name="PortInput" Grid.Row="4" Grid.Column="1" MaxLength="5" />
             <Label x:Name="AuthenticationLabel" Grid.Row="5" Target="{Binding ElementName=AuthenticationInput}" Content="_Authentication" />
@@ -105,6 +118,9 @@
             <TextBox x:Name="CertificateNameInput" Grid.Row="10" Grid.Column="1" ToolTip="Expected TLS certificate host name" />
             <CheckBox x:Name="RememberPasswordInput" Grid.Row="11" Grid.Column="1"
                       Content="Save password in Windows Credential Manager" Margin="0,0,0,7" />
+            <CheckBox x:Name="ReadOnlyInput" Grid.Row="12" Grid.Column="1"
+                      Content="Read-only connection" Margin="0,0,0,7"
+                      ToolTip="Allow supported read queries and disable database changes in SQL Workbay" />
         </Grid>
         <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto" Margin="0,3,0,0"
                       Visibility="{Binding Visibility, ElementName=ValidationText}">

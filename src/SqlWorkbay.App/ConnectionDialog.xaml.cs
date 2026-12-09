@@ -10,9 +10,12 @@ namespace SqlWorkbay.App;
 
 public partial class ConnectionDialog : Window
 {
+    private sealed record ProfileChoice(string Name, ConnectionPreferences? Preferences, bool IsSaved = false);
+
     private bool Initializing;
     private ushort PreviousServerDefaultPort;
     private readonly string? ReconnectTarget;
+    private readonly ConnectionPreferences DefaultPreferences;
     private ConnectionPreferences? LoadedPreferences;
     private CancellationTokenSource? ConnectionAttempt;
     private bool PasswordFromProfile;
@@ -24,14 +27,22 @@ public partial class ConnectionDialog : Window
         Initializing = true;
         InitializeComponent();
         EngineInput.ItemsSource = DatabaseProviders.All;
-        ProfileInput.ItemsSource = Profiles ?? [];
-        if (Previous?.ProfileId is { } Id && Profiles?.FirstOrDefault(Profile => Profile.ProfileId == Id) is { } Saved)
-        {
-            ProfileInput.SelectedItem = Saved;
-        }
         var ProviderValue = DatabaseProviders.Get(SelectedEngine ?? DatabaseProviders.DefaultEngine);
-        Load(Previous ?? new ConnectionPreferences("localhost", ProviderValue.DefaultPort,
-            "", "", ConnectionTlsMode.VerifyIdentity, "", ProviderValue.Engine));
+        DefaultPreferences = new ConnectionPreferences("localhost", ProviderValue.DefaultPort,
+            "", "", ConnectionTlsMode.VerifyIdentity, "", ProviderValue.Engine);
+        var NewProfile = new ProfileChoice("New profile", null);
+        var Choices = new List<ProfileChoice> { NewProfile };
+        Choices.AddRange((Profiles ?? []).Select(Profile => new ProfileChoice(Profile.Name!, Profile, IsSaved: true)));
+        var Saved = Previous?.ProfileId is { } Id ? Choices.Find(Choice => Choice.Preferences?.ProfileId == Id) : null;
+        var Selected = Saved ?? NewProfile;
+        if (Saved is null && Previous is not null)
+        {
+            Selected = new ProfileChoice("Previous connection", Previous);
+            Choices.Insert(1, Selected);
+        }
+        ProfileInput.ItemsSource = Choices;
+        ProfileInput.SelectedItem = Selected;
+        Load(Previous ?? DefaultPreferences, Saved?.Preferences);
         Initializing = false;
         UpdateFields();
         PasswordInput.PasswordChanged += (_, _) =>
@@ -55,7 +66,7 @@ public partial class ConnectionDialog : Window
             DisplayStatus(StartupError);
         }
 
-        UIElement InitialField = Provider.UsesConnectionString ? ConnectionStringInput :
+        UIElement InitialField = Provider.UsesRdsData ? RdsClusterInput : Provider.UsesConnectionString ? ConnectionStringInput :
             Provider.IsFile ? FileInput : Previous is null || Integrated ? HostInput : PasswordInput;
         FocusManager.SetFocusedElement(this, InitialField);
         ContentRendered += (_, _) => Keyboard.Focus(InitialField);
@@ -66,7 +77,7 @@ public partial class ConnectionDialog : Window
     private DatabaseProvider Provider => (DatabaseProvider)EngineInput.SelectedItem;
     private bool Integrated => Provider.WindowsAuthentication && AuthenticationInput.SelectedIndex == 1;
 
-    private void Load(ConnectionPreferences Preferences)
+    private void Load(ConnectionPreferences Preferences, ConnectionPreferences? Saved = null)
     {
         LoadedPreferences = Preferences;
         ProfileNameInput.Text = Preferences.Name ?? "";
@@ -77,8 +88,9 @@ public partial class ConnectionDialog : Window
         HostInput.Text = Preferences.Host;
         PortInput.Text = Preferences.Port == 0 ? "" : Preferences.Port.ToString(CultureInfo.InvariantCulture);
         UserInput.Text = Preferences.User;
-        var Saved = (ProfileInput.ItemsSource as IEnumerable<ConnectionPreferences>)?
-            .FirstOrDefault(Item => Item.ProfileId == Preferences.ProfileId);
+        RdsClusterInput.Text = Preferences.RdsData?.ClusterArn ?? "";
+        RdsSecretInput.Text = Preferences.RdsData?.SecretArn ?? "";
+        RdsProfileInput.Text = Preferences.RdsData?.AwsProfile ?? "";
         string Secret = WindowsCredentials.Read(Preferences,
             AllowLegacy: Saved is null || WindowsCredentials.SameTarget(Saved, Preferences)) ?? "";
         PasswordInput.Password = Provider.UsesConnectionString ? "" : Secret;
@@ -90,16 +102,19 @@ public partial class ConnectionDialog : Window
         AuthenticationInput.SelectedIndex = Preferences.IntegratedSecurity ? 1 : 0;
         TlsInput.SelectedIndex = Preferences.DisableTls ? 2 : Preferences.TlsMode == ConnectionTlsMode.VerifyIdentity ? 0 : 1;
         RememberPasswordInput.IsChecked = Preferences.RememberPassword;
+        ReadOnlyInput.IsChecked = Preferences.ReadOnly;
     }
 
     private void ChangeProfile(object Sender, SelectionChangedEventArgs E)
     {
-        if (!Initializing && ProfileInput.SelectedItem is ConnectionPreferences Preferences)
+        if (!Initializing && ProfileInput.SelectedItem is ProfileChoice Choice)
         {
             Initializing = true;
-            Load(Preferences);
+            Load(Choice.Preferences ?? DefaultPreferences);
             Initializing = false;
             UpdateFields();
+            ValidationText.Text = "";
+            ValidationText.Visibility = Visibility.Collapsed;
         }
     }
 
@@ -158,10 +173,15 @@ public partial class ConnectionDialog : Window
         bool File = Provider.IsFile;
         bool ConnectionString = Provider.UsesConnectionString;
         bool ServerFields = Provider.HasServerFields;
+        bool RdsData = Provider.UsesRdsData;
         HostLabel.Content = Provider.HostOptions?.Label ?? "_Host";
         PortLabel.Content = Provider.DefaultPort == 0 ? "_TCP port (optional)" : "_Port";
         HostInput.Visibility = HostLabel.Visibility = PortInput.Visibility = PortLabel.Visibility =
-            DatabaseLabel.Visibility = DatabaseInput.Visibility = TlsLabel.Visibility = TlsInput.Visibility = Show(ServerFields);
+            TlsLabel.Visibility = TlsInput.Visibility = Show(ServerFields);
+        DatabaseLabel.Visibility = DatabaseInput.Visibility = Show(ServerFields || RdsData);
+        DatabaseLabel.Content = RdsData ? "_Database" : "_Database (optional)";
+        RdsClusterInput.Visibility = RdsClusterLabel.Visibility = RdsSecretInput.Visibility = RdsSecretLabel.Visibility =
+            RdsProfileInput.Visibility = RdsProfileLabel.Visibility = RdsProfileHint.Visibility = Show(RdsData);
         FileLabel.Visibility = FilePanel.Visibility = Show(File);
         ConnectionStringLabel.Visibility = ConnectionStringInput.Visibility = ConnectionStringHint.Visibility = Show(ConnectionString);
         ConnectionStringLabel.Content = Provider.ConnectionStringLabel;
@@ -268,8 +288,14 @@ public partial class ConnectionDialog : Window
     {
         string Name = ProfileNameInput.Text.Trim();
         string? ProfileName = Name.Length == 0 ? null : Name;
-        Guid? ProfileId = ProfileName is null ? null : ProfileInput.SelectedItem is ConnectionPreferences Saved &&
-            !Saved.Name!.Equals(Name, StringComparison.Ordinal) ? Guid.NewGuid() : LoadedPreferences?.ProfileId ?? Guid.NewGuid();
+        bool ReadOnly = ReadOnlyInput.IsChecked == true;
+        Guid? ProfileId = ProfileName is null ? null : ProfileInput.SelectedItem is ProfileChoice { IsSaved: true } Saved &&
+            !Saved.Name.Equals(Name, StringComparison.Ordinal) ? Guid.NewGuid() : LoadedPreferences?.ProfileId ?? Guid.NewGuid();
+
+        if (Provider.UsesRdsData)
+        {
+            return ReadRdsDataRequest(ProfileName, ProfileId, ReadOnly);
+        }
 
         if (Provider.UsesConnectionString)
         {
@@ -304,7 +330,7 @@ public partial class ConnectionDialog : Window
             }
             return new ConnectionRequest(new ConnectionPreferences("", 0, "", "", ConnectionTlsMode.VerifyIdentity, "",
                 Provider.Engine, Name: ProfileName, ProfileId: ProfileId, RememberPassword: SaveString,
-                DriverConnectionId: ConnectionId, ScopedCredential: SaveString), ConnectionString);
+                DriverConnectionId: ConnectionId, ScopedCredential: SaveString, ReadOnly: ReadOnly), ConnectionString);
         }
 
         if (Provider.IsFile)
@@ -316,7 +342,7 @@ public partial class ConnectionDialog : Window
                 return null;
             }
             return new ConnectionRequest(new ConnectionPreferences("", 0, "", "", ConnectionTlsMode.VerifyIdentity, "",
-                Provider.Engine, Name: ProfileName, ProfileId: ProfileId, FilePath: Path.GetFullPath(FilePath)), "");
+                Provider.Engine, Name: ProfileName, ProfileId: ProfileId, FilePath: Path.GetFullPath(FilePath), ReadOnly: ReadOnly), "");
         }
 
         string Host = HostInput.Text.Trim();
@@ -372,8 +398,39 @@ public partial class ConnectionDialog : Window
             VerifyIdentity || DisableTls ? ConnectionTlsMode.VerifyIdentity : ConnectionTlsMode.RequireEncryption, CaFile,
             Provider.Engine, Integrated,
             VerifyIdentity && Provider.SupportsCertificateName && CertificateNameInput.Text.Trim() is { Length: > 0 } CertificateName ? CertificateName : null,
-            ProfileName, ProfileId, Remember, DisableTls: DisableTls, ScopedCredential: Remember);
+            ProfileName, ProfileId, Remember, DisableTls: DisableTls, ScopedCredential: Remember, ReadOnly: ReadOnly);
         return new ConnectionRequest(Preferences, Integrated ? "" : PasswordInput.Password);
+    }
+
+    private ConnectionRequest? ReadRdsDataRequest(string? ProfileName, Guid? ProfileId, bool ReadOnly)
+    {
+        string ClusterArn = RdsClusterInput.Text.Trim();
+        if (!RdsDataSettings.ValidClusterArn(ClusterArn))
+        {
+            ShowValidation("Enter a valid Aurora DB cluster ARN.", RdsClusterInput);
+            return null;
+        }
+        string SecretArn = RdsSecretInput.Text.Trim();
+        if (!RdsDataSettings.ValidSecretArn(ClusterArn, SecretArn))
+        {
+            ShowValidation("Enter a Secrets Manager secret ARN in the same AWS partition and region as the cluster.", RdsSecretInput);
+            return null;
+        }
+        string Database = DatabaseInput.Text.Trim();
+        if (!RdsDataSettings.ValidDatabase(Database))
+        {
+            ShowValidation("Enter the database name (up to 64 characters).", DatabaseInput);
+            return null;
+        }
+        string AwsProfile = RdsProfileInput.Text.Trim();
+        if (!RdsDataSettings.ValidProfile(AwsProfile))
+        {
+            ShowValidation("Enter a valid AWS profile name.", RdsProfileInput);
+            return null;
+        }
+        var Settings = new RdsDataSettings(ClusterArn, SecretArn, AwsProfile.Length == 0 ? null : AwsProfile);
+        return new ConnectionRequest(new ConnectionPreferences("", 0, "", Database, ConnectionTlsMode.VerifyIdentity, "",
+            Provider.Engine, Name: ProfileName, ProfileId: ProfileId, RdsData: Settings, ReadOnly: ReadOnly), "");
     }
 
     private void ShowValidation(string Message, UIElement Input)

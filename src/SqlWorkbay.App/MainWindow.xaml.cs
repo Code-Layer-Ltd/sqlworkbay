@@ -306,7 +306,7 @@ public partial class MainWindow : Window
     private static bool MatchesTarget(QueryPane Pane, WorkbayServer Server) => !Pane.RequireConnectionSelection && Pane.Engine == Server.Engine &&
         (Pane.ProfileId is null || Pane.ProfileId == Server.Preferences.ProfileId) &&
         (Pane.Target is null || Pane.Target == Server.Preferences.Endpoint) &&
-        (Pane.ConnectionIdentity is null || Pane.ConnectionIdentity == WindowsCredentials.TargetFingerprint(Server.Preferences));
+        (Pane.ConnectionIdentity is null || Pane.ConnectionIdentity == Server.Preferences.QueryTargetFingerprint);
 
     private async Task<string?> SaveConnectionAsync(ConnectionRequest Request, CancellationToken Token)
     {
@@ -735,7 +735,7 @@ public partial class MainWindow : Window
         {
             var Matches = Entry.ConnectionIdentity is null ? [] : Servers.Where(Server => Server.Engine == Entry.Engine &&
                 Entry.Server == Server.Preferences.Endpoint && Entry.ProfileId == Server.Preferences.ProfileId &&
-                Entry.ConnectionIdentity == WindowsCredentials.TargetFingerprint(Server.Preferences)).Take(2).ToArray();
+                Entry.ConnectionIdentity == Server.Preferences.QueryTargetFingerprint).Take(2).ToArray();
             var Server = Matches is [var Match] ? Match : null;
             var Query = AddQuery(new QueryDraft(Guid.NewGuid(), ++QueryNumber, Entry.Sql, Engine: Entry.Engine, ProfileId: Entry.ProfileId,
                 Target: Entry.Server, Database: Entry.Database, RequireConnectionSelection: Server is null,
@@ -753,7 +753,7 @@ public partial class MainWindow : Window
         if (Settings.RecordQueryHistory && Query.Server is { } Server)
         {
             History.Record(Server.Preferences.Endpoint, Query.Session?.CurrentDatabase ?? Query.Database, Sql,
-                Server.Engine, Server.Preferences.ProfileId, Server.ConnectionLabel, WindowsCredentials.TargetFingerprint(Server.Preferences));
+                Server.Engine, Server.Preferences.ProfileId, Server.ConnectionLabel, Server.Preferences.QueryTargetFingerprint);
         }
     }
 
@@ -790,7 +790,7 @@ public partial class MainWindow : Window
     {
         CancelExplorerLoads(Catalog);
         Catalog.ExplorerLifetime = new CancellationTokenSource();
-        var TargetServer = new ExplorerNode($"{Catalog.Name} · {Catalog.TargetName}", ExplorerNodeKind.Server)
+        var TargetServer = new ExplorerNode($"{Catalog.Name} · {Catalog.TargetName}{Catalog.AccessModeLabel}", ExplorerNodeKind.Server)
         {
             IsExpanded = true,
             Server = Catalog

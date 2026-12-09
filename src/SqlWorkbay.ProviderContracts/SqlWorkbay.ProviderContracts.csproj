@@ -12,6 +12,7 @@
     <InternalsVisibleTo Include="SqlWorkbay.Odbc" />
     <InternalsVisibleTo Include="SqlWorkbay.OleDb" />
     <InternalsVisibleTo Include="SqlWorkbay.PostgreSql" />
+    <InternalsVisibleTo Include="SqlWorkbay.RdsData" />
     <InternalsVisibleTo Include="SqlWorkbay.Sqlite" />
     <InternalsVisibleTo Include="SqlWorkbay.SqlServer" />
   </ItemGroup>

@@ -13,10 +13,10 @@ public sealed class DbQuerySession(
     Func<string, bool>? RollsBack = null,
     Func<DbException, string, SqlTextSpan?>? LocateSyntaxError = null) : ITransactionSession
 {
-    private const int ColumnLimit = 256;
+    internal const int ColumnLimit = 256;
     private const int TextLimit = 2_048;
     private const int BinaryLimit = 128;
-    private const int RowsPerBatch = 64;
+    internal const int RowsPerBatch = 64;
     private const int BytesPerBatch = 2 * 1024 * 1024;
     private readonly SemaphoreSlim Gate = new(1, 1);
     private readonly string Database = TargetDatabase;
@@ -370,7 +370,7 @@ public sealed class DbQuerySession(
         }
     }
 
-    private static Cell FormatValue(object? Value) => Value switch
+    internal static Cell FormatValue(object? Value) => Value switch
     {
         null or DBNull => default,
         byte[] Binary => FormatBinary(Binary),
@@ -406,7 +406,7 @@ public sealed class DbQuerySession(
         return new("0x" + Convert.ToHexString(Binary[..Math.Min(Binary.Length, BinaryLimit)]) + (Shortened ? "…" : ""), Shortened);
     }
 
-    private readonly record struct Cell(string? Text, bool Truncated = false, string? Full = null, StoredStructuredValue? Stored = null);
+    internal readonly record struct Cell(string? Text, bool Truncated = false, string? Full = null, StoredStructuredValue? Stored = null);
 
     private sealed class CellBuffer(StructuredValueStore? Store)
     {

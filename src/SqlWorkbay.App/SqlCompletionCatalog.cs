@@ -69,6 +69,7 @@ internal sealed class SqlCompletionCatalog(WorkbayServer Server, IReadOnlyList<s
             {
                 0 => Database,
                 1 when Server.Provider.HasServerFields => Qualifiers[0],
+                1 when Server.Provider.UsesRdsData && FindName(Databases, Qualifiers[0]) is { } RdsDatabase => RdsDatabase,
                 1 when Server.Provider.FixedSchema?.Equals(Qualifiers[0], StringComparison.OrdinalIgnoreCase) == true => Database,
                 _ => null
             };
@@ -141,6 +142,10 @@ internal sealed class SqlCompletionCatalog(WorkbayServer Server, IReadOnlyList<s
         }
         bool Schemas = Server.Supports(DatabaseFeatures.Schemas);
         string? Target = Schemas || Server.Provider.IsFile ? Source.Database ?? Database : Source.Schema ?? Database;
+        if (Server.Provider.UsesRdsData && Target is not null)
+        {
+            Target = FindName(Databases, Target);
+        }
         return Target is null || (Server.Provider.DatabaseQualifier && Source.Table.StartsWith('#'))
             ? Task.FromResult<IReadOnlyList<CatalogColumn>>([]) :
             ReadCachedAsync(Columns, (Database: Target, Source.Schema, Source.Table),

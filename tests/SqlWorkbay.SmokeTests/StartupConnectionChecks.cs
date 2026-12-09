@@ -44,6 +44,57 @@ internal static partial class WindowChecks
         Console.WriteLine("PASS saved credentials are bound to their server and account");
     }
 
+    private static void CheckNewConnectionProfile()
+    {
+        var Profile = new ConnectionPreferences("first.invalid", 3307, "fixture", "demo", ConnectionTlsMode.RequireEncryption, "",
+            Name: "Fixture", ProfileId: Guid.NewGuid(), ReadOnly: true);
+        var Dialog = new ConnectionDialog(Profile, [Profile], StartupError: "Could not reconnect.");
+        try
+        {
+            Program.Check(Dialog.ProfileInput.SelectedIndex == 1 && Dialog.ReadRequest()?.Preferences.ProfileId == Profile.ProfileId,
+                "The dialog must open on the saved profile and retain its ID.");
+            Dialog.PasswordInput.Password = "synthetic smoke value";
+            Dialog.RememberPasswordInput.IsChecked = true;
+
+            Dialog.ProfileInput.SelectedIndex = 0;
+            Program.Check(Dialog.ProfileInput.Text == "New profile" && Dialog.ProfileNameInput.Text.Length == 0 &&
+                Dialog.HostInput.Text == "localhost" && Dialog.PortInput.Text == "3306" && Dialog.UserInput.Text.Length == 0 &&
+                Dialog.PasswordInput.Password.Length == 0 && Dialog.DatabaseInput.Text.Length == 0 && Dialog.TlsInput.SelectedIndex == 0 &&
+                Dialog.RememberPasswordInput.IsChecked == false && Dialog.ReadOnlyInput.IsChecked == false &&
+                Dialog.ValidationText.Visibility == Visibility.Collapsed,
+                "New profile must clear the previous connection and restore defaults.");
+            Dialog.UserInput.Text = "fixture";
+            Program.Check(Dialog.ReadRequest()?.Preferences is { ProfileId: null, Name: null },
+                "A new connection can be used without saving a profile.");
+            Dialog.ProfileNameInput.Text = Profile.Name!;
+            Program.Check(Dialog.ReadRequest()?.Preferences.ProfileId is { } NewId && NewId != Profile.ProfileId,
+                "A new profile must get its own ID even when it uses an existing name.");
+
+            Dialog.ProfileInput.SelectedIndex = 1;
+            Program.Check(Dialog.ReadRequest()?.Preferences.ProfileId == Profile.ProfileId && Dialog.HostInput.Text == Profile.Host,
+                "Selecting the saved profile again must restore its settings.");
+        }
+        finally
+        {
+            Dialog.Close();
+        }
+
+        var Previous = new ConnectionDialog(Profile with { ProfileId = null, Name = null }, SelectedEngine: DatabaseEngine.PostgreSql);
+        try
+        {
+            Program.Check(Previous.ProfileInput.Text == "Previous connection" && Previous.HostInput.Text == Profile.Host,
+                "An unnamed previous connection must still be prefilled.");
+            Previous.ProfileInput.SelectedIndex = 0;
+            Program.Check(Previous.HostInput.Text == "localhost" && Previous.PortInput.Text == "5432",
+                "New profile must also be available with no saved profiles and use the selected engine's defaults.");
+        }
+        finally
+        {
+            Previous.Close();
+        }
+        Console.WriteLine("PASS new profile resets the connection and keeps saved profiles available");
+    }
+
     private static async Task CheckStartupConnectionsAsync(string DirectoryPath)
     {
         string Workspace = Directory.CreateDirectory(Path.Combine(DirectoryPath, "startup-connections")).FullName;

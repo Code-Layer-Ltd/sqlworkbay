@@ -84,7 +84,7 @@ public sealed partial class MySqlResultEdit : IResultEdit
             }
             string Column = MySqlStatements.QuoteIdentifier(Edit.Target.Column);
             Assignments.Add($"{Column} = {Literal(Edit.EditColumn, Change.Value, UsePlainLiterals)}");
-            Predicates.Add(OriginalValuePredicate(Edit.EditColumn, Edit.OriginalValue, UsePlainLiterals));
+            Predicates.Add(OriginalValuePredicate(Edit.EditColumn, Edit.OriginalValue, UsePlainLiterals, UseColumnCollation: true));
         }
 
         string Update = $"UPDATE {Table}\r\nSET {string.Join(",\r\n    ", Assignments)}\r\n" +
@@ -148,13 +148,34 @@ public sealed partial class MySqlResultEdit : IResultEdit
         }
     }
 
-    internal static string OriginalValuePredicate(ResultEditColumn Column, string? Value, bool UsePlainLiterals = false)
+    internal static string OriginalValuePredicate(ResultEditColumn Column, string? Value, bool UsePlainLiterals = false,
+        bool UseColumnCollation = false)
     {
         string Name = MySqlStatements.QuoteIdentifier(Column.Name);
         string LiteralValue = Literal(Column, Value, UsePlainLiterals);
-        return Column.IsText && Value is not null
-            ? $"CAST(CONVERT({Name} USING utf8mb4) AS BINARY) <=> CAST({LiteralValue} AS BINARY)"
-            : $"{Name} <=> {LiteralValue}";
+        if (!Column.IsText || Value is null)
+        {
+            return $"{Name} <=> {LiteralValue}";
+        }
+
+        if (UsePlainLiterals && LiteralValue[0] == '\'')
+        {
+            if (UseColumnCollation)
+            {
+                return $"{Name} <=> {LiteralValue}";
+            }
+
+            // A binary literal compares bytes directly, so the column and literal must encode the value identically.
+            string? CharacterSet = Column.Collation?.Split('_', 2)[0];
+            if (CharacterSet is "utf8mb4" or "utf8mb3" or "utf8" ||
+                (CharacterSet is "latin1" or "ascii" && Value.All(char.IsAscii)))
+            {
+                // Explicit collation takes precedence over the column's collation.
+                return $"{Name} <=> _binary{LiteralValue} COLLATE `binary`";
+            }
+        }
+
+        return $"CAST(CONVERT({Name} USING utf8mb4) AS BINARY) <=> CAST({LiteralValue} AS BINARY)";
     }
 
     internal static string Literal(ResultEditColumn Column, string? Value, bool UsePlainLiterals = false)

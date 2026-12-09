@@ -6,6 +6,7 @@ using SqlWorkbay.MySql;
 using SqlWorkbay.Odbc;
 using SqlWorkbay.OleDb;
 using SqlWorkbay.PostgreSql;
+using SqlWorkbay.RdsData;
 using SqlWorkbay.Sqlite;
 using SqlWorkbay.SqlServer;
 
@@ -19,13 +20,16 @@ internal static class DatabaseProviders
     [
         MySqlProvider.Definition,
         MariaDbProvider.Definition,
-        SqlServerProvider.Definition,
+        SqlServerProvider.Definition with { ValidateReadQuery = SqlServerLanguage.IsSingleReadQuery },
         MdbProvider.Definition,
-        OdbcProvider.Definition,
-        OleDbProvider.Definition,
+        OdbcProvider.Definition with { ValidateReadQuery = SqlServerLanguage.IsSingleReadQuery },
+        OleDbProvider.Definition with { ValidateReadQuery = SqlServerLanguage.IsSingleReadQuery },
         PostgreSqlProvider.Definition,
         SqliteProvider.Definition,
-        MongoDbProvider.Definition
+        MongoDbProvider.Definition,
+        RdsDataProvider.Create(PostgreSqlProvider.Definition, (Sql, _) => PostgreSqlEditorLanguage.RequiresConfirmation(Sql),
+            PostgreSqlEditorLanguage.BoundedPreviewSql),
+        RdsDataProvider.Create(MySqlProvider.Definition, MySqlUpdateGuard.RequiresConfirmation)
     ]);
 
     private static readonly Dictionary<DatabaseEngine, DatabaseProvider> ByEngine =

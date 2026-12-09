@@ -26,6 +26,13 @@ public static partial class SqlServerLanguage
         FindBatches(Sql, FirstLine).Select(Batch =>
             new SqlServerBatch(Sql[Batch.Span.Start..Batch.Span.End], Batch.FirstLine, Batch.Repeat) { SourceStart = Batch.Span.Start }).ToArray();
 
+    internal static bool IsSingleReadQuery(string Sql, CancellationToken Token)
+    {
+        var Script = new TSql170Parser(initialQuotedIdentifiers: true).Parse(new StringReader(Sql), out var Errors);
+        Token.ThrowIfCancellationRequested();
+        return Errors.Count == 0 && Script is TSqlScript { Batches: [{ Statements: [SelectStatement { Into: null }] }] };
+    }
+
     internal static SqlDiagnostic? FindSyntaxError(string Sql, CancellationToken Token)
     {
         var Parser = new TSql170Parser(initialQuotedIdentifiers: true);

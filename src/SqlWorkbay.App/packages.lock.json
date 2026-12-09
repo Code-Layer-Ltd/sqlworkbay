@@ -2,6 +2,51 @@
   "version": 1,
   "dependencies": {
     "net11.0-windows7.0": {
+      "AWSSDK.Core": {
+        "type": "Transitive",
+        "resolved": "4.1.2",
+        "contentHash": "AGRWhHs2x2m8f7DdghQ28whJ8zPFljwpFFJgNkKzuN3g2aXy3CuFZay/ewGuTSYkEL1lk+U5XgOIvMqaOW++Ag==",
+        "dependencies": {
+          "AWSSDK.Extensions.Numerics": "[4.1.0, 5.0.0)"
+        }
+      },
+      "AWSSDK.Extensions.Numerics": {
+        "type": "Transitive",
+        "resolved": "4.1.0",
+        "contentHash": "hhoiXT1aUyVgIiQbQoqG3L1EEneqXDh2GKyH5izUlO6Rzi9GAAi8S6mlLiVwow23+EGg77zHjdmUi+ia3RSUTg=="
+      },
+      "AWSSDK.RDSDataService": {
+        "type": "Transitive",
+        "resolved": "4.1.0.4",
+        "contentHash": "KG/e5y4NiSXemZv/b32zFiVf7QpWY9megLhpXqcE7MuQ4mCCBGAakmbt7yPlSJrps5lXMHX/E+H1HzKZQpEIjw==",
+        "dependencies": {
+          "AWSSDK.Core": "[4.1.2, 5.0.0)"
+        }
+      },
+      "AWSSDK.SecurityToken": {
+        "type": "Transitive",
+        "resolved": "4.1.1.1",
+        "contentHash": "kPtMCvLbVqG/vwsdXwNlwVTkxNcfIBh9MnXacfv8rrdZaZrbLCxRqdGCdGY2Ccc08ySqkwThMLHKu6jUyA88OA==",
+        "dependencies": {
+          "AWSSDK.Core": "[4.1.1.2, 5.0.0)"
+        }
+      },
+      "AWSSDK.SSO": {
+        "type": "Transitive",
+        "resolved": "4.1.0.5",
+        "contentHash": "n6BRYjkEhMEt/9TiMMBIe7csZXPuiKlNo2Q0Z10FnNXW2I9nd3yxKtEjWKrF3Yby56eQTOtDICi/7Jg54Pctag==",
+        "dependencies": {
+          "AWSSDK.Core": "[4.1.2, 5.0.0)"
+        }
+      },
+      "AWSSDK.SSOOIDC": {
+        "type": "Transitive",
+        "resolved": "4.1.0.5",
+        "contentHash": "Q+hYVR8tEVJ7yITRvF/7VKFLrEXqW2Cs2A2AfwZ8FyyWx/dM/60uN3BLkNHnyRrQ92ykq4Q7lVH44xEPVMT/Hw==",
+        "dependencies": {
+          "AWSSDK.Core": "[4.1.2, 5.0.0)"
+        }
+      },
       "DnsClient": {
         "type": "Transitive",
         "resolved": "1.6.1",
@@ -175,56 +220,56 @@
       "sqlworkbay.drivers": {
         "type": "Project",
         "dependencies": {
-          "SqlWorkbay.Core": "[0.1.1, )",
-          "SqlWorkbay.ProviderContracts": "[0.1.1, )"
+          "SqlWorkbay.Core": "[0.2.1, )",
+          "SqlWorkbay.ProviderContracts": "[0.2.1, )"
         }
       },
       "sqlworkbay.mariadb": {
         "type": "Project",
         "dependencies": {
-          "SqlWorkbay.Core": "[0.1.1, )",
-          "SqlWorkbay.MySql": "[0.1.1, )",
-          "SqlWorkbay.ProviderContracts": "[0.1.1, )"
+          "SqlWorkbay.Core": "[0.2.1, )",
+          "SqlWorkbay.MySql": "[0.2.1, )",
+          "SqlWorkbay.ProviderContracts": "[0.2.1, )"
         }
       },
       "sqlworkbay.mdb": {
         "type": "Project",
         "dependencies": {
-          "SqlWorkbay.Core": "[0.1.1, )",
-          "SqlWorkbay.ProviderContracts": "[0.1.1, )"
+          "SqlWorkbay.Core": "[0.2.1, )",
+          "SqlWorkbay.ProviderContracts": "[0.2.1, )"
         }
       },
       "sqlworkbay.mongodb": {
         "type": "Project",
         "dependencies": {
           "MongoDB.Driver": "[3.14.1, )",
-          "SqlWorkbay.Core": "[0.1.1, )",
-          "SqlWorkbay.ProviderContracts": "[0.1.1, )"
+          "SqlWorkbay.Core": "[0.2.1, )",
+          "SqlWorkbay.ProviderContracts": "[0.2.1, )"
         }
       },
       "sqlworkbay.mysql": {
         "type": "Project",
         "dependencies": {
           "MySqlConnector": "[3.0.0, )",
-          "SqlWorkbay.Core": "[0.1.1, )",
-          "SqlWorkbay.ProviderContracts": "[0.1.1, )"
+          "SqlWorkbay.Core": "[0.2.1, )",
+          "SqlWorkbay.ProviderContracts": "[0.2.1, )"
         }
       },
       "sqlworkbay.odbc": {
         "type": "Project",
         "dependencies": {
-          "SqlWorkbay.Core": "[0.1.1, )",
-          "SqlWorkbay.Drivers": "[0.1.1, )",
-          "SqlWorkbay.ProviderContracts": "[0.1.1, )",
+          "SqlWorkbay.Core": "[0.2.1, )",
+          "SqlWorkbay.Drivers": "[0.2.1, )",
+          "SqlWorkbay.ProviderContracts": "[0.2.1, )",
           "System.Data.Odbc": "[11.0.0, )"
         }
       },
       "sqlworkbay.oledb": {
         "type": "Project",
         "dependencies": {
-          "SqlWorkbay.Core": "[0.1.1, )",
-          "SqlWorkbay.Drivers": "[0.1.1, )",
-          "SqlWorkbay.ProviderContracts": "[0.1.1, )",
+          "SqlWorkbay.Core": "[0.2.1, )",
+          "SqlWorkbay.Drivers": "[0.2.1, )",
+          "SqlWorkbay.ProviderContracts": "[0.2.1, )",
           "System.Data.OleDb": "[11.0.0, )"
         }
       },
@@ -232,38 +277,50 @@
         "type": "Project",
         "dependencies": {
           "Npgsql": "[11.0.0, )",
-          "SqlWorkbay.Core": "[0.1.1, )",
-          "SqlWorkbay.ProviderContracts": "[0.1.1, )"
+          "SqlWorkbay.Core": "[0.2.1, )",
+          "SqlWorkbay.ProviderContracts": "[0.2.1, )"
         }
       },
       "sqlworkbay.providercontracts": {
         "type": "Project",
         "dependencies": {
-          "SqlWorkbay.Core": "[0.1.1, )"
+          "SqlWorkbay.Core": "[0.2.1, )"
         }
       },
       "sqlworkbay.providers": {
         "type": "Project",
         "dependencies": {
-          "SqlWorkbay.Core": "[0.1.1, )",
-          "SqlWorkbay.MariaDb": "[0.1.1, )",
-          "SqlWorkbay.Mdb": "[0.1.1, )",
-          "SqlWorkbay.MongoDb": "[0.1.1, )",
-          "SqlWorkbay.MySql": "[0.1.1, )",
-          "SqlWorkbay.Odbc": "[0.1.1, )",
-          "SqlWorkbay.OleDb": "[0.1.1, )",
-          "SqlWorkbay.PostgreSql": "[0.1.1, )",
-          "SqlWorkbay.ProviderContracts": "[0.1.1, )",
-          "SqlWorkbay.SqlServer": "[0.1.1, )",
-          "SqlWorkbay.Sqlite": "[0.1.1, )"
+          "SqlWorkbay.Core": "[0.2.1, )",
+          "SqlWorkbay.MariaDb": "[0.2.1, )",
+          "SqlWorkbay.Mdb": "[0.2.1, )",
+          "SqlWorkbay.MongoDb": "[0.2.1, )",
+          "SqlWorkbay.MySql": "[0.2.1, )",
+          "SqlWorkbay.Odbc": "[0.2.1, )",
+          "SqlWorkbay.OleDb": "[0.2.1, )",
+          "SqlWorkbay.PostgreSql": "[0.2.1, )",
+          "SqlWorkbay.ProviderContracts": "[0.2.1, )",
+          "SqlWorkbay.RdsData": "[0.2.1, )",
+          "SqlWorkbay.SqlServer": "[0.2.1, )",
+          "SqlWorkbay.Sqlite": "[0.2.1, )"
+        }
+      },
+      "sqlworkbay.rdsdata": {
+        "type": "Project",
+        "dependencies": {
+          "AWSSDK.RDSDataService": "[4.1.0.4, )",
+          "AWSSDK.SSO": "[4.1.0.5, )",
+          "AWSSDK.SSOOIDC": "[4.1.0.5, )",
+          "AWSSDK.SecurityToken": "[4.1.1.1, )",
+          "SqlWorkbay.Core": "[0.2.1, )",
+          "SqlWorkbay.ProviderContracts": "[0.2.1, )"
         }
       },
       "sqlworkbay.sqlite": {
         "type": "Project",
         "dependencies": {
           "Microsoft.Data.Sqlite": "[11.0.0, )",
-          "SqlWorkbay.Core": "[0.1.1, )",
-          "SqlWorkbay.ProviderContracts": "[0.1.1, )"
+          "SqlWorkbay.Core": "[0.2.1, )",
+          "SqlWorkbay.ProviderContracts": "[0.2.1, )"
         }
       },
       "sqlworkbay.sqlserver": {
@@ -271,8 +328,8 @@
         "dependencies": {
           "Microsoft.Data.SqlClient": "[8.0.0, )",
           "Microsoft.SqlServer.TransactSql.ScriptDom": "[180.154.0, )",
-          "SqlWorkbay.Core": "[0.1.1, )",
-          "SqlWorkbay.ProviderContracts": "[0.1.1, )"
+          "SqlWorkbay.Core": "[0.2.1, )",
+          "SqlWorkbay.ProviderContracts": "[0.2.1, )"
         }
       }
     },

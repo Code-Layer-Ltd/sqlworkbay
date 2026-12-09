@@ -49,6 +49,8 @@ internal static partial class Program
                 CheckCurrentStatements();
                 CheckLiveSyntax();
                 await CheckDriverSessionsAsync();
+                await CheckRdsDataAsync();
+                await CheckReadOnlyConnectionsAsync();
                 CheckDesignerColumnParts();
                 await CheckExplainParsingAsync();
                 CheckPlanComparison();
@@ -585,7 +587,7 @@ internal static partial class Program
             CREATE TEMPORARY TABLE sqlworkbay_edit_sample (
                 tenant_id INT, row_id BIGINT UNSIGNED, label VARCHAR(100), next_attempt DATETIME,
                 PRIMARY KEY (tenant_id, row_id)
-            ) CHARACTER SET utf8mb4;
+            ) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
             INSERT INTO sqlworkbay_edit_sample VALUES (1, 18446744073709551615, 'original', '2026-01-02 03:04:05'),
                 (2, 18446744073709551615, 'original', NULL);
             """, Token);
@@ -594,9 +596,11 @@ internal static partial class Program
         var Origins = Updates.OfType<ResultStarted>().Single().Origins!;
         var Row = Updates.OfType<RowsReceived>().Single().Rows.Single();
         var Edit = await Session.PrepareResultEditAsync(Origins, Row, 2, Token);
+        string TextSql = Edit.BuildSql("It's updated");
         Check(Edit.AllowsNull && Edit.OriginalValue == "original" &&
-            Edit.BuildSql("It's updated").Contains("SET `label` = 'It''s updated'", StringComparison.Ordinal),
-            "The proposal must use ordinary quotes, escape apostrophes, and identify the physical column.");
+            TextSql.Contains("SET `label` = 'It''s updated'", StringComparison.Ordinal) &&
+            TextSql.Contains("AND `label` <=> 'original'\r\n", StringComparison.Ordinal),
+            "The proposal must quote ordinary text and compare the original value with the column's collation.");
 
         var DateEdit = await Session.PrepareResultEditAsync(Origins, Row, 3, Token);
         const string NextAttempt = "2026-01-02 03:05:06";
@@ -606,8 +610,10 @@ internal static partial class Program
             "The datetime assignment and stale-value predicate must use plain quoted literals.");
         Check(await Session.ApplyResultEditAsync(DateEdit, NextAttempt, Token) == 1, "The datetime proposal must update one row.");
 
+        await ExecuteAsync(Session, "UPDATE sqlworkbay_edit_sample SET label = 'Original ' WHERE tenant_id = 1", Token);
         const string Changed = "O'Brien \\ 💾";
-        Check(await Session.ApplyResultEditAsync(Edit, Changed, Token) == 1, "The complete composite key must target one row.");
+        Check(await Session.ApplyResultEditAsync(Edit, Changed, Token) == 1,
+            "The complete composite key must target one row, and the original value must match under the column's collation.");
         var (_, Current) = await ExecuteAsync(Session, Select, Token);
         var UpdatedRow = Current.OfType<RowsReceived>().Single().Rows.Single();
         Check(UpdatedRow[2] == Changed, "The update must preserve apostrophes, backslashes, and Unicode.");

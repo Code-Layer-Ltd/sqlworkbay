@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net11.0": {
+      "AWSSDK.RDSDataService": {
+        "type": "Direct",
+        "requested": "[4.1.0.4, )",
+        "resolved": "4.1.0.4",
+        "contentHash": "KG/e5y4NiSXemZv/b32zFiVf7QpWY9megLhpXqcE7MuQ4mCCBGAakmbt7yPlSJrps5lXMHX/E+H1HzKZQpEIjw==",
+        "dependencies": {
+          "AWSSDK.Core": "[4.1.2, 5.0.0)"
+        }
+      },
+      "AWSSDK.SecurityToken": {
+        "type": "Direct",
+        "requested": "[4.1.1.1, )",
+        "resolved": "4.1.1.1",
+        "contentHash": "kPtMCvLbVqG/vwsdXwNlwVTkxNcfIBh9MnXacfv8rrdZaZrbLCxRqdGCdGY2Ccc08ySqkwThMLHKu6jUyA88OA==",
+        "dependencies": {
+          "AWSSDK.Core": "[4.1.1.2, 5.0.0)"
+        }
+      },
+      "AWSSDK.SSO": {
+        "type": "Direct",
+        "requested": "[4.1.0.5, )",
+        "resolved": "4.1.0.5",
+        "contentHash": "n6BRYjkEhMEt/9TiMMBIe7csZXPuiKlNo2Q0Z10FnNXW2I9nd3yxKtEjWKrF3Yby56eQTOtDICi/7Jg54Pctag==",
+        "dependencies": {
+          "AWSSDK.Core": "[4.1.2, 5.0.0)"
+        }
+      },
+      "AWSSDK.SSOOIDC": {
+        "type": "Direct",
+        "requested": "[4.1.0.5, )",
+        "resolved": "4.1.0.5",
+        "contentHash": "Q+hYVR8tEVJ7yITRvF/7VKFLrEXqW2Cs2A2AfwZ8FyyWx/dM/60uN3BLkNHnyRrQ92ykq4Q7lVH44xEPVMT/Hw==",
+        "dependencies": {
+          "AWSSDK.Core": "[4.1.2, 5.0.0)"
+        }
+      },
+      "AWSSDK.Core": {
+        "type": "Transitive",
+        "resolved": "4.1.2",
+        "contentHash": "AGRWhHs2x2m8f7DdghQ28whJ8zPFljwpFFJgNkKzuN3g2aXy3CuFZay/ewGuTSYkEL1lk+U5XgOIvMqaOW++Ag==",
+        "dependencies": {
+          "AWSSDK.Extensions.Numerics": "[4.1.0, 5.0.0)"
+        }
+      },
+      "AWSSDK.Extensions.Numerics": {
+        "type": "Transitive",
+        "resolved": "4.1.0",
+        "contentHash": "hhoiXT1aUyVgIiQbQoqG3L1EEneqXDh2GKyH5izUlO6Rzi9GAAi8S6mlLiVwow23+EGg77zHjdmUi+ia3RSUTg=="
+      },
+      "sqlworkbay.core": {
+        "type": "Project"
+      },
+      "sqlworkbay.providercontracts": {
+        "type": "Project",
+        "dependencies": {
+          "SqlWorkbay.Core": "[0.2.1, )"
+        }
+      }
+    },
+    "net11.0/win-x64": {}
+  }
+}

@@ -16,7 +16,8 @@ internal sealed class PostgreSqlDatabaseConnection : DatabaseConnection
             Database = Preferences.Database,
             TlsMode = Preferences.DisableTls ? PostgreSqlTlsMode.Disable :
                 Preferences.TlsMode == ConnectionTlsMode.VerifyIdentity ? PostgreSqlTlsMode.VerifyFull : PostgreSqlTlsMode.Require,
-            RootCertificate = Preferences.CaCertificateFile
+            RootCertificate = Preferences.CaCertificateFile,
+            ReadOnly = Preferences.ReadOnly
         };
         Catalog = new PostgreSqlCatalog(Options);
     }
