@@ -40,12 +40,28 @@
             <Label Target="{Binding ElementName=ProfileInput}" Content="P_rofile" />
             <ComboBox x:Name="ProfileInput" Grid.Column="1" MinHeight="28" Margin="0,0,0,7"
                       SelectionChanged="ChangeProfile" DisplayMemberPath="Name" />
-            <Label Grid.Row="1" Target="{Binding ElementName=ProfileNameInput}" Content="Profile _name (optional)" />
-            <TextBox x:Name="ProfileNameInput" Grid.Row="1" Grid.Column="1" MaxLength="80"
-                     ToolTip="Enter a name to save this profile when you connect." />
-            <Label Grid.Row="2" Target="{Binding ElementName=EngineInput}" Content="_Engine" />
-            <ComboBox x:Name="EngineInput" Grid.Row="2" Grid.Column="1" MinHeight="28" Margin="0,0,0,7"
+            <Label Grid.Row="1" Target="{Binding ElementName=EngineInput}" Content="_Engine" />
+            <ComboBox x:Name="EngineInput" Grid.Row="1" Grid.Column="1" MinHeight="28" Margin="0,0,0,7"
                       SelectionChanged="ChangeEngine" DisplayMemberPath="Name" />
+            <Label Grid.Row="2" Target="{Binding ElementName=ProfileNameInput}" Content="Profile _name (optional)" />
+            <Grid Grid.Row="2" Grid.Column="1">
+                <TextBox x:Name="ProfileNameInput" MaxLength="80"
+                         ToolTip="Enter a name to save this profile when you connect." />
+                <TextBlock x:Name="ProfileNamePlaceholder" Text="{Binding SelectedItem.Name, ElementName=EngineInput}"
+                           Margin="7,0,7,7" VerticalAlignment="Center" IsHitTestVisible="False"
+                           Foreground="{DynamicResource SecondaryInk}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Text, ElementName=ProfileNameInput}" Value="">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
             <Label x:Name="HostLabel" Grid.Row="3" Target="{Binding ElementName=HostInput}" Content="_Host" />
             <TextBox x:Name="HostInput" Grid.Row="3" Grid.Column="1" Text="localhost" />
             <Label x:Name="FileLabel" Grid.Row="3" Target="{Binding ElementName=FileInput}" Content="Database _file" />

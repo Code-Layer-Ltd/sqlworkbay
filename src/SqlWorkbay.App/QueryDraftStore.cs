@@ -78,10 +78,10 @@ internal sealed class QueryDraftStore(string DirectoryPath) : IDisposable
 
         Workspace = Current[0].Lease;
         Retired.AddRange(Recovered.Select(Item => Item.Lease).Where(LeaseArgument => LeaseArgument != Workspace));
-        return Current[0].Snapshot with
+        return OmitEmptyQueries(Current[0].Snapshot with
         {
             Documents = Current.SelectMany(Item => Item.Snapshot.Documents).DistinctBy(Document => Document.Id).ToArray()
-        };
+        });
     }
 
     internal async Task SaveAsync(QueryWorkspace Snapshot)
@@ -95,6 +95,7 @@ internal sealed class QueryDraftStore(string DirectoryPath) : IDisposable
         }
 
         // Record replacements in the new snapshot before removing any older copies.
+        Snapshot = OmitEmptyQueries(Snapshot);
         await SnapshotFile(Workspace.Path).SaveAsync(Snapshot with { Superseded = Retired.Select(LeaseArgument => LeaseArgument.Id).ToArray() },
             CancellationToken.None).ConfigureAwait(false);
         for (int I = Retired.Count - 1; I >= 0; I--)
@@ -123,6 +124,16 @@ internal sealed class QueryDraftStore(string DirectoryPath) : IDisposable
     }
 
     private static LocalJsonFile<QueryWorkspace> SnapshotFile(string Path) => new(Path, JsonOptions, SizeLimit: int.MaxValue);
+
+    private static QueryWorkspace OmitEmptyQueries(QueryWorkspace Snapshot)
+    {
+        var Documents = Snapshot.Documents.Where(Document => Document.File is not null || !string.IsNullOrWhiteSpace(Document.Sql)).ToArray();
+        return Snapshot with
+        {
+            Documents = Documents,
+            ActiveDocument = Documents.Any(Document => Document.Id == Snapshot.ActiveDocument) ? Snapshot.ActiveDocument : null
+        };
+    }
 
     private static bool IsValidFile(SqlFileReference File) =>
         File.Path is not null && Path.IsPathFullyQualified(File.Path) && Enum.IsDefined(File.Encoding) &&

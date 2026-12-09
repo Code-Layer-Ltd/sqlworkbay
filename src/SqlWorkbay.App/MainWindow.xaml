@@ -524,6 +524,9 @@
                             <ToolBarTray Background="Transparent" IsLocked="True">
                                 <ToolBar Background="Transparent" BorderThickness="0" Padding="4,1"
                                          AutomationProperties.Name="Object Explorer toolbar">
+                                    <Button x:Name="ExplorerConnectButton" Content="{StaticResource ConnectIcon}" Style="{StaticResource ToolbarIconAction}"
+                                            Command="{x:Static local:MainWindow.ConnectCommand}" CommandTarget="{Binding RelativeSource={RelativeSource AncestorType=Window}}"
+                                            AutomationProperties.Name="Connect to Database" ToolTip="Connect to Database" />
                                     <Button x:Name="RefreshButton" Content="{StaticResource RefreshIcon}" Style="{StaticResource ToolbarIconAction}"
                                             AutomationProperties.Name="Refresh Object Explorer" ToolTip="Refresh Object Explorer" Click="RefreshExplorerAsync" />
                                     <Button x:Name="InsertSelectButton" Content="{StaticResource InsertSqlIcon}" Style="{StaticResource ToolbarIconAction}"

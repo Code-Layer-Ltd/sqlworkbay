@@ -256,8 +256,46 @@ internal static partial class WindowChecks
         }
         Program.Check(Conflict && await File.ReadAllTextAsync(CloseWithSave) == "SELECT 'changed elsewhere';",
             "Save must preserve an external change to the original file.");
+        await CheckEmptyQueryRecoveryAsync(Path.Combine(DirectoryPath, "empty-queries"));
         await CheckConcurrentDraftRecoveryAsync(Path.Combine(DirectoryPath, "concurrent-drafts"));
         Console.WriteLine("PASS SQL files, close decisions, debounced drafts, and recovery across restarts");
+    }
+
+    private static async Task CheckEmptyQueryRecoveryAsync(string DirectoryPath)
+    {
+        string Settings = Path.Combine(DirectoryPath, "connection.json");
+        string Recovery = Directory.CreateDirectory(Path.Combine(DirectoryPath, "query-drafts")).FullName;
+        string EmptyFile = Path.Combine(DirectoryPath, "empty.sql");
+        await File.WriteAllTextAsync(EmptyFile, "");
+        var Blank = new QueryDraft(Guid.NewGuid(), 1, "", Title: "Blank", IsPinned: true);
+        var Whitespace = new QueryDraft(Guid.NewGuid(), 2, " \r\n\t");
+        var Notes = new QueryDraft(Guid.NewGuid(), 3, "-- notes for the next session");
+        var Snapshot = new LocalJsonFile<QueryWorkspace>(Path.Combine(Recovery, $"workspace-{Guid.NewGuid():N}.json"));
+        await Snapshot.SaveAsync(new QueryWorkspace(Blank.Id, [Blank, Whitespace, Notes]), CancellationToken.None);
+
+        var Window = CreateWindow(Settings);
+        try
+        {
+            Window.Show();
+            var Tabs = Find<TabControl>(Window, "QueryTabs");
+            Program.Check(Tabs.Items.Count == 1 && GetActiveQuery(Window).DocumentId == Notes.Id,
+                "Older snapshots must skip blank tabs and select the first remaining query.");
+
+            await Window.OpenQueryFilesAsync([EmptyFile]);
+            MainWindow.NewQueryCommand.Execute(null, Window);
+            MainWindow.NewQueryCommand.Execute(null, Window);
+            GetActiveQuery(Window).Editor.Text = " \r\n\t";
+            Program.Check(Tabs.Items.Count == 4, "Empty tabs must remain open until the workspace closes.");
+        }
+        finally
+        {
+            await CloseAsync(Window);
+        }
+
+        Program.Check(Snapshot.Load() is { ActiveDocument: null, Documents: [var SavedNotes, var SavedFile] } &&
+            SavedNotes.Id == Notes.Id && SavedNotes.Sql == Notes.Sql && SavedFile.Sql.Length == 0 && SavedFile.File?.Path == EmptyFile,
+            "The saved workspace must retain notes and empty files while omitting blank scratch queries.");
+        Console.WriteLine("PASS blank scratch queries are omitted from draft saves and recovery");
     }
 
     private static async Task CheckConcurrentDraftRecoveryAsync(string DirectoryPath)

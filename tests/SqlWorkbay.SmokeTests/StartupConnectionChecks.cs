@@ -53,6 +53,8 @@ internal static partial class WindowChecks
         {
             Program.Check(Dialog.ProfileInput.SelectedIndex == 1 && Dialog.ReadRequest()?.Preferences.ProfileId == Profile.ProfileId,
                 "The dialog must open on the saved profile and retain its ID.");
+            Program.Check(Dialog.ProfileNamePlaceholder.Visibility == Visibility.Collapsed,
+                "A saved profile name must hide the placeholder.");
             Dialog.PasswordInput.Password = "synthetic smoke value";
             Dialog.RememberPasswordInput.IsChecked = true;
 
@@ -66,8 +68,17 @@ internal static partial class WindowChecks
             Dialog.UserInput.Text = "fixture";
             Program.Check(Dialog.ReadRequest()?.Preferences is { ProfileId: null, Name: null },
                 "A new connection can be used without saving a profile.");
+            Program.Check(Dialog.ProfileNamePlaceholder.Visibility == Visibility.Visible &&
+                Dialog.ProfileNamePlaceholder.Text == DatabaseProviders.NameFor(DatabaseEngine.MySql),
+                "An empty profile name must display the selected engine as its placeholder.");
+            Dialog.EngineInput.SelectedItem = DatabaseProviders.Get(DatabaseEngine.PostgreSql);
+            Program.Check(Dialog.ProfileNamePlaceholder.Text == DatabaseProviders.NameFor(DatabaseEngine.PostgreSql) &&
+                Dialog.ReadRequest()?.Preferences is { ProfileId: null, Name: null },
+                "Switching engines must update the placeholder without filling in a profile name.");
+            Dialog.EngineInput.SelectedItem = DatabaseProviders.Get(DatabaseEngine.MySql);
             Dialog.ProfileNameInput.Text = Profile.Name!;
-            Program.Check(Dialog.ReadRequest()?.Preferences.ProfileId is { } NewId && NewId != Profile.ProfileId,
+            Program.Check(Dialog.ProfileNamePlaceholder.Visibility == Visibility.Collapsed &&
+                Dialog.ReadRequest()?.Preferences.ProfileId is { } NewId && NewId != Profile.ProfileId,
                 "A new profile must get its own ID even when it uses an existing name.");
 
             Dialog.ProfileInput.SelectedIndex = 1;
@@ -92,7 +103,7 @@ internal static partial class WindowChecks
         {
             Previous.Close();
         }
-        Console.WriteLine("PASS new profile resets the connection and keeps saved profiles available");
+        Console.WriteLine("PASS new profile resets the connection, shows the engine placeholder, and keeps saved profiles available");
     }
 
     private static async Task CheckStartupConnectionsAsync(string DirectoryPath)
@@ -107,18 +118,23 @@ internal static partial class WindowChecks
         try
         {
             Window.Show();
+            var ExplorerConnect = Find<Button>(Window, "ExplorerConnectButton");
             foreach (string FilePath in new[] { FirstPath, SecondPath })
             {
+                await WaitUntilAsync(() => ExplorerConnect.IsVisible && ExplorerConnect.IsEnabled,
+                    "The Object Explorer Connect button must be available to open a database.");
                 await OpenConnectDialogAsync(Window, Dialog =>
                 {
                     Dialog.EngineInput.SelectedItem = DatabaseProviders.Get(DatabaseEngine.Sqlite);
                     Dialog.FileInput.Text = FilePath;
                     Click(Dialog.SubmitButton);
-                });
+                }, Open: () => InvokeButton(ExplorerConnect));
                 await WaitUntilAsync(() => GetActiveQuery(Window).Server?.Preferences.FilePath == FilePath &&
                     MainWindow.ExecuteQueryCommand.CanExecute(null, Window), "The selected SQLite file did not finish opening.");
             }
-            ActiveDocument = GetActiveQuery(Window).DocumentId;
+            var Active = GetActiveQuery(Window);
+            Active.Editor.Text = "SELECT 2;";
+            ActiveDocument = Active.DocumentId;
         }
         finally
         {
