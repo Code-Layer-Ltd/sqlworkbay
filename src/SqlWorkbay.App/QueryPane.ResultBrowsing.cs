@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 
 namespace SqlWorkbay.App;
@@ -9,6 +10,34 @@ public partial class QueryPane
 {
     private CancellationTokenSource? ResultSearchRequest;
     private (ResultView Result, string Text, int EditRevision, ResultSearch Search)? CachedResultSearch;
+
+    private ContextMenu CreateResultExportMenu(Func<ResultView?> GetResult)
+    {
+        var Export = new MenuItem { Header = "Export to _CSV…" };
+        var SpreadsheetExport = new MenuItem { Header = "Export _Spreadsheet-Safe CSV…" };
+        var Menu = new ContextMenu { Items = { Export, SpreadsheetExport } };
+        Menu.Opened += (_, _) => Export.IsEnabled = SpreadsheetExport.IsEnabled = Operation is null &&
+            GetResult() is { EditsRequireRefresh: false };
+        Export.Click += (_, _) => RequestExport(SpreadsheetSafe: false);
+        SpreadsheetExport.Click += (_, _) => RequestExport(SpreadsheetSafe: true);
+        return Menu;
+
+        void RequestExport(bool SpreadsheetSafe)
+        {
+            if (Operation is null && GetResult() is { EditsRequireRefresh: false } Result)
+            {
+                ExportRequested?.Invoke(this, Result, SpreadsheetSafe);
+            }
+        }
+    }
+
+    private void ShowResultExportMenu(object Sender, RoutedEventArgs E)
+    {
+        var Menu = ResultExportButton.ContextMenu;
+        Menu.PlacementTarget = ResultExportButton;
+        Menu.Placement = PlacementMode.Bottom;
+        Menu.IsOpen = true;
+    }
 
     private void UpdateResultContextMenu()
     {

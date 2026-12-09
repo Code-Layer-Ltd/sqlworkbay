@@ -8,6 +8,7 @@ internal sealed record UserDataDirectory(string DirectoryPath, string? Migration
     internal const string PreviousFolderName = "OpenSQLManagementStudio";
     internal const string ConnectionFile = "connection.json";
     internal const string ProfilesFile = "connection-profiles.json";
+    internal const string EnvironmentsFile = "connection-environments.json";
     internal const string SettingsFile = "settings.json";
     internal const string HistoryFile = "query-history.json";
     internal const string QueryDraftsFolder = "QueryDrafts";
@@ -72,7 +73,7 @@ internal sealed record UserDataDirectory(string DirectoryPath, string? Migration
 
     private static void CopyDataFiles(string Source, string Destination, List<string> Errors)
     {
-        foreach (string Name in new[] { ConnectionFile, ProfilesFile, SettingsFile, HistoryFile })
+        foreach (string Name in new[] { ConnectionFile, ProfilesFile, EnvironmentsFile, SettingsFile, HistoryFile })
         {
             try
             {

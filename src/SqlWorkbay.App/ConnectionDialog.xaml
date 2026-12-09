@@ -38,8 +38,11 @@
             </Grid.RowDefinitions>
 
             <Label Target="{Binding ElementName=ProfileInput}" Content="P_rofile" />
-            <ComboBox x:Name="ProfileInput" Grid.Column="1" MinHeight="28" Margin="0,0,0,7"
-                      SelectionChanged="ChangeProfile" DisplayMemberPath="Name" />
+            <DockPanel Grid.Column="1" Margin="0,0,0,7" KeyboardNavigation.TabNavigation="Local">
+                <Button x:Name="ManageProfilesButton" DockPanel.Dock="Right" Content="_Manage Profiles…" Click="ManageProfilesAsync"
+                        Style="{StaticResource WorkbayButton}" Margin="8,0,0,0" TabIndex="1" />
+                <ComboBox x:Name="ProfileInput" MinHeight="28" SelectionChanged="ChangeProfile" DisplayMemberPath="Name" TabIndex="0" />
+            </DockPanel>
             <Label Grid.Row="1" Target="{Binding ElementName=EngineInput}" Content="_Engine" />
             <ComboBox x:Name="EngineInput" Grid.Row="1" Grid.Column="1" MinHeight="28" Margin="0,0,0,7"
                       SelectionChanged="ChangeEngine" DisplayMemberPath="Name" />

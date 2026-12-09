@@ -1,0 +1,46 @@
+<Window x:Class="SqlWorkbay.App.EditEnvironmentsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Edit Environments" Width="520" Height="340" MinWidth="430" MinHeight="285"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner" Style="{StaticResource WorkbayWindow}">
+    <Grid x:Name="EnvironmentFields" Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <ListBox x:Name="EnvironmentList" SelectionChanged="ShowSelectedEnvironment" AutomationProperties.Name="Environments"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" TextSearch.TextPath="Name">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" Margin="3,4" />
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock x:Name="EmptyEnvironments" Text="No environments." Margin="10" VerticalAlignment="Top"
+                   Foreground="{DynamicResource SecondaryInk}" IsHitTestVisible="False" />
+
+        <StackPanel Grid.Column="1" Margin="16,0,0,0" DataContext="{Binding SelectedItem, ElementName=EnvironmentList}">
+            <StackPanel x:Name="NameEditor">
+                <Label Content="Environment _name" Target="{Binding ElementName=NameInput}" Padding="0,0,0,5" />
+                <TextBox x:Name="NameInput" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" MaxLength="80" Padding="6,4" MinHeight="28" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                <Button x:Name="AddButton" Content="_Add" Click="AddEnvironment" Style="{StaticResource WorkbayButton}" Margin="0,0,8,0" />
+                <Button x:Name="RemoveButton" Content="_Remove" Click="RemoveEnvironment" Style="{StaticResource WorkbayButton}" />
+            </StackPanel>
+        </StackPanel>
+
+        <TextBlock x:Name="EnvironmentStatus" Grid.Row="1" Grid.ColumnSpan="2" TextWrapping="Wrap" Margin="0,8,0,0"
+                   Foreground="{DynamicResource SecondaryInk}" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
+        <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="Cancel" IsCancel="True" Style="{StaticResource WorkbayButton}" Margin="0,0,8,0" />
+            <Button x:Name="SaveButton" Content="_Save Environments" IsDefault="True" Click="SaveEnvironmentsAsync" Style="{StaticResource PrimaryButton}" />
+        </StackPanel>
+    </Grid>
+</Window>

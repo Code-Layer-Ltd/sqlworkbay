@@ -90,6 +90,15 @@ public partial class QueryPane
         DocumentChanged?.Invoke();
     }
 
+    internal void UpdateDisconnectedProfile(ConnectionPreferences Updated)
+    {
+        if (DisconnectedConnection != Updated)
+        {
+            DisconnectedConnection = Updated;
+            DocumentChanged?.Invoke();
+        }
+    }
+
     internal QueryDraft CaptureDraft()
     {
         string Sql = SqlText;

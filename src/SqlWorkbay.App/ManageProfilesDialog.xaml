@@ -1,0 +1,52 @@
+<Window x:Class="SqlWorkbay.App.ManageProfilesDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Manage Saved Profiles" Width="620" Height="360" MinWidth="510" MinHeight="300"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner" Style="{StaticResource WorkbayWindow}">
+    <Grid x:Name="ProfileManagerFields" Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <ListBox x:Name="ProfileList" SelectionChanged="ShowSelectedProfile" AutomationProperties.Name="Saved profiles"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" TextSearch.TextPath="Name">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Margin="4,4" ToolTip="{Binding Details}">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Details}" Foreground="{DynamicResource SecondaryInk}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock x:Name="EmptyProfiles" Text="No saved profiles." Margin="10" VerticalAlignment="Top"
+                   Foreground="{DynamicResource SecondaryInk}" IsHitTestVisible="False" />
+
+        <StackPanel x:Name="ProfileEditor" Grid.Column="1" Margin="16,0,0,0" DataContext="{Binding SelectedItem, ElementName=ProfileList}">
+            <Label Content="Profile _name" Target="{Binding ElementName=NameInput}" Padding="0,0,0,5" />
+            <TextBox x:Name="NameInput" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" MaxLength="80" Padding="6,4" MinHeight="28" />
+            <Label Content="_Environment" Target="{Binding ElementName=EnvironmentInput}" Padding="0,0,0,5" Margin="0,10,0,0" />
+            <ComboBox x:Name="EnvironmentInput" DisplayMemberPath="Name" SelectedValuePath="Id"
+                      SelectionChanged="ChangeEnvironment" MinHeight="28" />
+            <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                <Button x:Name="DuplicateButton" Content="_Duplicate" Click="DuplicateProfile" Style="{StaticResource WorkbayButton}" Margin="0,0,8,0" />
+                <Button x:Name="RemoveButton" Content="_Remove" Click="RemoveProfile" Style="{StaticResource WorkbayButton}" />
+            </StackPanel>
+        </StackPanel>
+
+        <TextBlock x:Name="ProfileStatus" Grid.Row="1" Grid.ColumnSpan="2" TextWrapping="Wrap" Margin="0,8,0,0"
+                   Foreground="{DynamicResource SecondaryInk}" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
+        <Button x:Name="EditEnvironmentsButton" Grid.Row="2" HorizontalAlignment="Left" Margin="0,12,0,0"
+                Content="Edit En_vironments…" Click="EditEnvironments" Style="{StaticResource WorkbayButton}" />
+        <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="Cancel" IsCancel="True" Style="{StaticResource WorkbayButton}" Margin="0,0,8,0" />
+            <Button x:Name="SaveButton" Content="_Save Changes" IsDefault="True" Click="SaveChangesAsync" Style="{StaticResource PrimaryButton}" />
+        </StackPanel>
+    </Grid>
+</Window>

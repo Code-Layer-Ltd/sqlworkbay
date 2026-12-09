@@ -143,10 +143,13 @@ internal sealed class ExplorerNode(string NameArgument, ExplorerNodeKind KindArg
             Member = MemberValue with { Name = NameArgument };
             Name = Member.DisplayName;
         }
-        else if (Item is { } ItemValue)
+        else
         {
             Name = NameArgument;
-            RetargetObject(ItemValue with { Name = NameArgument });
+            if (Item is { } ItemValue)
+            {
+                RetargetObject(ItemValue with { Name = NameArgument });
+            }
         }
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Name)));
     }

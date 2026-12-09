@@ -69,6 +69,62 @@ internal static partial class Program
 
 internal static partial class WindowChecks
 {
+    private static async Task CheckResultExportMenuAsync()
+    {
+        var Query = new QueryPane(new QueryDraft(Guid.NewGuid(), 1, ""), TargetDatabase: null);
+        Query.InitializeView();
+        Query.RevealOutput();
+        var Host = new Window { Content = Query, Width = 600, Height = 400, ShowInTaskbar = false };
+        try
+        {
+            Host.Show();
+            var Export = Query.ResultExportButton;
+            Program.Check(!Export.IsEnabled, "Export must be unavailable when there is no selected result.");
+            var Publish = Query.CreateResultPublisher();
+            foreach (string Column in new[] { "First", "Second" })
+            {
+                await Publish(new ResultStarted([Column]));
+                await Publish(new ResultFinished(0, PreviewLimited: false));
+            }
+            var Second = Query.OutputTabs.Items.OfType<TabItem>().Last(Tab => Tab.Tag is ResultView);
+            Query.OutputTabs.SelectedItem = Second;
+            var Menu = Export.ContextMenu;
+            var Requests = new List<(ResultView Result, bool SpreadsheetSafe)>();
+            Query.ExportRequested += (_, Result, SpreadsheetSafe) => Requests.Add((Result, SpreadsheetSafe));
+            Program.Check(Export.IsVisible && Export.IsEnabled, "The Results toolbar must offer Export when a result is selected.");
+
+            await OpenMenuAsync();
+            Program.Check(Menu.Items is { Count: 2 } && Menu.Items[0] is MenuItem { Header: "Export to _CSV…", IsEnabled: true } &&
+                Menu.Items[1] is MenuItem { Header: "Export _Spreadsheet-Safe CSV…", IsEnabled: true },
+                "The Results toolbar must show both existing CSV export actions.");
+            ((MenuItem)Menu.Items[0]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Menu.IsOpen = false;
+            await OpenMenuAsync();
+            ((MenuItem)Menu.Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Menu.IsOpen = false;
+            Program.Check(Requests is [(var Plain, false), (var Safe, true)] && ReferenceEquals(Plain, Second.Tag) && ReferenceEquals(Safe, Second.Tag),
+                "Both CSV actions must export the selected result set with the corresponding format.");
+
+            ((ResultView)Second.Tag).EditsRequireRefresh = true;
+            await OpenMenuAsync();
+            Program.Check(Menu.Items.OfType<MenuItem>().All(Item => !Item.IsEnabled), "A stale result must disable both export actions.");
+            Menu.IsOpen = false;
+
+            async Task OpenMenuAsync()
+            {
+                Click(Export);
+                await Host.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+                Program.Check(Menu.IsOpen && ReferenceEquals(Menu.PlacementTarget, Export), "Clicking Export must open its menu below the toolbar button.");
+            }
+        }
+        finally
+        {
+            Host.Close();
+            Query.ReleaseResultStorage();
+        }
+        Console.WriteLine("PASS the Results toolbar exports the selected result as CSV or spreadsheet-safe CSV");
+    }
+
     private static async Task CheckResultBrowsingAsync(MainWindow Window, QueryPane Query)
     {
         Query.ClearOutput();

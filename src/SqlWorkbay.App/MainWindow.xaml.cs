@@ -38,7 +38,9 @@ public partial class MainWindow : Window
     private string? SettingsSaveError;
     private readonly List<WorkbayServer> Servers = [];
     private readonly LocalJsonFile<ConnectionPreferences[]> ProfilesFile;
+    private readonly ProfileEnvironmentsFile EnvironmentsFile;
     private ConnectionPreferences[] Profiles = [];
+    private ProfileEnvironment[] ProfileEnvironments = ProfileEnvironment.Defaults;
     private WorkbayServer? SelectedServer;
     private ExplorerNode? ActiveDatabaseNode;
     private ConnectionPreferences? LastConnection;
@@ -74,6 +76,7 @@ public partial class MainWindow : Window
         string SettingsDirectory = Path.GetDirectoryName(Path.GetFullPath(ConnectionPath))!;
         ProfilesFile = new LocalJsonFile<ConnectionPreferences[]>(Path.Combine(SettingsDirectory, UserDataDirectory.ProfilesFile),
             ConnectionPreferencesFile.JsonOptions);
+        EnvironmentsFile = new ProfileEnvironmentsFile(Path.Combine(SettingsDirectory, UserDataDirectory.EnvironmentsFile));
         SettingsFile = new LocalJsonFile<WorkbaySettings>(Path.Combine(SettingsDirectory, UserDataDirectory.SettingsFile));
         History = new QueryHistory(Path.Combine(SettingsDirectory, UserDataDirectory.HistoryFile));
         RequestUnsafeSqlConfirmation = ConfirmUnsafeSqlArgument ?? ConfirmUnsafeSql;
@@ -117,12 +120,23 @@ public partial class MainWindow : Window
         }
         try
         {
-            Profiles = (ProfilesFile.Load() ?? []).Where(Profile => Profile is { ProfileId: not null, Name.Length: > 0 } &&
-                ConnectionPreferencesFile.IsValid(Profile)).ToArray();
+            Profiles = ReadSavedProfiles();
+            if (LastConnection is { } Last)
+            {
+                LastConnection = RefreshProfileDetails(Last);
+            }
         }
         catch (Exception ExceptionValue) when (ExceptionValue is IOException or UnauthorizedAccessException or JsonException)
         {
             ConnectionSettingsError ??= $"Could not load connection profiles. {ExceptionValue.Message}";
+        }
+        try
+        {
+            ProfileEnvironments = EnvironmentsFile.Load();
+        }
+        catch (Exception Error) when (Error is IOException or UnauthorizedAccessException or JsonException)
+        {
+            ConnectionSettingsError ??= $"Could not load profile environments. {Error.Message}";
         }
         RestoreQueryDocuments();
         if (ConnectionSettingsError is not null)
@@ -197,6 +211,7 @@ public partial class MainWindow : Window
         finally
         {
             ConnectionPromptOpen = false;
+            UpdateActiveServer();
         }
         if (Accepted != true || Dialog.Connection is not { } Connection)
         {
@@ -220,12 +235,13 @@ public partial class MainWindow : Window
 
         async Task FinishConnectionAsync(CancellationToken Token)
         {
-            bool Matches = Active is { Server: null } && MatchesTarget(Active, Catalog);
             var (Databases, ExplorerError) = await LoadConnectionDatabasesAsync(Catalog, Token);
 
             Token.ThrowIfCancellationRequested();
             string? SettingsError = await SaveConnectionAsync(Request, Token);
             Token.ThrowIfCancellationRequested();
+            Catalog.ApplyProfileDetails(LastConnection ?? Request.Preferences);
+            bool Matches = Active is { Server: null } && MatchesTarget(Active, Catalog);
             Catalog.Version = Session.ServerVersion;
             string? TargetDatabase = NormalizeDatabase(Session.CurrentDatabase);
             Catalog.Database = TargetDatabase;
@@ -314,26 +330,39 @@ public partial class MainWindow : Window
         LastConnection = Preferences;
         try
         {
+            using var Lease = Preferences.ProfileId is not null ? await ProfilesFile.AcquireWriteLeaseAsync(Token) : null;
             if (Preferences.ProfileId is { } Id)
             {
-                using var Lease = await ProfilesFile.AcquireWriteLeaseAsync(Token);
-                var Saved = ProfilesFile.Load() ?? [];
-                var Previous = Saved.FirstOrDefault(Profile => Profile?.ProfileId == Id);
-                if (Preferences.RememberPassword)
+                var Current = ProfilesFile.Load() ?? [];
+                var Previous = Current.FirstOrDefault(Profile => Profile?.ProfileId == Id);
+                if (Previous is null && Profiles.Any(Profile => Profile.ProfileId == Id))
                 {
-                    WindowsCredentials.SaveScoped(Preferences, Request.Secret);
+                    // This window opened the profile before another window removed it.
+                    LastConnection = Preferences = Preferences.WithoutProfileDetails();
+                    Profiles = SavedProfiles(Current);
                 }
-                var ProfilesValue = Saved.Where(Profile => Profile is not null && Profile.ProfileId != Id).Append(Preferences)
-                    .OrderBy(Profile => Profile.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
-                await ProfilesFile.SaveAsync(ProfilesValue, Token);
-                Profiles = ProfilesValue;
-                if (Previous is not null && (!Preferences.RememberPassword || !WindowsCredentials.SameTarget(Previous, Preferences)))
+                else
                 {
-                    WindowsCredentials.RemoveScoped(Previous);
-                }
-                if (WindowsCredentials.Read(Id) is not null)
-                {
-                    WindowsCredentials.Save(Id, Preferences.User, null);
+                    if (Previous is not null)
+                    {
+                        LastConnection = Preferences = Preferences.WithProfileDetails(Previous);
+                    }
+                    if (Preferences.RememberPassword)
+                    {
+                        WindowsCredentials.SaveScoped(Preferences, Request.Secret);
+                    }
+                    var ProfilesValue = Current.Where(Profile => Profile is not null && Profile.ProfileId != Id).Append(Preferences)
+                        .OrderBy(Profile => Profile.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+                    await ProfilesFile.SaveAsync(ProfilesValue, Token);
+                    Profiles = SavedProfiles(ProfilesValue);
+                    if (Previous is not null && (!Preferences.RememberPassword || !WindowsCredentials.SameTarget(Previous, Preferences)))
+                    {
+                        WindowsCredentials.RemoveScoped(Previous);
+                    }
+                    if (WindowsCredentials.Read(Id) is not null)
+                    {
+                        WindowsCredentials.Save(Id, Preferences.User, null);
+                    }
                 }
             }
             await PreferencesFile.SaveAsync(Preferences, Token);

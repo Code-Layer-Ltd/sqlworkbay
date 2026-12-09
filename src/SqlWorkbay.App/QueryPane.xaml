@@ -114,6 +114,15 @@
                                     <Button x:Name="NextPageButton" Content="›" MinWidth="24" Click="NextPageAsync"
                                             Style="{StaticResource ToolbarAction}" ToolTip="Next result page" AutomationProperties.Name="Next result page" />
                                 </StackPanel>
+                                <Button x:Name="ResultExportButton" DockPanel.Dock="Right" Style="{StaticResource ToolbarAction}"
+                                        Margin="0,0,5,0" ToolTip="Export the selected result set" AutomationProperties.Name="Export results"
+                                        Click="ShowResultExportMenu">
+                                    <StackPanel Orientation="Horizontal">
+                                        <AccessText Text="_Export" />
+                                        <Path Data="M0,0 L3,3 L6,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                              Margin="5,0,0,0" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
                                 <Button x:Name="FindResultsButton" DockPanel.Dock="Right" Content="_Find…" Click="ShowResultSearch"
                                         Style="{StaticResource ToolbarAction}" Margin="5,0" ToolTip="Find values in this result set" />
                                 <TextBlock x:Name="ResultCaption" Text="Run a query to see its results." VerticalAlignment="Center"

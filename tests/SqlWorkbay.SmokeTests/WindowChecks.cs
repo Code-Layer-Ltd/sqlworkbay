@@ -33,6 +33,7 @@ internal static partial class WindowChecks
             {
                 await CheckUserDataMigrationAsync(TemporaryDirectory.FullName);
                 await CheckShellAndSettingsAsync(SettingsPath);
+                await CheckResultExportMenuAsync();
                 await CheckRestoredTabLayoutAsync(TemporaryDirectory.FullName);
                 await CheckStartupConnectionsAsync(TemporaryDirectory.FullName);
                 await CheckCrashLogAsync(TemporaryDirectory.FullName);
@@ -43,6 +44,8 @@ internal static partial class WindowChecks
                 await CheckProductionRegressionsAsync(TemporaryDirectory.FullName);
                 CheckCredentialTargetChanges();
                 CheckNewConnectionProfile();
+                await CheckSavedProfileManagementAsync(TemporaryDirectory.FullName);
+                await CheckEditableProfileEnvironmentsAsync(TemporaryDirectory.FullName);
                 await CheckWorkspaceCustomizationAsync(TemporaryDirectory.FullName);
                 await CheckMdbWindowAsync(TemporaryDirectory.FullName);
                 await CheckSqliteWindowAsync(TemporaryDirectory.FullName);

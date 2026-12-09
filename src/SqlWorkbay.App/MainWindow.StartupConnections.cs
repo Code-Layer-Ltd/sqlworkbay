@@ -95,7 +95,7 @@ public partial class MainWindow
             return null;
         }
 
-        Preferences = Preferences with { Database = Preferences.Database ?? "", CaCertificateFile = Preferences.CaCertificateFile ?? "" };
+        Preferences = RefreshProfileDetails(Preferences with { Database = Preferences.Database ?? "", CaCertificateFile = Preferences.CaCertificateFile ?? "" });
         var Provider = DatabaseProviders.Get(Preferences.Engine);
         if (Provider.IsFile || Provider.UsesRdsData || (Provider.WindowsAuthentication && Preferences.IntegratedSecurity))
         {

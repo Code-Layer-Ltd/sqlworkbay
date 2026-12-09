@@ -15,7 +15,13 @@ public partial class MainWindow
         var ActiveServer = Query is { SessionLost: false } ? Query.Server : null;
         var Reconnect = Query?.DisconnectedConnection;
         string ConnectLabel = Reconnect is null ? "Connect to server…" : $"Reconnect to {Reconnect.TargetName}…";
-        var Choices = Servers.Select(Server => new ServerChoice($"{Server.Name} · {Server.ConnectionLabel}", Server.Provider.Icon, Server))
+        var Choices = Servers.Select(Server =>
+        {
+            string? EnvironmentId = RefreshProfileDetails(Server.Preferences).EnvironmentId;
+            var Environment = ProfileEnvironments.FirstOrDefault(Item => Item.HasId(EnvironmentId));
+            string Label = $"{Server.Name} · {Server.ConnectionLabel}";
+            return new ServerChoice(Environment is null ? Label : $"{Environment.Name} · {Label}", Server.Provider.Icon, Server);
+        })
             .Append(new ServerChoice(ConnectLabel, Reconnect is null ? null : DatabaseProviders.Get(Reconnect.Engine).Icon)).ToArray();
 
         UpdatingServerSelector = true;

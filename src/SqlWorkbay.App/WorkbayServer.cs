@@ -15,7 +15,7 @@ internal sealed class WorkbayServer
         Connection = Provider.CreateConnection(Request);
     }
 
-    internal ConnectionPreferences Preferences { get; }
+    internal ConnectionPreferences Preferences { get; private set; }
     internal DatabaseEngine Engine => Preferences.Engine;
     internal string Name => Provider.Name;
     internal string Version { get; set; } = "";
@@ -36,6 +36,15 @@ internal sealed class WorkbayServer
     internal bool Supports(DatabaseFeatures Features) => Provider.Supports(Features);
     internal string NameWithVersion(string? ServerVersion) => string.IsNullOrEmpty(ServerVersion) ? Name : $"{Name} {ServerVersion}";
     internal void DisposeConnection() => (Connection as IDisposable)?.Dispose();
+
+    internal void ApplyProfileDetails(ConnectionPreferences Updated)
+    {
+        if (Preferences != Updated)
+        {
+            Preferences = Updated;
+            Root?.ApplyRename($"{Name} · {TargetName}{AccessModeLabel}");
+        }
+    }
 
     internal Task<IDatabaseSession> ConnectAsync(string? TargetDatabase, CancellationToken Token) =>
         Connection.ConnectAsync(TargetDatabase ?? Database, Token);

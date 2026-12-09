@@ -61,6 +61,7 @@ public partial class QueryPane : UserControl
         }
 
         InitializeComponent();
+        ResultExportButton.ContextMenu = CreateResultExportMenu(() => SelectedResult);
         PendingSql = null;
         EditorControl.Engine = Engine;
         if (Server is { } ConnectedServer)
@@ -461,13 +462,7 @@ public partial class QueryPane : UserControl
             GrowResultColumns(Result, SampleResultColumns(Rows, Rows.Length, Result.Columns.Count));
         }
         var Tab = new TabItem { Header = Result.Title, Tag = Result, Padding = new Thickness(10, 3, 10, 3) };
-        var Export = new MenuItem { Header = "Export to _CSV…" };
-        var SpreadsheetExport = new MenuItem { Header = "Export _Spreadsheet-Safe CSV…" };
-        Tab.ContextMenu = new ContextMenu { Items = { Export, SpreadsheetExport } };
-        Tab.ContextMenu.Opened += (_, _) => Export.IsEnabled = SpreadsheetExport.IsEnabled =
-            Operation is null && !Result.EditsRequireRefresh;
-        Export.Click += (_, _) => ExportRequested?.Invoke(this, Result, false);
-        SpreadsheetExport.Click += (_, _) => ExportRequested?.Invoke(this, Result, true);
+        Tab.ContextMenu = CreateResultExportMenu(() => Result);
         ResultTabs.Add(Tab);
         OutputTabs.Items.Insert(OutputTabs.Items.Count - 1, Tab);
         if (ResultTabs.Count == 1 && ReferenceEquals(OutputTabs.SelectedItem, ResultsTab))
@@ -762,7 +757,7 @@ public partial class QueryPane : UserControl
 
     private void UpdateResultCaption()
     {
-        FindResultsButton.IsEnabled = SelectedResult is not null;
+        FindResultsButton.IsEnabled = ResultExportButton.IsEnabled = SelectedResult is not null;
         if (SelectedResult is not { } Result)
         {
             PageNavigation.Visibility = Visibility.Collapsed;

@@ -56,14 +56,41 @@ internal sealed class ConnectionPreferencesFile(string Path)
                 ((Provider.WindowsAuthentication && Settings.IntegratedSecurity) || !string.IsNullOrWhiteSpace(Settings.User)));
     }
 
-    internal Task SaveAsync(ConnectionPreferences Settings, CancellationToken Token) =>
-        File.SaveAsync(Settings, Token);
+    internal async Task SaveAsync(ConnectionPreferences Settings, CancellationToken Token)
+    {
+        using var Lease = await File.AcquireWriteLeaseAsync(Token);
+        await File.SaveAsync(Settings, Token);
+    }
+
+    internal async Task UpdateAsync(Func<ConnectionPreferences, ConnectionPreferences> Update, CancellationToken Token)
+    {
+        using var Lease = await File.AcquireWriteLeaseAsync(Token);
+        if (Load() is { } Previous && Update(Previous) is { } Current && Current != Previous)
+        {
+            await File.SaveAsync(Current, Token);
+        }
+    }
 }
 
 internal static class ConnectionPreferencePresentation
 {
     extension(ConnectionPreferences Preferences)
     {
+        internal bool MatchesProfileTarget(ConnectionPreferences Profile) => Preferences.ProfileId == Profile.ProfileId &&
+            Preferences.Endpoint == Profile.Endpoint && WindowsCredentials.SameTarget(Preferences, Profile);
+
+        internal ConnectionPreferences WithProfileDetails(ConnectionPreferences Profile) =>
+            Preferences with { Name = Profile.Name, EnvironmentId = Profile.EnvironmentId };
+
+        internal ConnectionPreferences WithoutProfileDetails(bool ClearId = true) => Preferences with
+        {
+            Name = null,
+            EnvironmentId = null,
+            ProfileId = ClearId ? null : Preferences.ProfileId,
+            RememberPassword = false,
+            ScopedCredential = false
+        };
+
         internal string QueryTargetFingerprint => WindowsCredentials.TargetFingerprint(Preferences) +
             (Preferences.ReadOnly ? "/read-only" : "");
 

@@ -12,6 +12,8 @@ public partial class ConnectionDialog : Window
 {
     private sealed record ProfileChoice(string Name, ConnectionPreferences? Preferences, bool IsSaved = false);
 
+    private readonly ProfileChoice NewProfile = new("New profile", null);
+    private readonly ProfileChoice? PreviousProfile;
     private bool Initializing;
     private ushort PreviousServerDefaultPort;
     private readonly string? ReconnectTarget;
@@ -30,19 +32,16 @@ public partial class ConnectionDialog : Window
         var ProviderValue = DatabaseProviders.Get(SelectedEngine ?? DatabaseProviders.DefaultEngine);
         DefaultPreferences = new ConnectionPreferences("localhost", ProviderValue.DefaultPort,
             "", "", ConnectionTlsMode.VerifyIdentity, "", ProviderValue.Engine);
-        var NewProfile = new ProfileChoice("New profile", null);
-        var Choices = new List<ProfileChoice> { NewProfile };
-        Choices.AddRange((Profiles ?? []).Select(Profile => new ProfileChoice(Profile.Name!, Profile, IsSaved: true)));
-        var Saved = Previous?.ProfileId is { } Id ? Choices.Find(Choice => Choice.Preferences?.ProfileId == Id) : null;
-        var Selected = Saved ?? NewProfile;
+        var Saved = Previous?.ProfileId is { } Id ? Profiles?.FirstOrDefault(Profile => Profile.ProfileId == Id) : null;
         if (Saved is null && Previous is not null)
         {
-            Selected = new ProfileChoice("Previous connection", Previous);
-            Choices.Insert(1, Selected);
+            PreviousProfile = new("Previous connection", Previous);
         }
+        var Choices = BuildProfileChoices(Profiles ?? []);
         ProfileInput.ItemsSource = Choices;
-        ProfileInput.SelectedItem = Selected;
-        Load(Previous ?? DefaultPreferences, Saved?.Preferences);
+        ProfileInput.SelectedItem = Saved is null ? PreviousProfile ?? NewProfile : Choices.First(Choice => Choice.Preferences == Saved);
+        var Prefill = Previous ?? DefaultPreferences;
+        Load(Saved is not null && Prefill.MatchesProfileTarget(Saved) ? Prefill.WithProfileDetails(Saved) : Prefill, Saved);
         Initializing = false;
         UpdateFields();
         PasswordInput.PasswordChanged += (_, _) =>
@@ -74,8 +73,71 @@ public partial class ConnectionDialog : Window
     }
 
     internal (ConnectionRequest Request, WorkbayServer Server, IDatabaseSession Session)? Connection { get; private set; }
+    internal Guid? SelectedSavedProfileId => ProfileInput.SelectedItem is ProfileChoice { IsSaved: true } Choice ? Choice.Preferences?.ProfileId : null;
+
     private DatabaseProvider Provider => (DatabaseProvider)EngineInput.SelectedItem;
     private bool Integrated => Provider.WindowsAuthentication && AuthenticationInput.SelectedIndex == 1;
+
+    private List<ProfileChoice> BuildProfileChoices(IReadOnlyList<ConnectionPreferences> Profiles)
+    {
+        var Choices = new List<ProfileChoice> { NewProfile };
+        if (PreviousProfile is not null)
+        {
+            Choices.Add(PreviousProfile);
+        }
+        Choices.AddRange(Profiles.Select(Profile => new ProfileChoice(Profile.Name!, Profile, IsSaved: true)));
+        return Choices;
+    }
+
+    internal void RefreshProfiles(IReadOnlyList<ConnectionPreferences> Profiles)
+    {
+        var Current = (ProfileChoice)ProfileInput.SelectedItem;
+        var Choices = BuildProfileChoices(Profiles);
+        Initializing = true;
+        ProfileInput.ItemsSource = Choices;
+        if (Current is { IsSaved: true, Preferences: { } Previous })
+        {
+            var Saved = Choices.FirstOrDefault(Choice => Choice.IsSaved && Choice.Preferences?.ProfileId == Previous.ProfileId);
+            ProfileInput.SelectedItem = Saved ?? NewProfile;
+            if (Saved?.Preferences is not { } Updated || !Updated.MatchesProfileTarget(Previous))
+            {
+                Load(Saved?.Preferences ?? DefaultPreferences);
+                ValidationText.Visibility = Visibility.Collapsed;
+            }
+            else if (LoadedPreferences is { } Loaded)
+            {
+                if (ProfileNameInput.Text == Loaded.Name)
+                {
+                    ProfileNameInput.Text = Saved.Name;
+                }
+                LoadedPreferences = Loaded.WithProfileDetails(Updated);
+            }
+        }
+        else
+        {
+            ProfileInput.SelectedItem = Current;
+        }
+        Initializing = false;
+        UpdateFields();
+    }
+
+    private async void ManageProfilesAsync(object Sender, RoutedEventArgs E)
+    {
+        if (Owner is not MainWindow Window)
+        {
+            return;
+        }
+
+        ConnectionFields.IsEnabled = SubmitButton.IsEnabled = TestButton.IsEnabled = false;
+        try
+        {
+            await Window.ManageSavedProfilesAsync(this);
+        }
+        finally
+        {
+            ConnectionFields.IsEnabled = SubmitButton.IsEnabled = TestButton.IsEnabled = true;
+        }
+    }
 
     private void Load(ConnectionPreferences Preferences, ConnectionPreferences? Saved = null)
     {
@@ -291,10 +353,11 @@ public partial class ConnectionDialog : Window
         bool ReadOnly = ReadOnlyInput.IsChecked == true;
         Guid? ProfileId = ProfileName is null ? null : ProfileInput.SelectedItem is ProfileChoice { IsSaved: true } Saved &&
             !Saved.Name.Equals(Name, StringComparison.Ordinal) ? Guid.NewGuid() : LoadedPreferences?.ProfileId ?? Guid.NewGuid();
+        string? EnvironmentId = ProfileId is not null && LoadedPreferences?.ProfileId == ProfileId ? LoadedPreferences.EnvironmentId : null;
 
         if (Provider.UsesRdsData)
         {
-            return ReadRdsDataRequest(ProfileName, ProfileId, ReadOnly);
+            return ReadRdsDataRequest(ProfileName, ProfileId, ReadOnly, EnvironmentId);
         }
 
         if (Provider.UsesConnectionString)
@@ -330,7 +393,7 @@ public partial class ConnectionDialog : Window
             }
             return new ConnectionRequest(new ConnectionPreferences("", 0, "", "", ConnectionTlsMode.VerifyIdentity, "",
                 Provider.Engine, Name: ProfileName, ProfileId: ProfileId, RememberPassword: SaveString,
-                DriverConnectionId: ConnectionId, ScopedCredential: SaveString, ReadOnly: ReadOnly), ConnectionString);
+                DriverConnectionId: ConnectionId, ScopedCredential: SaveString, ReadOnly: ReadOnly, EnvironmentId: EnvironmentId), ConnectionString);
         }
 
         if (Provider.IsFile)
@@ -342,7 +405,8 @@ public partial class ConnectionDialog : Window
                 return null;
             }
             return new ConnectionRequest(new ConnectionPreferences("", 0, "", "", ConnectionTlsMode.VerifyIdentity, "",
-                Provider.Engine, Name: ProfileName, ProfileId: ProfileId, FilePath: Path.GetFullPath(FilePath), ReadOnly: ReadOnly), "");
+                Provider.Engine, Name: ProfileName, ProfileId: ProfileId, FilePath: Path.GetFullPath(FilePath), ReadOnly: ReadOnly,
+                EnvironmentId: EnvironmentId), "");
         }
 
         string Host = HostInput.Text.Trim();
@@ -398,11 +462,11 @@ public partial class ConnectionDialog : Window
             VerifyIdentity || DisableTls ? ConnectionTlsMode.VerifyIdentity : ConnectionTlsMode.RequireEncryption, CaFile,
             Provider.Engine, Integrated,
             VerifyIdentity && Provider.SupportsCertificateName && CertificateNameInput.Text.Trim() is { Length: > 0 } CertificateName ? CertificateName : null,
-            ProfileName, ProfileId, Remember, DisableTls: DisableTls, ScopedCredential: Remember, ReadOnly: ReadOnly);
+            ProfileName, ProfileId, Remember, DisableTls: DisableTls, ScopedCredential: Remember, ReadOnly: ReadOnly, EnvironmentId: EnvironmentId);
         return new ConnectionRequest(Preferences, Integrated ? "" : PasswordInput.Password);
     }
 
-    private ConnectionRequest? ReadRdsDataRequest(string? ProfileName, Guid? ProfileId, bool ReadOnly)
+    private ConnectionRequest? ReadRdsDataRequest(string? ProfileName, Guid? ProfileId, bool ReadOnly, string? EnvironmentId)
     {
         string ClusterArn = RdsClusterInput.Text.Trim();
         if (!RdsDataSettings.ValidClusterArn(ClusterArn))
@@ -430,7 +494,7 @@ public partial class ConnectionDialog : Window
         }
         var Settings = new RdsDataSettings(ClusterArn, SecretArn, AwsProfile.Length == 0 ? null : AwsProfile);
         return new ConnectionRequest(new ConnectionPreferences("", 0, "", Database, ConnectionTlsMode.VerifyIdentity, "",
-            Provider.Engine, Name: ProfileName, ProfileId: ProfileId, RdsData: Settings, ReadOnly: ReadOnly), "");
+            Provider.Engine, Name: ProfileName, ProfileId: ProfileId, RdsData: Settings, ReadOnly: ReadOnly, EnvironmentId: EnvironmentId), "");
     }
 
     private void ShowValidation(string Message, UIElement Input)
@@ -439,7 +503,7 @@ public partial class ConnectionDialog : Window
         Input.Focus();
     }
 
-    private void DisplayStatus(string Message, bool IsError = true)
+    internal void DisplayStatus(string Message, bool IsError = true)
     {
         ValidationText.SetResourceReference(TextBlock.ForegroundProperty, IsError ? "Danger" : "SecondaryInk");
         ValidationText.Text = Message;
