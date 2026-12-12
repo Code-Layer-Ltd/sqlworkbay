@@ -2,6 +2,8 @@
 
 SQL Workbay is an open-source Windows client for **MySQL**, **MariaDB**, **SQL Server**, **PostgreSQL**, **SQLite**, **MongoDB**, **Access 97 MDB**, **ODBC**, and **OLE DB**. It combines Object Explorer, tabbed query editors, and engine-specific tools in a native .NET 11 WPF workspace. The server matrix targets MySQL 8.0 and 8.4, MariaDB 11.8, and standalone SQL Server 2022 and 2025.
 
+SQL Workbay is published by [Code Layer Ltd.](https://www.codelayerltd.com/).
+
 ## Get started
 
 Download `SqlWorkbay-0.3.0-win-x64.msi` from the [v0.3.0 GitHub release](https://github.com/Code-Layer-Ltd/sqlworkbay/releases/tag/v0.3.0). Run the MSI to install SQL Workbay for your Windows account, then open it from the Start menu. The installer includes .NET and prompts you to review and accept the Microsoft SQL Client SNI license terms.
