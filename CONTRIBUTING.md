@@ -88,15 +88,15 @@ Run from the repository root on Windows in PowerShell 7.4 or newer with the .NET
 
 The script uses Windows Installer and `makecab` to create a self-contained, per-user x64 MSI and a SHA-256 checksum under `artifacts/installers`. It uses the version in `Directory.Build.props` by default. Pass `-Version` to build an installer with a specific three-part version. Use an increasing version for each pilot or release. The app installs under `%LOCALAPPDATA%\Programs\SqlWorkbay` and uses `%LOCALAPPDATA%\SqlWorkbay` for user data. For an upgrade test, install the older MSI, save settings and a profile, close the app, and install the newer MSI over it. Verify the app still has both and that Windows shows a single installed entry at the newer version. After code signing, regenerate the checksum from the signed MSI.
 
-The MSI displays the Microsoft SQL Client SNI license before a fresh install or upgrade. It installs the same terms in `licenses/Microsoft.Data.SqlClient.SNI.runtime.txt` alongside the app's `LICENSE`. The `licenses` directory also contains license and notice files supplied by the bundled NuGet packages and .NET runtime packs. After reviewing and accepting the SNI terms, use `ACCEPTSNILICENSE=1` with `msiexec /i ... /qn` for a silent install or upgrade.
+SQL Workbay displays the Microsoft SQL Client SNI license when the app first opens and remembers acceptance for the current Windows user until the terms change. The MSI installs the terms in `licenses/Microsoft.Data.SqlClient.SNI.runtime.txt` alongside the app's `LICENSE`. The `licenses` directory also contains license and notice files supplied by the bundled NuGet packages and .NET runtime packs. Use `msiexec /i ... /qn` for a silent install or upgrade.
 
-Run the automated installer check in a fresh Windows account to test license acceptance, migration, upgrade, and uninstall with sample data.
+Run the automated installer check in a fresh Windows account to test silent installation, migration, upgrade, and uninstall with sample data.
 
 ```powershell
-./installer/Build-Msi.ps1
-./installer/Build-Msi.ps1 -Version 0.1.1
-./installer/Test-MsiUpgrade.ps1 -PreviousMsi artifacts/installers/SqlWorkbay-0.1.0-win-x64.msi `
-  -UpgradeMsi artifacts/installers/SqlWorkbay-0.1.1-win-x64.msi
+./installer/Build-Msi.ps1 -Version 0.3.1
+./installer/Build-Msi.ps1 -Version 0.3.2
+./installer/Test-MsiUpgrade.ps1 -PreviousMsi artifacts/installers/SqlWorkbay-0.3.1-win-x64.msi `
+  -UpgradeMsi artifacts/installers/SqlWorkbay-0.3.2-win-x64.msi
 ```
 
 To test the rename upgrade, use the last OpenSQLManagementStudio MSI as the previous build and a SQL Workbay MSI with a higher version as the upgrade.

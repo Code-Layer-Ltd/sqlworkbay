@@ -31,6 +31,7 @@ internal static partial class WindowChecks
         {
             if (Options is null)
             {
+                CheckSniLicense(TemporaryDirectory.FullName);
                 await CheckUserDataMigrationAsync(TemporaryDirectory.FullName);
                 await CheckShellAndSettingsAsync(SettingsPath);
                 await CheckResultExportMenuAsync();

@@ -1,0 +1,16 @@
+<Window x:Class="SqlWorkbay.App.SniLicenseDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SQL Workbay | Microsoft SQL Client SNI license" Width="620" Height="460"
+        MinWidth="360" MinHeight="280" WindowStartupLocation="CenterScreen" Style="{StaticResource WorkbayWindow}">
+    <DockPanel Margin="20">
+        <TextBlock DockPanel.Dock="Top" Margin="0,0,0,12" TextWrapping="Wrap"
+                   Text="Review the Microsoft SQL Client SNI license terms and accept them to open SQL Workbay." />
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button x:Name="DeclineButton" Content="_Decline" IsCancel="True" Margin="0,0,8,0" Style="{StaticResource WorkbayButton}" />
+            <Button x:Name="AcceptButton" Content="_Accept" Click="AcceptTerms" Style="{StaticResource PrimaryButton}" />
+        </StackPanel>
+        <TextBox x:Name="LicenseTerms" IsReadOnly="True" TextWrapping="Wrap" Padding="8"
+                 VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Microsoft SQL Client SNI license terms" />
+    </DockPanel>
+</Window>

@@ -47,18 +47,6 @@ function Import-InstallerTable([string] $Table, [string] $Columns, [string] $Typ
     catch { throw [InvalidOperationException]::new("Could not import Windows Installer table $Table. $($_.Exception.Message)", $_.Exception) }
 }
 
-function ConvertTo-LicenseRtf([string] $Text) {
-    $body = $Text.Replace('\', '\\').Replace('{', '\{').Replace('}', '\}').Replace('[', "\'5b").Replace(']', "\'5d")
-    $body = $body -replace '\r\n?|\n', '\par ' -replace "`t", '\tab '
-    $body = [regex]::Replace($body, '[^ -~]', {
-        param($match)
-        $codeUnit = [int][char] $match.Value
-        $signedCodeUnit = ($codeUnit + 32768) % 65536 - 32768
-        "\u${signedCodeUnit}?"
-    })
-    '{\rtf1\ansi\deff0{\fonttbl{\f0 Segoe UI;}}\f0\fs20 ' + $body + '}'
-}
-
 function Copy-PublishedPackageNotices([string] $Payload) {
     $deps = Get-Content -LiteralPath (Join-Path $Payload 'SqlWorkbay.deps.json') -Raw | ConvertFrom-Json -AsHashtable
     $assets = Get-Content -LiteralPath 'src/SqlWorkbay.App/obj/project.assets.json' -Raw | ConvertFrom-Json -AsHashtable
@@ -108,7 +96,6 @@ try {
             throw "The publish output is missing the required license file: $license"
         }
     }
-    $licenseRtf = ConvertTo-LicenseRtf (Get-Content -LiteralPath $sniLicense -Raw)
 
     $installer = New-Object -ComObject WindowsInstaller.Installer
     $database = Invoke-InstallerMember $installer OpenDatabase InvokeMethod @($msi, 3)
@@ -129,37 +116,27 @@ try {
         Import-InstallerTable Property 'Property Value' 's72 l0' Property @(
             "ProductName`t$productName", "Manufacturer`t$manufacturer", "ProductCode`t$productCode",
             "UpgradeCode`t$upgradeCode", "ProductVersion`t$Version", "ProductLanguage`t1033", "INSTALLLEVEL`t1",
-            "ARPNOMODIFY`t1", "SecureCustomProperties`tPREVIOUSVERSIONS;NEWERFOUND;ACCEPTSNILICENSE"
+            "ARPNOMODIFY`t1", "SecureCustomProperties`tPREVIOUSVERSIONS;NEWERFOUND"
         )
         Import-InstallerTable LaunchCondition 'Condition Description' 's255 l255' Condition @(
             "NOT ALLUSERS`tInstall this app for the current Windows user.",
             "VersionNT64`tA 64-bit version of Windows is required.",
-            "Installed OR NOT NEWERFOUND`tA newer version of $productName is already installed.",
-            "Installed OR ACCEPTSNILICENSE = `"1`"`tAccept the Microsoft SQL Client SNI license terms to install. For silent installs, pass ACCEPTSNILICENSE=1 after reviewing the terms."
+            "Installed OR NOT NEWERFOUND`tA newer version of $productName is already installed."
         )
         Import-InstallerTable Dialog 'Dialog HCentering VCentering Width Height Attributes Title Control_First Control_Default Control_Cancel' `
             's72 i2 i2 i2 i2 I4 L128 s50 S50 S50' Dialog @(
-                "SniLicenseDialog`t50`t50`t370`t260`t3`t[ProductName] Setup`tTerms`t`tCancel",
                 "InstallCompleteDialog`t50`t50`t370`t90`t3`t[ProductName] Setup`tFinish`tFinish`tFinish"
             )
         Import-InstallerTable Control 'Dialog_ Control Type X Y Width Height Attributes Property Text Control_Next Help' `
             's72 s50 s20 i2 i2 i2 i2 I4 S50 L0 S50 L50' 'Dialog_ Control' @(
-                "SniLicenseDialog`tIntro`tText`t15`t14`t340`t24`t3`t`tReview the Microsoft SQL Client SNI license terms below. By choosing Accept and Install, you agree to these terms.`t`t",
-                "SniLicenseDialog`tTerms`tScrollableText`t15`t42`t340`t179`t7`t`t$licenseRtf`tAccept`t",
-                "SniLicenseDialog`tAccept`tPushButton`t183`t233`t100`t17`t3`t`t&Accept and Install`tCancel`t",
-                "SniLicenseDialog`tCancel`tPushButton`t291`t233`t64`t17`t3`t`tCancel`tTerms`t",
                 "InstallCompleteDialog`tMessage`tText`t15`t18`t340`t24`t3`t`t[ProductName] was installed successfully.`t`t",
                 "InstallCompleteDialog`tFinish`tPushButton`t291`t62`t64`t17`t3`t`t&Finish`tFinish`t"
             )
         Import-InstallerTable ControlEvent 'Dialog_ Control_ Event Argument Condition Ordering' `
             's72 s50 s50 s255 S255 I2' 'Dialog_ Control_ Event Argument Condition' @(
-                "SniLicenseDialog`tAccept`t[ACCEPTSNILICENSE]`t1`t1`t1",
-                "SniLicenseDialog`tAccept`tEndDialog`tReturn`t1`t2",
-                "SniLicenseDialog`tCancel`tEndDialog`tExit`t1`t1",
                 "InstallCompleteDialog`tFinish`tEndDialog`tReturn`t1`t1"
             )
         Import-InstallerTable InstallUISequence 'Action Condition Sequence' 's72 S255 I2' Action @(
-            "SniLicenseDialog`tNOT Installed AND NOT (ACCEPTSNILICENSE = `"1`")`t100",
             "ExecuteAction`t`t1300",
             "InstallCompleteDialog`tNOT Installed`t-1"
         )

@@ -6,7 +6,7 @@ SQL Workbay is published by [Code Layer Ltd.](https://www.codelayerltd.com/).
 
 ## Get started
 
-Download `SqlWorkbay-0.3.0-win-x64.msi` from the [v0.3.0 GitHub release](https://github.com/Code-Layer-Ltd/sqlworkbay/releases/tag/v0.3.0). Run the MSI to install SQL Workbay for your Windows account, then open it from the Start menu. The installer includes .NET and prompts you to review and accept the Microsoft SQL Client SNI license terms.
+Download `SqlWorkbay-0.3.1-win-x64.msi` from the [v0.3.1 GitHub release](https://github.com/Code-Layer-Ltd/sqlworkbay/releases/tag/v0.3.1). Run the MSI to install SQL Workbay for your Windows account, then open it from the Start menu. The installer includes .NET. On first launch, SQL Workbay displays the Microsoft SQL Client SNI license terms and remembers acceptance for your Windows account until the terms change.
 
 If you used an earlier build named OpenSQLManagementStudio, close it before starting SQL Workbay. On first launch, SQL Workbay imports your connection profiles, settings, query history, and drafts into `%LOCALAPPDATA%\SqlWorkbay` and can still read saved passwords from Windows Credential Manager.
 

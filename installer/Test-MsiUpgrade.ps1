@@ -39,23 +39,22 @@ function Get-RelatedProductCount([string] $UpgradeCode) {
 }
 
 function Invoke-Msi([string] $Action, [string] $Asset, [string] $Log, [int] $ExpectedExitCode = 0,
-    [switch] $AcceptSniLicense, [string] $ExpectedMessage) {
+    [switch] $LegacyLicenseSwitch) {
     $logPath = Join-Path $logDirectory "$Log.log"
     $arguments = "$Action `"$Asset`" /qn /norestart /l*v `"$logPath`""
-    if ($AcceptSniLicense) { $arguments += ' ACCEPTSNILICENSE=1' }
+    if ($LegacyLicenseSwitch) { $arguments += ' ACCEPTSNILICENSE=1' }
     $process = Start-Process "$env:SystemRoot/System32/msiexec.exe" -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
     if ($process.ExitCode -ne $ExpectedExitCode) {
         throw "Windows Installer returned $($process.ExitCode) for $Log. See $logPath."
-    }
-    if ($ExpectedMessage -and !(Select-String -LiteralPath $logPath -SimpleMatch $ExpectedMessage -Quiet)) {
-        throw "The installer did not report the expected message for $Log. See $logPath."
     }
 }
 
 $first = Read-MsiProperties $previous
 $second = Read-MsiProperties $upgrade
-$checksSniLicense = $second.SecureCustomProperties -split ';' -contains 'ACCEPTSNILICENSE'
-$licenseRequiredMessage = 'Accept the Microsoft SQL Client SNI license terms to install.'
+$legacyLicenseSwitch = $first['SecureCustomProperties'] -split ';' -contains 'ACCEPTSNILICENSE'
+if ($second['SecureCustomProperties'] -split ';' -contains 'ACCEPTSNILICENSE') {
+    throw 'The upgrade MSI must leave SNI license acceptance to the app.'
+}
 if ($first.ProductName -notin @($productName, $legacyName) -or $second.ProductName -ne $productName -or
     $first.UpgradeCode -ne $second.UpgradeCode -or
     $first.ProductCode -eq $second.ProductCode -or [version] $first.ProductVersion -ge [version] $second.ProductVersion) {
@@ -91,14 +90,15 @@ $null = [IO.Directory]::CreateDirectory($data)
 $marker = Join-Path $data ".installer-test-$runId"
 New-Item -ItemType File -Path $marker | Out-Null
 try {
-    if ($checksSniLicense) {
-        Invoke-Msi /i $upgrade '01-license-required' 1603 -ExpectedMessage $licenseRequiredMessage
-        if ((Get-RelatedProductCount $first.UpgradeCode) -gt 0 -or (Test-Path -LiteralPath $application)) {
-            throw 'The installer deployed the app before the SNI license was accepted.'
-        }
-        Write-Output 'PASS silent fresh install requires SNI license acceptance'
+    Invoke-Msi /i $upgrade '01-fresh-install'
+    if ($installer.ProductState($second.ProductCode) -ne 5 -or !(Test-Path -LiteralPath $exe) -or
+        !(Test-Path -LiteralPath $shortcut)) {
+        throw 'The new MSI did not register the app, deploy the executable, and add a Start menu shortcut.'
     }
-    Invoke-Msi /i $previous '02-install' -AcceptSniLicense
+    Invoke-Msi /x $upgrade '02-clean-fresh-install'
+    Write-Output 'PASS silent fresh install without a license switch'
+
+    Invoke-Msi /i $previous '03-install-previous' -LegacyLicenseSwitch:$legacyLicenseSwitch
     if ($installer.ProductState($first.ProductCode) -ne 5 -or (Get-RelatedProductCount $first.UpgradeCode) -ne 1 -or
         !(Test-Path -LiteralPath $previousExe) -or !(Test-Path -LiteralPath $previousShortcut)) {
         throw 'The first install did not register the app, deploy the executable, and add a Start menu shortcut.'
@@ -109,9 +109,27 @@ try {
         Write-Output "PASS fresh per-user install and Start menu shortcut ($firstVersion)"
     }
     else {
+        Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
         $process = Start-Process $previousExe -ArgumentList "--migrate-from `"$legacy`"" -WindowStyle Hidden -PassThru
         try {
-            if (!$process.WaitForInputIdle(15000)) { throw 'The installed app did not finish starting.' }
+            $appWindow = [Windows.Automation.AndCondition]::new(
+                [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id),
+                [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,
+                    'SQL Workbay | Microsoft SQL Client SNI license'))
+            $acceptButton = [Windows.Automation.PropertyCondition]::new(
+                [Windows.Automation.AutomationElement]::AutomationIdProperty, 'AcceptButton')
+            $timer = [Diagnostics.Stopwatch]::StartNew()
+            while ($expectedFiles | Where-Object { !(Test-Path -LiteralPath (Join-Path $data $_) -PathType Leaf) }) {
+                if ($process.HasExited -or $timer.Elapsed.TotalSeconds -ge 15) {
+                    throw 'The installed app did not finish migrating data.'
+                }
+                $dialog = [Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $appWindow)
+                $accept = if ($dialog) { $dialog.FindFirst('Descendants', $acceptButton) }
+                if ($accept) {
+                    $accept.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+                }
+                Start-Sleep -Milliseconds 100
+            }
             foreach ($file in $expectedFiles) {
                 if ((Get-FileHash -LiteralPath (Join-Path $legacy $file)).Hash -ne
                     (Get-FileHash -LiteralPath (Join-Path $data $file)).Hash) { throw "Migration changed $file." }
@@ -132,14 +150,7 @@ try {
     $hashes = @{}
     foreach ($file in $expectedFiles) { $hashes[$file] = (Get-FileHash -LiteralPath (Join-Path $data $file)).Hash }
 
-    if ($checksSniLicense) {
-        Invoke-Msi /i $upgrade '03-upgrade-license-required' 1603 -ExpectedMessage $licenseRequiredMessage
-        if ($installer.ProductState($first.ProductCode) -ne 5 -or $installer.ProductState($second.ProductCode) -eq 5) {
-            throw 'Declining the SNI license changed the installed version.'
-        }
-        Write-Output 'PASS silent upgrade requires SNI license acceptance and preserves the previous installation'
-    }
-    Invoke-Msi /i $upgrade '04-upgrade' -AcceptSniLicense
+    Invoke-Msi /i $upgrade '04-upgrade'
     if ($installer.ProductState($first.ProductCode) -eq 5 -or $installer.ProductState($second.ProductCode) -ne 5 -or
         (Get-RelatedProductCount $first.UpgradeCode) -ne 1 -or !(Test-Path -LiteralPath $exe) -or
         !(Test-Path -LiteralPath $shortcut)) {
@@ -148,12 +159,10 @@ try {
     if ($previousId -ne $name -and ((Test-Path -LiteralPath $previousExe) -or (Test-Path -LiteralPath $previousShortcut))) {
         throw 'The upgrade left the previous executable or Start menu shortcut behind.'
     }
-    Invoke-Msi /i $previous '05-downgrade-blocked' 1603 -AcceptSniLicense
-    if ($checksSniLicense) {
-        foreach ($license in @('LICENSE', 'licenses/Microsoft.Data.SqlClient.SNI.runtime.txt')) {
-            if (!(Test-Path -LiteralPath (Join-Path $application $license) -PathType Leaf)) {
-                throw "The installed app is missing $license."
-            }
+    Invoke-Msi /i $previous '05-downgrade-blocked' 1603 -LegacyLicenseSwitch:$legacyLicenseSwitch
+    foreach ($license in @('LICENSE', 'licenses/Microsoft.Data.SqlClient.SNI.runtime.txt')) {
+        if (!(Test-Path -LiteralPath (Join-Path $application $license) -PathType Leaf)) {
+            throw "The installed app is missing $license."
         }
     }
     foreach ($file in $expectedFiles) {

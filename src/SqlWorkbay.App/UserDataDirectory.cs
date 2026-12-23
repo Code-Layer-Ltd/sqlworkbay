@@ -14,7 +14,7 @@ internal sealed record UserDataDirectory(string DirectoryPath, string? Migration
     internal const string QueryDraftsFolder = "QueryDrafts";
     internal const string CrashLogsFolder = "CrashLogs";
 
-    internal static UserDataDirectory Open(string? LegacyDirectory = null)
+    internal static string GetPath()
     {
         string LocalAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
             Environment.SpecialFolderOption.DoNotVerify);
@@ -23,8 +23,14 @@ internal sealed record UserDataDirectory(string DirectoryPath, string? Migration
             throw new IOException("Windows did not provide a LocalAppData folder for this user.");
         }
 
-        return Open(Path.Combine(LocalAppData, FolderName), LegacyDirectory ?? AppContext.BaseDirectory,
-            Path.Combine(LocalAppData, PreviousFolderName));
+        return Path.Combine(LocalAppData, FolderName);
+    }
+
+    internal static UserDataDirectory Open(string? LegacyDirectory = null)
+    {
+        string Destination = GetPath();
+        return Open(Destination, LegacyDirectory ?? AppContext.BaseDirectory,
+            Path.Combine(Path.GetDirectoryName(Destination)!, PreviousFolderName));
     }
 
     internal static UserDataDirectory Open(string Destination, string LegacyDirectory, string? PreviousUserData = null)
